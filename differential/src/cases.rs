@@ -101,6 +101,22 @@ cell is empty as a wide character didn't fit. The cursor is (row, column, pendin
             theirs.summary(&ours),
         ));
     }
+    text.push_str(
+        "
+## The same in both, without a reference
+
+A comparison can't question what both do. In these cases no document was found that asks for it, and the behaviour here
+was chosen or changed to be the same as in the other library:
+
+- ED 2 moves the rows of the main screen to the scrollback, down to the last one in use, before it blanks them.
+- A row counts as in use if it runs on into the next one, or if a space in it shows a colour or a line.
+- After a resize, a cursor at the end of its text has a pending wrap only if that text fills the row.
+- A cursor goes on having the last column, not one past it, when a wide character doesn't fit and autowrap is off.
+- An unknown underline style (`4:9`) is a plain underline.
+- Of a semicolon colour (`38;5;n`), each parameter's first subparameter counts, and an unknown kind of colour skips only
+  the number of the kind.
+",
+    );
     text
 }
 
@@ -439,7 +455,8 @@ pub const CASES: &[Case] = &[
         size: (4, 1),
         steps: &[Feed("a\u{ad}b")],
         reason: "**No reference**: Unicode has no property for columns in a terminal. The rule here is in \
-                 `tools/gen_width.py` and has one exception, the soft hyphen, which takes a column. The other library \
+                 `tools/gen_width.py` and has one exception: the soft hyphen takes a column, as in Markus Kuhn's \
+                 `wcwidth` (<https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c>). The other library \
                  uses the `unicode-width` crate, with more exceptions. Both use Unicode 18.0.0, and a test compares every \
                  character. Besides U+00AD, the others are U+0605, 070F, 0890, 0891, 08E2, 0D4E, 17A4, 17D8, 2D7F, A8FA, \
                  111C2, 111C3, 113D1, 1193F, 11941, 11A84 to 11A89, 11D46 and 11F02.",

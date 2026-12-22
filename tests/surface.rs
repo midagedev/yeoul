@@ -1,7 +1,7 @@
 //! What an embedder that snapshots a terminal needs, read through the public API only: everything of both screens
 //! without switching between them, and enough to tell each mode.
 
-use rattle_vt::{Charset, Cursor, Grid, Pen, Row, Term};
+use rattle_vt::{CellWidth, Charset, Color, Cursor, Grid, Row, Term};
 
 #[derive(Debug, PartialEq)]
 struct Position {
@@ -10,10 +10,32 @@ struct Position {
     pending_wrap: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Pen {
+    fg: Color,
+    bg: Color,
+    attrs: u16,
+}
+
+#[derive(Debug, PartialEq)]
+struct Cell {
+    ch: char,
+    combining: String,
+    pen: Pen,
+    width: CellWidth,
+}
+
+#[derive(Debug, PartialEq)]
+struct RowDump {
+    cells: Vec<Cell>,
+    wrapped: bool,
+    pushed_wide: bool,
+}
+
 #[derive(Debug, PartialEq)]
 struct GridDump {
     /// Scrollback first.
-    rows: Vec<Row>,
+    rows: Vec<RowDump>,
     cursor: Position,
     pen: Pen,
     saved_cursor: Position,
@@ -31,17 +53,39 @@ fn position(cursor: &Cursor) -> Position {
     }
 }
 
+fn pen(pen: rattle_vt::Pen) -> Pen {
+    Pen {
+        fg: pen.fg,
+        bg: pen.bg,
+        attrs: pen.attrs.bits(),
+    }
+}
+
+fn dump_row(row: &Row) -> RowDump {
+    let cell = |cell: &rattle_vt::Cell| Cell {
+        ch: cell.ch,
+        combining: cell.marks().to_owned(),
+        pen: pen(cell.pen),
+        width: cell.width,
+    };
+    RowDump {
+        cells: row.cells().iter().map(cell).collect(),
+        wrapped: row.is_wrapped(),
+        pushed_wide: row.is_wide_pushed(),
+    }
+}
+
 fn dump_grid(grid: &Grid, rows: usize, history: usize) -> GridDump {
     let first = -(grid.history_len().min(history) as isize);
     let drawing = |cursor: &Cursor| cursor.charsets.map(|set| set == Charset::LineDrawing);
     GridDump {
         rows: (first..rows as isize)
-            .map(|line| grid.row(line).expect("a row").clone())
+            .map(|line| dump_row(grid.row(line).expect("a row")))
             .collect(),
         cursor: position(grid.cursor()),
-        pen: grid.cursor().pen,
+        pen: pen(grid.cursor().pen),
         saved_cursor: position(grid.saved_cursor()),
-        saved_pen: grid.saved_cursor().pen,
+        saved_pen: pen(grid.saved_cursor().pen),
         kitty_keyboard: grid.kitty_keyboard(),
         line_drawing: drawing(grid.cursor()),
         saved_line_drawing: drawing(grid.saved_cursor()),
@@ -63,8 +107,11 @@ fn both_screens_can_be_read_at_once() {
     term.feed(b"1\r\n2\r\n3\r\n\x1b[31mabcd\x1b[>1u\x1b)0\x1b[?1049h\x1b[mxy\x1b[>3u\x1b7\r");
     let (main, shown) = dump(&term, 1);
     let main = main.expect("the main screen");
-    let text = |dump: &GridDump| dump.rows.iter().map(Row::text).collect::<Vec<_>>();
-    assert_eq!(text(&main), ["2", "3", "abcd"]);
+    let text = |dump: &GridDump| {
+        let row = |row: &RowDump| row.cells.iter().map(|cell| cell.ch).collect::<String>();
+        dump.rows.iter().map(row).collect::<Vec<_>>()
+    };
+    assert_eq!(text(&main), ["2   ", "3   ", "abcd"]);
     assert_eq!(
         main.saved_cursor,
         Position {
