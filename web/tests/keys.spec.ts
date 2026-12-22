@@ -301,3 +301,41 @@ test('answers go to the program', async ({ page }) => {
   await write(page, '\x1b[6n\x1b[>q\x1b]11;?\x07')
   expect(await sent(page)).toBe('\x1b[1;1R\x1bP>|yeoul\x1b\\\x1b]11;rgb:1010/1212/1414\x07')
 })
+
+// An app for a phone has its own field and its own gestures, and may not lose the focus or a drag to the view.
+test('a view that isn\'t interactive draws, and leaves keys, pointer and focus to the page', async ({ page }) => {
+  await page.goto('/?silent')
+  await page.waitForFunction(() => window.demo)
+  const made = await page.evaluate(async () => {
+    const { view } = window.demo
+    const host = document.createElement('div')
+    host.style.cssText = 'position:fixed;inset:0;z-index:9'
+    const field = document.createElement('input')
+    document.body.append(host, field)
+    const View = view.constructor as new (...args: unknown[]) => typeof view
+    const log: string[] = []
+    const quiet = new View(view.module, { cols: 40, rows: 10, interactive: false }, { data: (text: string) => log.push(text) })
+    host.append(quiet.element)
+    field.focus()
+    quiet.write('\x1b[?1003;1006h' + 'line\r\n'.repeat(30))
+    Object.assign(window, { quiet, log })
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    return { fields: quiet.element.querySelectorAll('textarea').length, history: quiet.info.history }
+  })
+  expect(made).toEqual({ fields: 0, history: 21 })
+  await page.mouse.move(60, 60)
+  await page.mouse.down()
+  await page.mouse.move(90, 90)
+  await page.mouse.up()
+  await page.mouse.wheel(0, -300)
+  await page.keyboard.type('a')
+  const after = await page.evaluate(() => {
+    const { quiet, log } = window as unknown as { quiet: typeof window.demo.view; log: string[] }
+    const offset = quiet.info.offset
+    quiet.scrollBy(-5)
+    const result = { offset, moved: quiet.info.offset, log, active: document.activeElement?.tagName, selected: quiet.hasSelection }
+    quiet.dispose()
+    return result
+  })
+  expect(after).toEqual({ offset: 0, moved: 5, log: [], active: 'INPUT', selected: false })
+})
