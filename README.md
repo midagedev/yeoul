@@ -38,8 +38,6 @@ Whatever a program writes, the memory in use has a limit; [docs/differences.md](
 - Blinking text, selective erase, left and right margins, double-size lines.
 - Sixel and other images. Such strings are skipped.
 
-No speed was measured.
-
 ## Tests
 
 ```text
@@ -51,5 +49,8 @@ cargo fmt --check
 `differential/` is for development only. It runs random programs on this library and on `alacritty_terminal`, and compares
 everything after each step. The seeds are fixed; `cargo run --release -p differential --bin fuzz FIRST_SEED COUNT` tries
 others. Where the two differ on purpose, [docs/differences.md](docs/differences.md) has an example and the reason.
+
+`cargo run --release -p differential --bin bench` measures throughput and the memory of a full scrollback for both, on
+Linux.
 
 `src/width_table.rs` is made by `tools/gen_width.py` from Unicode's data.
