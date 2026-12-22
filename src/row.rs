@@ -1,7 +1,8 @@
 //! The rows of a grid.
 
-use crate::cell::{Cell, CellWidth, Style};
+use crate::cell::Style;
 use crate::packed::Packed;
+use crate::read::{Cells, Runs, Styles};
 use crate::width::char_width;
 
 /// In place of a character: the second half of the wide one before it.
@@ -19,7 +20,7 @@ const MAX_MARKS: usize = 30;
 pub struct Row<'a>(Place<'a>);
 
 #[derive(Clone, Copy, Debug)]
-enum Place<'a> {
+pub(crate) enum Place<'a> {
     Screen(&'a Line),
     /// With the number of columns.
     Scrollback(&'a Packed, usize),
@@ -34,12 +35,23 @@ impl<'a> Row<'a> {
         Row(Place::Scrollback(packed, cols))
     }
 
-    /// The cells, one per column. The terminal keeps them in a smaller form, so this makes new ones each time.
+    /// The cells, one per column. Reading them allocates nothing.
     #[must_use]
-    pub fn cells(self) -> Vec<Cell> {
-        match self.0 {
-            Place::Screen(line) => line.cells(),
-            Place::Scrollback(packed, cols) => packed.unpack(cols).cells(),
+    pub fn cells(self) -> Cells<'a> {
+        Cells::new(self.0)
+    }
+
+    /// The columns with the same pen: each range with its pen, in order, up to the last column.
+    #[must_use]
+    pub fn runs(self) -> Runs<'a> {
+        let (styles, cols) = match self.0 {
+            Place::Screen(line) => (Styles::Listed(&line.styles[..line.used]), line.cols()),
+            Place::Scrollback(packed, cols) => (Styles::Runs(&packed.runs), cols),
+        };
+        Runs {
+            styles,
+            at: 0,
+            cols,
         }
     }
 
@@ -64,17 +76,17 @@ impl<'a> Row<'a> {
     /// The characters, without trailing spaces.
     #[must_use]
     pub fn text(self) -> String {
-        let cells = self.cells();
-        let mut text = String::with_capacity(cells.len());
-        for cell in &cells {
-            if cell.width != CellWidth::Continuation {
-                text.push(cell.ch);
-                text.push_str(cell.marks());
-            }
-        }
-        let kept = text.trim_end_matches(' ').len();
-        text.truncate(kept);
+        let mut text = String::new();
+        self.push_text(&mut text);
         text
+    }
+
+    /// Adds what [`Row::text`] gives to the end of `out`.
+    pub fn push_text(self, out: &mut String) {
+        match self.0 {
+            Place::Screen(line) => out.push_str(&line.text()),
+            Place::Scrollback(packed, _) => out.push_str(&packed.text),
+        }
     }
 }
 
@@ -114,27 +126,27 @@ impl Line {
         self.chars.get(col) == Some(&CONTINUATION)
     }
 
-    fn cells(&self) -> Vec<Cell> {
-        let mut cells = Vec::with_capacity(self.cols());
-        for (col, (&ch, style)) in self.chars.iter().zip(&self.styles).enumerate() {
-            let (ch, width) = if ch == CONTINUATION {
-                (' ', CellWidth::Continuation)
-            } else if self.is_continuation(col + 1) {
-                (ch, CellWidth::Wide)
-            } else {
-                (ch, CellWidth::Single)
-            };
-            cells.push(Cell {
-                ch,
-                pen: style.pen(),
-                width,
-                marks: String::new(),
-            });
+    /// The characters, each with its marks, up to the last one that isn't a space without marks.
+    pub(crate) fn text(&self) -> String {
+        let chars = &self.chars[..self.text_end()];
+        let marks = &self.marks;
+        if marks.is_empty() && chars.iter().all(|ch| (' '..='~').contains(ch)) {
+            let bytes = chars.iter().map(|&ch| ch as u8).collect();
+            return String::from_utf8(bytes).unwrap_or_default();
         }
-        for &(col, mark) in &self.marks {
-            cells[col].marks.push(mark);
+        let size: usize = chars.iter().map(|ch| ch.len_utf8()).sum();
+        let marks_size: usize = marks.iter().map(|(_, mark)| mark.len_utf8()).sum();
+        let mut text = String::with_capacity(size + marks_size);
+        let mut marks = marks.iter().peekable();
+        for (col, &ch) in chars.iter().enumerate() {
+            if ch != CONTINUATION {
+                text.push(ch);
+                while let Some(&(_, mark)) = marks.next_if(|&&(at, _)| at == col) {
+                    text.push(mark);
+                }
+            }
         }
-        cells
+        text
     }
 
     /// The column after the last mark.

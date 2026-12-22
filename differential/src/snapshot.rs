@@ -173,12 +173,11 @@ impl Snapshot {
             rows.push(RowShot {
                 cells: row
                     .cells()
-                    .iter()
                     .map(|cell| CellShot {
                         ch: cell.ch,
-                        marks: cell.marks().to_owned(),
-                        pen: unlinked(cell.pen),
-                        link: link(term, cell.pen),
+                        marks: cell.marks().collect(),
+                        pen: unlinked(cell.pen()),
+                        link: link(term, cell.pen()),
                         width: cell.width,
                     })
                     .collect(),

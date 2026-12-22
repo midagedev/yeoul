@@ -62,14 +62,14 @@ fn pen(pen: rattle_vt::Pen) -> Pen {
 }
 
 fn dump_row(row: Row) -> RowDump {
-    let cell = |cell: &rattle_vt::Cell| Cell {
+    let cell = |cell: rattle_vt::Cell| Cell {
         ch: cell.ch,
-        combining: cell.marks().to_owned(),
-        pen: pen(cell.pen),
+        combining: cell.marks().collect(),
+        pen: pen(cell.pen()),
         width: cell.width,
     };
     RowDump {
-        cells: row.cells().iter().map(cell).collect(),
+        cells: row.cells().map(cell).collect(),
         wrapped: row.is_wrapped(),
         pushed_wide: row.is_wide_pushed(),
     }

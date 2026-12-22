@@ -15,6 +15,9 @@ wrapped, cursors, modes, hyperlinks, the title and the cursor's style. `feed` re
 title, ring the bell, and send a reply to the program. The result doesn't depend on how the input is cut into calls of
 `feed`.
 
+A `Row` is read in place, without a copy: `cells` goes through its cells, `runs` through the columns that share a pen, and
+`push_text` adds its text to a string. That holds for the scrollback too, which keeps rows in a smaller form.
+
 The same source compiles with a stable `rustc` and with Rattle; see [docs/rattle.md](docs/rattle.md).
 
 ## What it does

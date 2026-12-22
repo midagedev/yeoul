@@ -76,9 +76,10 @@ fn what_a_program_can_repeat() {
 fn marks() {
     let mut term = Term::new(4, 1, 0);
     term.feed(format!("e{}x", "\u{301}".repeat(1000)).as_bytes());
-    let cells = term.row(0).unwrap().cells();
-    assert_eq!(cells[0].marks().chars().count(), 30);
-    assert_eq!((cells[1].ch, cells[1].marks()), ('x', ""));
+    let cells: Vec<_> = term.row(0).unwrap().cells().collect();
+    assert_eq!(cells[0].marks().count(), 30);
+    let marks: String = cells[1].marks().collect();
+    assert_eq!((cells[1].ch, marks.as_str()), ('x', ""));
 }
 
 #[test]
@@ -104,7 +105,7 @@ fn keyboard_flags() {
 }
 
 fn target(term: &Term, line: isize, col: usize) -> Option<&str> {
-    let link = term.row(line).unwrap().cells()[col].pen.link;
+    let link = term.row(line).unwrap().cells().nth(col).unwrap().pen().link;
     term.hyperlink(link).map(|link| link.uri.as_str())
 }
 
@@ -144,8 +145,8 @@ fn links_that_nothing_shows_make_room() {
     term.feed(b"\x1b[?1049ls\x1b]8;id=keep;KEEP\x07k");
     assert_eq!(target(&term, 0, 0), Some("KEEP"));
     assert_eq!(target(&term, 0, 1), Some("SAVED"));
-    let cells = term.row(0).unwrap().cells();
-    assert_eq!(cells[0].pen.link, cells[2].pen.link);
+    let cells: Vec<_> = term.row(0).unwrap().cells().collect();
+    assert_eq!(cells[0].pen().link, cells[2].pen().link);
 }
 
 #[test]
@@ -158,7 +159,7 @@ fn the_oldest_links_go_first() {
         let mut shown = Vec::new();
         for line in -(term.grid().history_len() as isize)..10 {
             for col in 0..100 {
-                if term.row(line).unwrap().cells()[col].ch == 'x' {
+                if term.row(line).unwrap().cells().nth(col).unwrap().ch == 'x' {
                     shown.push(target(term, line, col).map(str::to_owned));
                 }
             }

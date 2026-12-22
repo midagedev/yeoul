@@ -4,14 +4,14 @@
 //! columns where the style changes, without what is blank at the end.
 
 use crate::cell::Style;
-use crate::row::{CONTINUATION, Line};
+use crate::row::Line;
 use crate::width::char_width;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Packed {
     /// The characters, each with its marks. The columns after them have spaces. How many columns a character has is
     /// not kept, as [`char_width`] knows it.
-    text: Box<str>,
+    pub(crate) text: Box<str>,
     pub(crate) runs: Box<[Run]>,
     pub(crate) wrapped: bool,
     pub(crate) pushed_wide: bool,
@@ -21,7 +21,7 @@ pub(crate) struct Packed {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Run {
     /// The column after the last one.
-    end: u32,
+    pub(crate) end: u32,
     pub(crate) style: Style,
 }
 
@@ -42,7 +42,7 @@ impl Packed {
             start = end;
         }
         Packed {
-            text: pack_text(&line.chars[..line.text_end()], &line.marks).into_boxed_str(),
+            text: line.text().into_boxed_str(),
             runs: runs.into_boxed_slice(),
             wrapped: line.wrapped,
             pushed_wide: line.pushed_wide,
@@ -73,24 +73,4 @@ impl Packed {
         line.pushed_wide = self.pushed_wide;
         line
     }
-}
-
-fn pack_text(chars: &[char], marks: &[(usize, char)]) -> String {
-    if marks.is_empty() && chars.iter().all(|ch| (' '..='~').contains(ch)) {
-        let bytes = chars.iter().map(|&ch| ch as u8).collect();
-        return String::from_utf8(bytes).unwrap_or_default();
-    }
-    let size: usize = chars.iter().map(|ch| ch.len_utf8()).sum();
-    let marks_size: usize = marks.iter().map(|(_, mark)| mark.len_utf8()).sum();
-    let mut text = String::with_capacity(size + marks_size);
-    let mut marks = marks.iter().peekable();
-    for (col, &ch) in chars.iter().enumerate() {
-        if ch != CONTINUATION {
-            text.push(ch);
-            while let Some(&(_, mark)) = marks.next_if(|&&(at, _)| at == col) {
-                text.push(mark);
-            }
-        }
-    }
-    text
 }

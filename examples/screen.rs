@@ -81,7 +81,7 @@ fn print_grid(term: &Term, name: &str, grid: &Grid) {
             row.is_wide_pushed(),
             row.text()
         );
-        for (col, cell) in row.cells().iter().enumerate() {
+        for (col, cell) in row.cells().enumerate() {
             if cell.is_blank() {
                 continue;
             }
@@ -91,18 +91,18 @@ fn print_grid(term: &Term, name: &str, grid: &Grid) {
                 CellWidth::Continuation => 0,
             };
             print!("  {col}:{:x}/{width}", u32::from(cell.ch));
-            for mark in cell.marks().chars() {
+            for mark in cell.marks() {
                 print!("+{:x}", u32::from(mark));
             }
-            if cell.pen.attrs != Attrs::empty() {
-                print!(" {:x}", cell.pen.attrs.bits());
+            if cell.pen().attrs != Attrs::empty() {
+                print!(" {:x}", cell.pen().attrs.bits());
             }
             println!(
                 " {} {} {}{}",
-                color(cell.pen.fg),
-                color(cell.pen.bg),
-                color(cell.pen.underline),
-                link(term, cell.pen.link)
+                color(cell.pen().fg),
+                color(cell.pen().bg),
+                color(cell.pen().underline),
+                link(term, cell.pen().link)
             );
         }
     }

@@ -82,9 +82,9 @@ pub fn random(seed: u64) -> Vec<&'static [u8]> {
 fn printed_replacement(before: &Term, after: &Term) -> bool {
     let col = after.cursor().col;
     col > before.cursor().col
-        && after
-            .row(0)
-            .is_some_and(|row| row.cells()[col - 1].ch == char::REPLACEMENT_CHARACTER)
+        && after.row(0).is_some_and(|row| {
+            row.cells().nth(col - 1).expect("a cell").ch == char::REPLACEMENT_CHARACTER
+        })
 }
 
 /// Titles without control characters and without space around them, and only if they still change.

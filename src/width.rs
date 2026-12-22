@@ -51,6 +51,7 @@ fn contains(table: &[(u32, u32)], point: u32) -> bool {
 /// The columns `ch` takes on screen: 0, 1 or 2. Control characters are 0.
 ///
 /// Each character counts by itself: a sequence such as an emoji with joiners takes the sum of its parts.
+#[inline]
 #[must_use]
 pub fn char_width(ch: char) -> usize {
     let point = u32::from(ch);

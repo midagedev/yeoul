@@ -177,7 +177,7 @@ impl Term {
         let mut text = String::new();
         for line in 0..self.rows() {
             if let Some(row) = isize::try_from(line).ok().and_then(|line| self.row(line)) {
-                text.push_str(&row.text());
+                row.push_text(&mut text);
             }
             text.push('\n');
         }

@@ -183,7 +183,7 @@ fn check_alt(old: &Term, now: &Term) {
 fn replaces(term: &Term) -> bool {
     let (cursor, modes) = (term.cursor(), term.modes());
     let row = term.row(cursor.row as isize).expect("a row");
-    let cells = row.cells();
+    let cells: Vec<_> = row.cells().collect();
     !modes.alt_screen
         && !modes.insert
         && cursor.col + 1 < cells.len()
@@ -214,7 +214,7 @@ fn check_erasing(now: &Term) {
     term.feed(b"\x1b[m\x1b[2J");
     for row in 0..term.rows() {
         let row = term.row(row as isize).expect("a row");
-        assert!(row.cells().iter().all(rattle_vt::Cell::is_blank));
+        assert!(row.cells().all(|cell| cell.is_blank()));
     }
 }
 
@@ -435,7 +435,15 @@ fn a_mark_in_the_gap_before_a_wide_character() {
     let mut term = Term::new(4, 3, LARGE);
     term.feed("abc漢de\x1b[T\u{301}".as_bytes());
     let row = term.row(1).expect("a row");
-    assert!(row.is_wide_pushed() && row.cells()[3].marks() == "\u{301}");
+    assert!(
+        row.is_wide_pushed()
+            && row
+                .cells()
+                .nth(3)
+                .expect("a cell")
+                .marks()
+                .eq(["\u{301}"].concat().chars())
+    );
     term.resize(8, 3);
     assert_eq!(term.row(1).expect("a row").text(), "abc漢de");
 }

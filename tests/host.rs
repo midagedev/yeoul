@@ -120,8 +120,8 @@ fn a_soft_reset() {
         ("ab", "t")
     );
     term.feed(b"q");
-    let cell = &term.row(2).unwrap().cells()[1];
-    assert_eq!((cell.ch, cell.pen), ('q', rattle_vt::Pen::default()));
+    let cell = term.row(2).unwrap().cells().nth(1).unwrap();
+    assert_eq!((cell.ch, cell.pen()), ('q', rattle_vt::Pen::default()));
     term.feed(b"\x1b8");
     assert_eq!((term.cursor().row, term.cursor().col), (0, 0));
 }
@@ -129,12 +129,12 @@ fn a_soft_reset() {
 /// The target at each column of the first row, `-` for none.
 fn links(term: &Term) -> String {
     let row = term.row(0).unwrap();
-    let target = |cell: &rattle_vt::Cell| {
-        term.hyperlink(cell.pen.link)
+    let target = |cell: rattle_vt::Cell| {
+        term.hyperlink(cell.pen().link)
             .map_or("-", |link| link.uri.as_str())
             .to_owned()
     };
-    row.cells().iter().map(target).collect()
+    row.cells().map(target).collect()
 }
 
 #[test]
@@ -156,7 +156,7 @@ fn hyperlinks() {
     // The target may have semicolons. Other parameters than `id` mean nothing.
     let term = run("\x1b]8;a=b:id=7:c;X;Y\x07a");
     let link = term
-        .hyperlink(term.row(0).unwrap().cells()[0].pen.link)
+        .hyperlink(term.row(0).unwrap().cells().next().unwrap().pen().link)
         .unwrap();
     assert_eq!((link.id.as_str(), link.uri.as_str()), ("7", "X;Y"));
     // The same `id` and target are one link. Without an `id` they are two.
@@ -164,8 +164,8 @@ fn hyperlinks() {
         let term = run(&format!(
             "\x1b]8;{id};X\x07a\x1b]8;;\x07b\x1b]8;{id};X\x07c"
         ));
-        let cells = term.row(0).unwrap().cells();
-        assert_eq!(cells[0].pen.link == cells[2].pen.link, same, "{id:?}");
+        let cells: Vec<_> = term.row(0).unwrap().cells().collect();
+        assert_eq!(cells[0].pen().link == cells[2].pen().link, same, "{id:?}");
     }
     assert!(run("\x1b]8;;X\x07\x1bc").cursor().pen.link.is_none());
 }

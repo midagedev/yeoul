@@ -59,13 +59,7 @@ fn wide_characters() {
     // It doesn't fit and may not wrap.
     check((3, 2), "\x1b[?7lab漢", "ab/", (0, 2, true));
     let term = run(4, 1, "漢");
-    let widths: Vec<_> = term
-        .row(0)
-        .unwrap()
-        .cells()
-        .iter()
-        .map(|c| c.width)
-        .collect();
+    let widths: Vec<_> = term.row(0).unwrap().cells().map(|c| c.width).collect();
     assert_eq!(
         widths,
         [
@@ -80,9 +74,10 @@ fn wide_characters() {
 #[test]
 fn zero_width_characters() {
     let term = run(4, 1, "e\u{301}漢\u{fe0f}\u{301}");
-    let cells = term.row(0).unwrap().cells();
-    assert_eq!((cells[0].ch, cells[0].marks()), ('e', "\u{301}"));
-    assert_eq!((cells[1].ch, cells[1].marks()), ('漢', "\u{fe0f}\u{301}"));
+    let cells: Vec<_> = term.row(0).unwrap().cells().collect();
+    let marks = |col: usize| cells[col].marks().collect::<String>();
+    assert_eq!((cells[0].ch, marks(0).as_str()), ('e', "\u{301}"));
+    assert_eq!((cells[1].ch, marks(1).as_str()), ('漢', "\u{fe0f}\u{301}"));
     assert_eq!(cursor(&term), (0, 3, false));
     // On the last column, the mark goes on the character that is there.
     let term = run(2, 1, "ab\u{301}");
@@ -176,13 +171,7 @@ fn erasing_and_shifting() {
         bg: Color::Indexed(4),
         ..Pen::default()
     };
-    assert!(
-        term.row(0)
-            .unwrap()
-            .cells()
-            .iter()
-            .all(|cell| cell.pen == pen)
-    );
+    assert!(term.row(0).unwrap().cells().all(|cell| cell.pen() == pen));
 }
 
 #[test]

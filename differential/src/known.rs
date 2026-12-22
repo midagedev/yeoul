@@ -256,7 +256,7 @@ impl Known {
 fn cut(term: &Term, col: usize) -> bool {
     let row = term.row(term.cursor().row as isize).expect("a row");
     row.cells()
-        .get(col)
+        .nth(col)
         .is_some_and(|cell| cell.width == CellWidth::Continuation)
 }
 
@@ -270,8 +270,8 @@ fn text_difference(term: &Term, width: usize) -> Avoid {
     }
     let wide_at_start = |row: usize| {
         term.row(row as isize).is_some_and(|row| {
-            row.cells()[..2]
-                .iter()
+            row.cells()
+                .take(2)
                 .any(|cell| cell.width != CellWidth::Single)
         })
     };
@@ -305,7 +305,8 @@ fn text_difference(term: &Term, width: usize) -> Avoid {
         return Avoid::Skip(23);
     }
     if modes.insert {
-        let cells = term.row(row as isize).expect("a row").cells();
+        let row = term.row(row as isize).expect("a row");
+        let cells: Vec<_> = row.cells().collect();
         // The cells that leave at the end may not hold a wide character, not even a whole one.
         if cells[col].width == CellWidth::Continuation
             || cells[cols - width..]

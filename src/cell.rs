@@ -166,43 +166,87 @@ pub enum CellWidth {
     Continuation,
 }
 
-/// One cell of the screen.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Cell {
+/// One cell of the screen, as [`crate::Row::cells`] gives it.
+#[derive(Clone, Copy, Debug)]
+pub struct Cell<'a> {
     /// The base character. A blank cell and a [`CellWidth::Continuation`] hold a space.
     pub ch: char,
-    /// How it is drawn.
-    pub pen: Pen,
     /// How many columns the character takes.
     pub width: CellWidth,
-    pub(crate) marks: String,
+    pub(crate) style: Style,
+    pub(crate) marks: Marks<'a>,
 }
 
-impl Default for Cell {
-    fn default() -> Cell {
-        Cell {
-            ch: ' ',
-            pen: Pen::default(),
-            width: CellWidth::Single,
-            marks: String::new(),
-        }
-    }
-}
-
-impl Cell {
-    /// Zero-width characters stacked on the base: combining marks, joiners, variation selectors. At most 30.
+impl<'a> Cell<'a> {
+    /// How it is drawn. [`crate::Row::runs`] has the same for all columns of a run at once.
+    #[inline]
     #[must_use]
-    pub fn marks(&self) -> &str {
-        &self.marks
+    pub fn pen(&self) -> Pen {
+        self.style.pen()
+    }
+
+    /// Zero-width characters stacked on the base: combining marks, joiners, variation selectors. At most 30.
+    #[inline]
+    #[must_use]
+    pub fn marks(&self) -> Marks<'a> {
+        self.marks
     }
 
     /// Whether the cell looks like one that nothing was ever drawn in.
+    #[inline]
     #[must_use]
     pub fn is_blank(&self) -> bool {
         self.ch == ' '
             && self.marks.is_empty()
             && self.width == CellWidth::Single
-            && self.pen == Pen::default()
+            && self.style == Style::default()
+    }
+}
+
+/// The zero-width characters of a cell, in the order they came.
+#[derive(Clone, Copy, Debug)]
+pub struct Marks<'a>(pub(crate) Kept<'a>);
+
+/// The two forms in which a row has them.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Kept<'a> {
+    /// With the column of the cell.
+    Listed(&'a [(usize, char)]),
+    Text(&'a str),
+}
+
+pub(crate) const NO_MARKS: Marks<'static> = Marks(Kept::Text(""));
+
+impl Marks<'_> {
+    /// Whether there are none left.
+    #[inline]
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        match self.0 {
+            Kept::Listed(marks) => marks.is_empty(),
+            Kept::Text(text) => text.is_empty(),
+        }
+    }
+}
+
+impl Iterator for Marks<'_> {
+    type Item = char;
+
+    #[inline]
+    fn next(&mut self) -> Option<char> {
+        match &mut self.0 {
+            Kept::Listed(marks) => {
+                let (&(_, mark), rest) = marks.split_first()?;
+                *marks = rest;
+                Some(mark)
+            }
+            Kept::Text(text) => {
+                let mut chars = text.chars();
+                let mark = chars.next()?;
+                *text = chars.as_str();
+                Some(mark)
+            }
+        }
     }
 }
 
@@ -225,6 +269,7 @@ fn number(color: Color) -> u32 {
     }
 }
 
+#[inline]
 fn color(number: u32) -> Color {
     match number.to_be_bytes() {
         [0, ..] => Color::Default,
@@ -251,6 +296,7 @@ impl Style {
         self.fg != 0 || self.bg != 0 || self.attrs.0 & SHOWS.0 != 0
     }
 
+    #[inline]
     pub(crate) fn pen(self) -> Pen {
         Pen {
             fg: color(self.fg),
