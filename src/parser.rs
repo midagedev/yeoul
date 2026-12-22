@@ -36,6 +36,14 @@ impl Params {
         }
     }
 
+    /// Starts anew. A value is set to 0 when its parameter starts, so what the last sequence left stays for now.
+    fn clear(&mut self) {
+        self.values[0] = 0;
+        self.colons = 0;
+        self.len = 0;
+        self.full = false;
+    }
+
     fn digit(&mut self, digit: u8) {
         if self.full {
             return;
@@ -54,6 +62,7 @@ impl Params {
         if colon {
             self.colons |= 1 << self.len;
         }
+        self.values[self.len] = 0;
         self.len += 1;
     }
 
@@ -249,7 +258,7 @@ impl Parser {
     fn enter_escape(&mut self) {
         self.state = State::Escape;
         self.private = 0;
-        self.params = Params::new();
+        self.params.clear();
         self.intermediates = Intermediates::new();
     }
 
