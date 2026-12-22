@@ -432,7 +432,7 @@ export class TerminalView {
   #remeasure(): void {
     this.#painter.metrics = this.#measure()
     this.#resizeCanvas()
-    this.#insist = true
+    // The same frame in another size. It isn't a reason to show what a program has only half drawn.
     this.#paint()
   }
 

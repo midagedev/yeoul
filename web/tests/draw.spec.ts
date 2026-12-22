@@ -5,7 +5,12 @@ async function open(page: Page, query = 'silent') {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.goto(`/?${query}`)
-  await page.waitForFunction(() => window.demo)
+  // Until the page is laid out: another number of rows is a reason to draw even what is only half done.
+  await page.waitForFunction(() => {
+    const view = window.demo?.view
+    const fits = view?.proposal()
+    return fits && fits.cols === view.cols && fits.rows === view.rows
+  })
   return errors
 }
 
@@ -110,6 +115,9 @@ test('a program that is drawing is not shown until it is done, or stuck', async 
   const { w, h } = await size(page)
   const filled = async () => (await ink(page, 0, 0, w, h)).flat().every(Boolean)
   await draw(page, '\x1b[?25l\x1b[?2026h█')
+  expect(await filled()).toBe(false)
+  // Nor when a font arrives in between.
+  await page.evaluate(() => window.demo.view.setFont({ fontSize: 13 }))
   expect(await filled()).toBe(false)
   await draw(page, '\x1b[?2026l')
   expect(await filled()).toBe(true)
