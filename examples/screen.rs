@@ -1,0 +1,144 @@
+//! Reads the bytes of a file into a terminal and prints the screen as text.
+//!
+//! usage: screen [--state] FILE [COLSxROWS]...
+//!
+//! With several sizes, the input is cut into equal parts and the terminal is resized before each. `--state` prints
+//! everything the library keeps in place of the text, to compare two builds of it.
+
+use rattle_vt::{Attrs, CellWidth, Charset, Color, Cursor, Grid, Term};
+use std::process::ExitCode;
+
+fn size(text: &str) -> Option<(usize, usize)> {
+    let (cols, rows) = text.split_once('x')?;
+    Some((cols.parse().ok()?, rows.parse().ok()?))
+}
+
+fn color(color: Color) -> String {
+    match color {
+        Color::Default => String::from("-"),
+        Color::Indexed(index) => format!("{index}"),
+        Color::Rgb(red, green, blue) => format!("#{red:02x}{green:02x}{blue:02x}"),
+    }
+}
+
+fn print_cursor(name: &str, cursor: &Cursor) {
+    let mut sets = String::new();
+    for set in cursor.charsets {
+        sets.push(if set == Charset::LineDrawing {
+            '0'
+        } else {
+            'B'
+        });
+    }
+    println!(
+        "{name} {} {} {} pen {} {} {} {:?} sets {sets} {} {:?}",
+        cursor.row,
+        cursor.col,
+        cursor.pending_wrap,
+        color(cursor.pen.fg),
+        color(cursor.pen.bg),
+        color(cursor.pen.underline),
+        cursor.pen.attrs,
+        cursor.active_charset,
+        cursor.single_shift,
+    );
+}
+
+fn print_grid(name: &str, grid: &Grid, rows: usize) {
+    println!(
+        "{name} history {} kitty {}",
+        grid.history_len(),
+        grid.kitty_keyboard()
+    );
+    print_cursor("cursor", grid.cursor());
+    print_cursor("saved", grid.saved_cursor());
+    let first = -(grid.history_len() as isize);
+    for line in first..rows as isize {
+        let Some(row) = grid.row(line) else {
+            println!("no row {line}");
+            continue;
+        };
+        println!(
+            "{line} {} {} |{}|",
+            row.is_wrapped(),
+            row.is_wide_pushed(),
+            row.text()
+        );
+        for (col, cell) in row.cells().iter().enumerate() {
+            if cell.is_blank() {
+                continue;
+            }
+            let width = match cell.width {
+                CellWidth::Single => 1,
+                CellWidth::Wide => 2,
+                CellWidth::Continuation => 0,
+            };
+            print!("  {col}:{:x}/{width}", u32::from(cell.ch));
+            for mark in cell.marks().chars() {
+                print!("+{:x}", u32::from(mark));
+            }
+            if cell.pen.attrs != Attrs::empty() {
+                print!(" {:x}", cell.pen.attrs.bits());
+            }
+            println!(
+                " {} {} {}",
+                color(cell.pen.fg),
+                color(cell.pen.bg),
+                color(cell.pen.underline)
+            );
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let mut state = false;
+    let mut path = None;
+    let mut sizes = Vec::new();
+    for arg in std::env::args().skip(1) {
+        if arg == "--state" {
+            state = true;
+        } else if path.is_none() {
+            path = Some(arg);
+        } else if let Some(size) = size(&arg) {
+            sizes.push(size);
+        } else {
+            eprintln!("not a size: {arg}");
+            return ExitCode::from(2);
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("usage: screen [--state] FILE [COLSxROWS]...");
+        return ExitCode::from(2);
+    };
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("{path}: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if sizes.is_empty() {
+        sizes.push((80, 24));
+    }
+    let (cols, rows) = sizes[0];
+    let mut term = Term::new(cols, rows, 1000);
+    let part = bytes.len().div_ceil(sizes.len()).max(1);
+    let mut parts = bytes.chunks(part);
+    for &(cols, rows) in &sizes {
+        term.resize(cols, rows);
+        if let Some(part) = parts.next() {
+            term.feed(part);
+        }
+    }
+    if state {
+        println!("{} {} {:?}", term.cols(), term.rows(), term.scroll_region());
+        println!("{:?}", term.modes());
+        print_grid("main", term.main_grid(), term.rows());
+        if term.modes().alt_screen {
+            print_grid("alt", term.grid(), term.rows());
+        }
+    } else {
+        print!("{}", term.text());
+    }
+    ExitCode::SUCCESS
+}

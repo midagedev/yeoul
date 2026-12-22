@@ -1,0 +1,188 @@
+//! `alacritty_terminal` behind the same interface.
+
+use crate::snapshot::{CellShot, RowShot, Snapshot};
+use alacritty_terminal::event::VoidListener;
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::index::{Column, Line};
+use alacritty_terminal::term::cell::{Cell, Flags};
+use alacritty_terminal::term::{Config, Term, TermMode};
+use alacritty_terminal::vte::ansi::{Color as TheirColor, Processor, Timeout};
+use rattle_vt::{Attrs, CellWidth, Color, Modes, Pen};
+use std::time::Duration;
+
+/// The parser holds back a synchronized update (mode 2026) until a timeout. With none pending it never does.
+#[derive(Default)]
+struct NoTimeout;
+
+impl Timeout for NoTimeout {
+    fn set_timeout(&mut self, _duration: Duration) {}
+
+    fn clear_timeout(&mut self) {}
+
+    fn pending_timeout(&self) -> bool {
+        false
+    }
+}
+
+struct Size {
+    cols: usize,
+    rows: usize,
+}
+
+impl Dimensions for Size {
+    fn total_lines(&self) -> usize {
+        self.rows
+    }
+
+    fn screen_lines(&self) -> usize {
+        self.rows
+    }
+
+    fn columns(&self) -> usize {
+        self.cols
+    }
+}
+
+pub struct Reference {
+    term: Term<VoidListener>,
+    parser: Processor<NoTimeout>,
+}
+
+fn color(color: TheirColor) -> Color {
+    match color {
+        TheirColor::Spec(rgb) => Color::Rgb(rgb.r, rgb.g, rgb.b),
+        TheirColor::Indexed(index) => Color::Indexed(index),
+        TheirColor::Named(named) => match named as usize {
+            index @ 0..16 => Color::Indexed(index as u8),
+            _ => Color::Default,
+        },
+    }
+}
+
+fn pen(cell: &Cell) -> Pen {
+    let mut attrs = Attrs::empty();
+    for (flag, attr) in [
+        (Flags::BOLD, Attrs::BOLD),
+        (Flags::DIM, Attrs::DIM),
+        (Flags::ITALIC, Attrs::ITALIC),
+        (Flags::UNDERLINE, Attrs::UNDERLINE),
+        (Flags::INVERSE, Attrs::INVERSE),
+        (Flags::STRIKEOUT, Attrs::STRIKETHROUGH),
+        (Flags::HIDDEN, Attrs::HIDDEN),
+        (Flags::DOUBLE_UNDERLINE, Attrs::DOUBLE_UNDERLINE),
+        (Flags::UNDERCURL, Attrs::CURLY_UNDERLINE),
+        (Flags::DOTTED_UNDERLINE, Attrs::DOTTED_UNDERLINE),
+        (Flags::DASHED_UNDERLINE, Attrs::DASHED_UNDERLINE),
+    ] {
+        if cell.flags.contains(flag) {
+            attrs.insert(attr);
+        }
+    }
+    Pen {
+        fg: color(cell.fg),
+        bg: color(cell.bg),
+        underline: cell.underline_color().map_or(Color::Default, color),
+        attrs,
+    }
+}
+
+fn cell(cell: &Cell) -> CellShot {
+    CellShot {
+        // It keeps a tab in the cell where the tab began. On screen that cell is blank.
+        ch: if cell.c == '\t' { ' ' } else { cell.c },
+        marks: cell.zerowidth().unwrap_or_default().iter().collect(),
+        pen: pen(cell),
+        width: if cell.flags.contains(Flags::WIDE_CHAR) {
+            CellWidth::Wide
+        } else if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+            CellWidth::Continuation
+        } else {
+            CellWidth::Single
+        },
+    }
+}
+
+impl Reference {
+    #[must_use]
+    pub fn new(cols: usize, rows: usize, scrollback: usize) -> Reference {
+        let config = Config {
+            scrolling_history: scrollback,
+            kitty_keyboard: true,
+            ..Config::default()
+        };
+        Reference {
+            term: Term::new(config, &Size { cols, rows }, VoidListener),
+            parser: Processor::new(),
+        }
+    }
+
+    pub fn feed(&mut self, bytes: &[u8]) {
+        self.parser.advance(&mut self.term, bytes);
+    }
+
+    pub fn resize(&mut self, cols: usize, rows: usize) {
+        self.term.resize(Size { cols, rows });
+    }
+
+    #[must_use]
+    pub fn snapshot(&self) -> Snapshot {
+        let grid = self.term.grid();
+        let history = grid.history_size();
+        let mut rows = Vec::new();
+        for line in 0..history + grid.screen_lines() {
+            let row = &grid[Line(line as i32 - history as i32)];
+            let mut cells = Vec::new();
+            for col in 0..grid.columns() {
+                cells.push(cell(&row[Column(col)]));
+            }
+            let last = row[Column(grid.columns() - 1)].flags;
+            rows.push(RowShot {
+                cells,
+                wrapped: last.contains(Flags::WRAPLINE),
+                pushed_wide: last.contains(Flags::LEADING_WIDE_CHAR_SPACER),
+            });
+        }
+        let mode = *self.term.mode();
+        let mut kitty = 0;
+        for (flag, bit) in [
+            (TermMode::DISAMBIGUATE_ESC_CODES, 1),
+            (TermMode::REPORT_EVENT_TYPES, 2),
+            (TermMode::REPORT_ALTERNATE_KEYS, 4),
+            (TermMode::REPORT_ALL_KEYS_AS_ESC, 8),
+            (TermMode::REPORT_ASSOCIATED_TEXT, 16),
+        ] {
+            if mode.contains(flag) {
+                kitty |= bit;
+            }
+        }
+        Snapshot {
+            rows,
+            history,
+            cursor: (
+                grid.cursor.point.line.0 as usize,
+                grid.cursor.point.column.0,
+                grid.cursor.input_needs_wrap,
+            ),
+            pen: pen(&grid.cursor.template),
+            kitty,
+            modes: Modes {
+                bracketed_paste: mode.contains(TermMode::BRACKETED_PASTE),
+                alt_screen: mode.contains(TermMode::ALT_SCREEN),
+                focus_reporting: mode.contains(TermMode::FOCUS_IN_OUT),
+                cursor_visible: mode.contains(TermMode::SHOW_CURSOR),
+                mouse_click: mode.contains(TermMode::MOUSE_REPORT_CLICK),
+                mouse_drag: mode.contains(TermMode::MOUSE_DRAG),
+                mouse_motion: mode.contains(TermMode::MOUSE_MOTION),
+                mouse_sgr: mode.contains(TermMode::SGR_MOUSE),
+                mouse_utf8: mode.contains(TermMode::UTF8_MOUSE),
+                alternate_scroll: mode.contains(TermMode::ALTERNATE_SCROLL),
+                application_cursor: mode.contains(TermMode::APP_CURSOR),
+                application_keypad: mode.contains(TermMode::APP_KEYPAD),
+                origin: mode.contains(TermMode::ORIGIN),
+                insert: mode.contains(TermMode::INSERT),
+                autowrap: mode.contains(TermMode::LINE_WRAP),
+                linefeed_newline: mode.contains(TermMode::LINE_FEED_NEW_LINE),
+            },
+        }
+    }
+}

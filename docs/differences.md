@@ -1,0 +1,696 @@
+# Differences from alacritty_terminal
+
+Made by `cargo run -p differential --bin document`; the text is in `differential/src/cases.rs`. A test checks that this
+file is up to date, so both results below are what the two libraries do now.
+
+The other library is `alacritty_terminal` 0.26.0, used only through its public API. It is a second opinion here, not
+the reference. The references are:
+
+- **ECMA-48**: the 5th edition, June 1991.
+- **VT510**: the VT510 Video Terminal Programmer Information, at <https://vt100.net/docs/vt510-rm/>.
+- **ctlseqs**: XTerm Control Sequences, at <https://invisible-island.net/xterm/ctlseqs/ctlseqs.html>.
+- **wraptest**: measurements of when a pending wrap ends on real terminals and in emulators, and a summary of what DEC
+  STD 070 says about it, at <https://github.com/mattiase/wraptest>.
+- **DEC parser**: <https://vt100.net/emu/dec_ansi_parser>.
+- **kitty**: <https://sw.kovidgoyal.net/kitty/keyboard-protocol/>.
+- **Unicode**: the Unicode Standard, section 3.9.
+
+Entries that say **no reference** are choices: no document says which result is right, and the other library's isn't
+called wrong.
+
+The rows of a screen are between bars. `<` is the second half of a wide character, and `_` is a blank with colours or
+attributes. Negative rows are scrollback. `wrapped` marks a row that goes on in the next one, and `pushed` one whose last
+cell is empty as a wide character didn't fit. The cursor is (row, column, pending wrap), from 0.
+
+## 1. LF, VT, FF, IND, NEL and RI end a pending wrap
+
+wraptest: DEC STD 070 lists LF, VT, FF, IND, RI and NEL among the operations that reset the last column flag, and the VT220, VT420, VT510 and xterm do so ("NL cancels wrap", "RI cancels wrap"). The next character then replaces the last column of the new row.
+
+```text
+input: 4x3 "abcd\nX"
+
+here:
+   0 |abcd|
+   1 |   X|
+   2 |    |
+     cursor (1, 3, true)
+
+alacritty_terminal:
+   0 |abcd|
+   1 |    | wrapped
+   2 |X   |
+     cursor (2, 1, false)
+```
+
+## 2. Erasing and shifting end a pending wrap, and EL erases the last column
+
+wraptest: DEC STD 070 lists EL, ED, ECH, ICH and DCH, and xterm and the VT510 agree for all but ICH, where the VT510 differs. ECMA-48 8.3.41 has EL erase from the active position on, and that is the last column. CBT moves the cursor, so it ends a pending wrap too.
+
+```text
+input: 4x2 "abcd\x1b[KX"
+
+here:
+   0 |abcX|
+   1 |    |
+     cursor (0, 3, true)
+
+alacritty_terminal:
+   0 |abcd| wrapped
+   1 |X   |
+     cursor (1, 1, false)
+```
+
+## 3. HT at a pending wrap does nothing
+
+wraptest: no terminal in its table wraps at a tab ("TAB wraps at margin"), and the VT510 and xterm keep the pending wrap ("TAB cancels wrap"). ECMA-48 8.3.60 moves to the next stop, and there is none.
+
+```text
+input: 4x2 "abcd\t"
+
+here:
+   0 |abcd|
+   1 |    |
+     cursor (0, 3, true)
+
+alacritty_terminal:
+   0 |abcd| wrapped
+   1 |    |
+     cursor (1, 0, false)
+```
+
+## 4. DECALN resets the margins and homes the cursor
+
+VT510, DECALN: "DECALN sets the margins to the extremes of the page, and moves the cursor to the home position."
+
+```text
+input: 3x3 "\x1b[2;3r\x1b[2;2H\x1b#8"
+
+here:
+   0 |EEE|
+   1 |EEE|
+   2 |EEE|
+     cursor (0, 0, false)
+
+alacritty_terminal:
+   0 |EEE|
+   1 |EEE|
+   2 |EEE|
+     cursor (1, 1, false)
+```
+
+## 5. DECSC and DECRC include origin mode and the set in GL
+
+VT510, DECSC, saves the "character sets (G0, G1, G2, or G3) currently in GL and GR" and the "state of origin mode (DECOM)", and DECRC restores them. If origin mode comes back, the cursor also stays between the margins, as VT510, DECOM, requires.
+
+```text
+input: 4x2 "\x1b)0\x0e\x1b7\x0f\x1b8q"
+
+here:
+   0 |─   |
+   1 |    |
+     cursor (0, 1, false)
+
+alacritty_terminal:
+   0 |q   |
+   1 |    |
+     cursor (0, 1, false)
+```
+
+## 6. CUU, CUD, CNL and CPL stop at the margins
+
+VT510, CUD: "The cursor stops at the bottom margin. If the cursor is already below the bottom margin, then the cursor stops at the bottom line." CUU says the same of the top margin.
+
+```text
+input: 2x4 "\x1b[1;2r\x1b[9B"
+
+here:
+   0 |  |
+   1 |  |
+   2 |  |
+   3 |  |
+     cursor (1, 0, false)
+
+alacritty_terminal:
+   0 |  |
+   1 |  |
+   2 |  |
+   3 |  |
+     cursor (3, 0, false)
+```
+
+## 7. DCH never deletes before the cursor
+
+VT510, DCH: "If Pn is greater than the number of characters between the cursor and the right margin, then DCH only deletes the remaining characters."
+
+```text
+input: 6x1 "abcdef\x1b[4G\x1b[5P"
+
+here:
+   0 |abc   |
+     cursor (0, 3, false)
+
+alacritty_terminal:
+   0 |a     |
+     cursor (0, 3, false)
+```
+
+## 8. IL and DL move the cursor to the first column
+
+ECMA-48 8.3.67 (IL) and 8.3.32 (DL): the active position "is moved to the line home position in the active line".
+
+```text
+input: 4x2 "abc\x1b[L"
+
+here:
+   0 |    |
+   1 |abc |
+     cursor (0, 0, false)
+
+alacritty_terminal:
+   0 |    |
+   1 |abc |
+     cursor (0, 3, false)
+```
+
+## 9. DL on the first row deletes, and adds nothing to the scrollback
+
+ECMA-48 8.3.32: DL causes the lines "to be removed". No reference speaks of scrollback here.
+
+```text
+input: 4x2 "ab\r\ncd\x1b[H\x1b[M"
+
+here:
+   0 |cd  |
+   1 |    |
+     cursor (0, 0, false)
+
+alacritty_terminal:
+  -1 |ab  |
+   0 |cd  |
+   1 |    |
+     cursor (0, 0, false)
+```
+
+## 10. REP repeats the character that was printed
+
+**No reference**: ECMA-48 8.3.103 leaves REP undefined after a control function, such as this change of character set. Here the character shown is repeated, and after RIS there is none.
+
+```text
+input: 4x1 "q\x1b(0\x1b[b"
+
+here:
+   0 |qq  |
+     cursor (0, 2, false)
+
+alacritty_terminal:
+   0 |q─  |
+     cursor (0, 2, false)
+```
+
+## 11. DECSTBM with a top margin on the last row is ignored
+
+VT510, DECSTBM: the top margin "must be less than the bottom margin", and the largest region is the page. So the bottom margin here is 2, and the sequence is invalid.
+
+```text
+input: 4x2 "ab\x1b[2;3r"
+
+here:
+   0 |ab  |
+   1 |    |
+     cursor (0, 2, false)
+
+alacritty_terminal:
+   0 |ab  |
+   1 |    |
+     cursor (0, 0, false)
+```
+
+## 12. Resetting origin mode homes the cursor
+
+VT510, DECOM: "When DECOM is reset, the home cursor position is at the upper-left corner of the screen." The page gives the home position for both settings, and this library moves there for both. The page doesn't say outright that the reset moves the cursor.
+
+```text
+input: 4x2 "\r\nab\x1b[?6l"
+
+here:
+   0 |    |
+   1 |ab  |
+     cursor (0, 0, false)
+
+alacritty_terminal:
+   0 |    |
+   1 |ab  |
+     cursor (1, 2, false)
+```
+
+## 13. LNM has an effect
+
+VT510, LNM: "If LNM is set, then the cursor moves to the first column on the next line when the terminal receives an LF, FF, or VT character." The other library keeps the mode, but it changes nothing.
+
+```text
+input: 4x2 "\x1b[20hab\n"
+
+here:
+   0 |ab  |
+   1 |    |
+     cursor (1, 0, false)
+
+alacritty_terminal:
+   0 |ab  |
+   1 |    |
+     cursor (1, 2, false)
+```
+
+## 14. A wrap mark doesn't move with the cells
+
+**No reference**. The mark says that the row's last column ran on into the next row. DCH replaced that column, so the row no longer runs on, and ICH doesn't bring that back.
+
+```text
+input: 4x2 "abcdef\x1b[H\x1b[P\x1b[@"
+
+here:
+   0 | bcd|
+   1 |ef  |
+     cursor (0, 0, false)
+
+alacritty_terminal:
+   0 | bcd| wrapped
+   1 |ef  |
+     cursor (0, 0, false)
+```
+
+## 15. Relative movement in origin mode is relative
+
+VT510, CUD, moves the cursor "down a specified number of lines", here by 1 from row 2. The other library adds the top margin again. CUU, CNL, CPL, VPR, CHA and HPA show the same.
+
+```text
+input: 2x6 "\x1b[3;6r\x1b[?6h\x1b[B"
+
+here:
+   0 |  |
+   1 |  |
+   2 |  |
+   3 |  |
+   4 |  |
+   5 |  |
+     cursor (3, 0, false)
+
+alacritty_terminal:
+   0 |  |
+   1 |  |
+   2 |  |
+   3 |  |
+   4 |  |
+   5 |  |
+     cursor (5, 0, false)
+```
+
+## 16. ED 2 on an empty screen adds nothing to the scrollback
+
+**No reference**: ED only says what is erased. Both libraries first move the rows in use to the scrollback, so that they aren't lost. Here an empty screen has none. The same goes for what a resize left over in an empty row.
+
+```text
+input: 4x2 "\x1b[2J"
+
+here:
+   0 |    |
+   1 |    |
+     cursor (0, 0, false)
+
+alacritty_terminal:
+  -1 |    |
+   0 |    |
+   1 |    |
+     cursor (0, 0, false)
+```
+
+## 17. CBT without a tab stop goes to the first column
+
+VT510, CBT: "If an attempt is made to move the active position past the first character position on the line, then the active position stays at column one."
+
+```text
+input: 6x1 "\x1b[3gabc\x1b[Z"
+
+here:
+   0 |abc   |
+     cursor (0, 0, false)
+
+alacritty_terminal:
+   0 |abc   |
+     cursor (0, 3, false)
+```
+
+## 18. ED 1 on the second row erases the first
+
+VT510, ED 1, erases "from the beginning of the display through the cursor".
+
+```text
+input: 4x2 "ab\r\ncd\x1b[1J"
+
+here:
+   0 |    |
+   1 |    |
+     cursor (1, 2, false)
+
+alacritty_terminal:
+   0 |ab  |
+   1 |    |
+     cursor (1, 2, false)
+```
+
+## 19. Kitty keyboard flags set without a push survive a push and pop
+
+kitty: a push puts "the current flags onto a stack", so that a pop brings them back, and the main and the alternate screen "must maintain their own, independent, keyboard mode stacks". The other library also drops flags that were set without a push when the screens are swapped.
+
+```text
+input: 2x1 "\x1b[=1u\x1b[>2u\x1b[<u"
+
+here:
+   0 |  |
+     cursor (0, 0, false)
+     keyboard flags: 1
+
+alacritty_terminal:
+   0 |  |
+     cursor (0, 0, false)
+     keyboard flags: 0
+```
+
+## 20. A wide character that wraps marks the row it left
+
+**No reference**. The first row's last column is empty as the wide character didn't fit. The other library drops that mark if the character lands on another wide one, and a later resize then puts a space into the text.
+
+```text
+input: 4x3 "\r\nx\xed\x95\x9c\x1b[Habc\xea\xb8\x80"
+
+here:
+   0 |abc | wrapped pushed
+   1 |글<  |
+   2 |    |
+     cursor (1, 2, false)
+
+alacritty_terminal:
+   0 |abc | wrapped
+   1 |글<  |
+   2 |    |
+     cursor (1, 2, false)
+```
+
+## 21. That mark stays when the wide character is overwritten
+
+**No reference**. No program has written a space there, so a resize shouldn't add one to the text.
+
+```text
+input: 4x2 "abc\xed\x95\x9c\rx"
+
+here:
+   0 |abc | wrapped pushed
+   1 |x   |
+     cursor (1, 1, false)
+
+alacritty_terminal:
+   0 |abc | wrapped
+   1 |x   |
+     cursor (1, 1, false)
+```
+
+## 22. Half a wide character never stays behind
+
+**No reference**. ECH erased the second half, and the first can't be shown without it, so it becomes a blank. The same goes for EL, ED, ICH, DCH and insert mode. The other library keeps one half, or erases a neighbour in insert mode.
+
+```text
+input: 6x1 "a\xed\x95\x9cb\x1b[3G\x1b[X"
+
+here:
+   0 |a  b  |
+     cursor (0, 2, false)
+
+alacritty_terminal:
+   0 |a한 b  |
+     cursor (0, 2, false)
+```
+
+## 23. Insert mode also inserts a wide character that wraps
+
+VT510, IRM: "If IRM mode is set, then new characters move characters in page memory to the right." The other library overwrites the start of the next row.
+
+```text
+input: 4x2 "\r\nxy\x1b[H\x1b[4habc\xed\x95\x9c"
+
+here:
+   0 |abc | wrapped pushed
+   1 |한<xy|
+     cursor (1, 2, false)
+
+alacritty_terminal:
+   0 |abc | wrapped pushed
+   1 |한<  |
+     cursor (1, 2, false)
+```
+
+## 24. Where rows go when the width changes
+
+**No reference**: no document covers reflow. Here empty rows below the cursor make room before anything goes to the scrollback, the text of each line stays whole, and the cursor stays on its character. The random tests check the last two for this library alone. Where the two libraries place the rows differently, a random program ends, as nothing after it can be compared.
+
+```text
+input: 5x3 "plp" resize 2x3
+
+here:
+   0 |pl| wrapped
+   1 |p |
+   2 |  |
+     cursor (1, 1, false)
+
+alacritty_terminal:
+  -1 |pl| wrapped
+   0 |p |
+   1 |  |
+   2 |  |
+     cursor (0, 1, false)
+```
+
+## 24. Lines stay whole when the width changes
+
+**No reference** for the layout, but here the other library puts an empty row into the middle of a line.
+
+```text
+input: 4x3 "abcdefghijklmnop\x1b[H" resize 8x3
+
+here:
+   0 |abcdefgh| wrapped
+   1 |ijklmnop|
+   2 |        |
+     cursor (0, 4, false)
+
+alacritty_terminal:
+   0 |abcdefgh| wrapped
+   1 |        |
+   2 |ijklmnop|
+     cursor (1, 0, true)
+```
+
+## 25. No old colours after widening
+
+ctlseqs, RIS, is a "full reset", so nothing coloured may be left. Other ways to clear a row show the same.
+
+```text
+input: 2x1 "\x1b[44m\x1b[2K\x1b[m" resize 4x1 "\x1bc"
+
+here:
+   0 |    |
+     cursor (0, 0, false)
+
+alacritty_terminal:
+   0 |    |
+     cursor (0, 0, false)
+```
+
+## 26. The saved cursor follows its text in a resize
+
+**No reference**. The other library keeps the saved row and column, which then are at another text.
+
+```text
+input: 4x3 "abcdef\x1b7" resize 8x3 "\x1b8"
+
+here:
+   0 |abcdef  |
+   1 |        |
+   2 |        |
+     cursor (0, 6, false)
+
+alacritty_terminal:
+   0 |abcdef  |
+   1 |        |
+   2 |        |
+     cursor (1, 2, false)
+```
+
+## 27. A lone byte from 0x80 to 0x9F is ill-formed UTF-8
+
+Unicode, 3.9, recommends one U+FFFD for each maximal subpart of ill-formed text. The other library shows nothing for these bytes, though it does for 0xA0 to 0xFF.
+
+```text
+input: 4x1 "a\x85b"
+
+here:
+   0 |a�b |
+     cursor (0, 3, false)
+
+alacritty_terminal:
+   0 |ab  |
+     cursor (0, 2, false)
+```
+
+## 28. SGR 21 is a double underline
+
+ECMA-48 8.3.117 and ctlseqs: "Ps = 21 -> Doubly-underlined". The other library ends bold.
+
+```text
+input: 4x1 "\x1b[1;21mx"
+
+here:
+   0 |x   |
+     cursor (0, 1, false)
+     pen: fg: bg: ul: {"bold", "double-underline"}
+
+alacritty_terminal:
+   0 |x   |
+     cursor (0, 1, false)
+     pen: fg: bg: ul: {}
+```
+
+## 29. The byte 0x9C inside a character doesn't end a DCS string
+
+0x9C is ST as an 8-bit C1 control, but here it is the last byte of a character (U+D55C is ED 95 9C). ctlseqs: "It is not possible to use a C1 control obtained from decoding the UTF-8 text". The rest of the string must not reach the screen.
+
+```text
+input: 6x1 "\x1bPq\xed\x95\x9cab\x1b\\"
+
+here:
+   0 |      |
+     cursor (0, 0, false)
+
+alacritty_terminal:
+   0 |ab    |
+     cursor (0, 2, false)
+```
+
+## 30. A colour with a component over 255 is skipped as a whole
+
+ctlseqs: "RGB values range from zero (0) to 255", and doesn't say what an invalid one does. **No reference** for that. The other library reads the components after it as attributes, here bold and underline.
+
+```text
+input: 4x1 "\x1b[38;2;300;1;4mx"
+
+here:
+   0 |x   |
+     cursor (0, 1, false)
+     pen: fg: bg: ul: {}
+
+alacritty_terminal:
+   0 |x   |
+     cursor (0, 1, false)
+     pen: fg: bg: ul: {"bold", "underline"}
+```
+
+## 31. Modes 47, 1047 and 1048
+
+ctlseqs has 47 and 1047 (use the alternate screen buffer) and 1048 (save the cursor as in DECSC). The other library has only 1049.
+
+```text
+input: 4x1 "ab\x1b[?47hc"
+
+here:
+   0 |  c |
+     cursor (0, 3, false)
+     alternate screen: true
+
+alacritty_terminal:
+   0 |abc |
+     cursor (0, 3, false)
+     alternate screen: false
+```
+
+## 32. G2 and G3 can be used
+
+ctlseqs: ESC N (SS2) and ESC O (SS3) take the next character from G2 and G3, and ESC n (LS2) and ESC o (LS3) put them into GL.
+
+```text
+input: 4x1 "\x1b*0\x1bNqq"
+
+here:
+   0 |─q  |
+     cursor (0, 2, false)
+
+alacritty_terminal:
+   0 |qq  |
+     cursor (0, 2, false)
+```
+
+## 33. Designating any other set ends line drawing
+
+ctlseqs, ESC ( C, lists the sets, such as A for the United Kingdom. This library has no tables for them and shows ASCII, which most of their characters are. The other library ignores the sequence.
+
+```text
+input: 4x1 "\x1b(0q\x1b(Aq"
+
+here:
+   0 |─q  |
+     cursor (0, 2, false)
+
+alacritty_terminal:
+   0 |──  |
+     cursor (0, 2, false)
+```
+
+## 34. Parameters after the 32nd are dropped, not the sequence
+
+DEC parser: "If more than 16 parameters arrive, all the extra parameters are silently ignored." This library keeps 32.
+
+```text
+input: 4x1 "\x1b[1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1;1mx"
+
+here:
+   0 |x   |
+     cursor (0, 1, false)
+     pen: fg: bg: ul: {"bold"}
+
+alacritty_terminal:
+   0 |x   |
+     cursor (0, 1, false)
+     pen: fg: bg: ul: {}
+```
+
+## 35. DECCOLM is ignored
+
+VT510, DECCOLM, changes the page to 132 columns and also clears it. ctlseqs has mode 40 to allow that, and this library, which never changes its own size, has neither. The other library clears the screen without the change of width.
+
+```text
+input: 4x1 "ab\x1b[?3h"
+
+here:
+   0 |ab  |
+     cursor (0, 2, false)
+
+alacritty_terminal:
+   0 |    |
+     cursor (0, 2, false)
+```
+
+## 36. CSI T with five parameters doesn't scroll
+
+ctlseqs: with five parameters it is "Initiate highlight mouse tracking (XTHIMOUSE)".
+
+```text
+input: 4x2 "ab\x1b[1;1;1;1;1T"
+
+here:
+   0 |ab  |
+   1 |    |
+     cursor (0, 2, false)
+
+alacritty_terminal:
+   0 |    |
+   1 |ab  |
+     cursor (0, 2, false)
+```

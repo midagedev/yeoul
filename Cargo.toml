@@ -1,0 +1,18 @@
+[workspace]
+members = ["differential"]
+# Plain `cargo test` and friends cover the harness too.
+default-members = [".", "differential"]
+resolver = "3"
+
+[package]
+name = "rattle-vt"
+version = "0.1.0"
+edition = "2024"
+description = "Terminal emulation without I/O: bytes in, screen grid out."
+publish = false
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
