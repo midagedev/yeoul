@@ -15,6 +15,10 @@ crate-type = ["cdylib", "rlib"]
 # The engine. Its crate gets the name yeoul too, and then only this line and the `use` in src/host.rs change.
 rattle-vt = { path = "../.." }
 
+[features]
+# The build with Rattle, which has no default allocator for a library.
+rattle = []
+
 [profile.release]
 opt-level = 3
 lto = "fat"

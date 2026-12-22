@@ -6,6 +6,11 @@
 
 use crate::host::{COLORS, Host, INPUT, Shown};
 
+/// Rattle gives only a program with a `main` an allocator without being asked.
+#[cfg(feature = "rattle")]
+#[global_allocator]
+static HEAP: std::alloc::Heap = std::alloc::Heap;
+
 /// A [`Host`] and what is only here to be pointed at.
 pub struct Handle {
     host: Host,
