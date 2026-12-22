@@ -14,6 +14,7 @@
   button, select, input[type=number] { font: inherit; background: #22262a; color: inherit; border: 1px solid #363c42; border-radius: 6px; padding: 4px 10px }
   button:hover { background: #2b3035 }
   label { display: flex; gap: 5px; align-items: center }
+  [hidden] { display: none !important }
   output { margin-left: auto; color: #969c99; font-variant-numeric: tabular-nums }
   main { flex: 1; min-height: 0; border: 1px solid #2c3136; border-radius: 8px; overflow: hidden }
   .yeoul { padding: 10px 12px 0 }
@@ -21,6 +22,8 @@
 <header>
   <h1>yeoul</h1>
   <p>A terminal engine in Rust, running in this page. <a href="https://github.com/midagedev/yeoul">Source</a></p>
+  <label id="compilers" hidden><a href="https://github.com/midagedev/yeoul/blob/main/docs/rattle.md">Compiled by</a>
+    <select id="compiler"><option value="rattle">Rattle and LLVM<option value="rustc">rustc</select></label>
 </header>
 <nav>
   <button data-stream="sampler">Styles and boxes</button>

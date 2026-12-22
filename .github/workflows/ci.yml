@@ -62,21 +62,3 @@ jobs:
         working-directory: web
       - run: npm test
         working-directory: web
-      - run: mkdir site && cp web/out/index.html web/out/main.js web/out/yeoul.wasm site/
-      - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main'
-        with:
-          path: site
-  demo:
-    if: github.ref == 'refs/heads/main'
-    needs: [lint, web]
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@v4

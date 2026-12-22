@@ -1,4 +1,5 @@
-// node build.mjs: puts the demo and the benchmark into web/out. The module has to be there already, see build-wasm.sh.
+// node build.mjs: puts the demo and the benchmark into web/out. The module has to be there already, see build-wasm.sh. If
+// yeoul-rustc.wasm is there too, the demo takes yeoul.wasm for Rattle's and offers both.
 import { build } from 'esbuild'
 import { cpSync, existsSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -8,7 +9,8 @@ const out = resolve(web, 'out')
 mkdirSync(out, { recursive: true })
 if (!existsSync(`${out}/yeoul.wasm`)) throw new Error('run web/tools/build-wasm.sh web/out/yeoul.wasm first')
 const common = { bundle: true, format: 'esm', target: 'es2022', minify: true, logLevel: 'warning' }
-await build({ ...common, entryPoints: [`${web}/demo/main.ts`], outfile: `${out}/main.js` })
+const define = { TWO_COMPILERS: String(existsSync(`${out}/yeoul-rustc.wasm`)) }
+await build({ ...common, define, entryPoints: [`${web}/demo/main.ts`], outfile: `${out}/main.js` })
 // By itself, for its size.
 await build({ ...common, entryPoints: [`${web}/view/src/index.ts`], outfile: `${out}/view.js` })
 cpSync(`${web}/demo/index.html`, `${out}/index.html`)

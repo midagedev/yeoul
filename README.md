@@ -74,7 +74,7 @@ made parsing faster it was 0.05 and 0.08 ms.
 
 ## In a browser
 
-[Try it](https://midagedev.github.io/yeoul/). `web/` has the engine as a WebAssembly module and a view for it in TypeScript:
+[Try it](https://midagedev.github.io/yeoul/), with the engine compiled by Rattle or by rustc. `web/` has the engine as a WebAssembly module and a view for it in TypeScript:
 a canvas, keyboard and mouse, input methods, selection, links and text for screen readers. The terminal of
 [gadak](https://github.com/midagedev/gadak) is this view. It isn't on npm.
 

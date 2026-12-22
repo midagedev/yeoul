@@ -15,7 +15,17 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const state = $<HTMLOutputElement>('state')
 const query = new URLSearchParams(location.search)
 
-const module = await loadEngine(new URL('yeoul.wasm', import.meta.url))
+// The published page has two builds of the engine: `yeoul.wasm` is Rattle's, see `.github/workflows/wasm.yml`.
+declare const TWO_COMPILERS: boolean
+const compiler = $<HTMLSelectElement>('compiler')
+$('compilers').hidden = !TWO_COMPILERS
+compiler.value = query.get('compiler') === 'rustc' ? 'rustc' : 'rattle'
+compiler.onchange = () => {
+  query.set('compiler', compiler.value)
+  location.search = query.toString()
+}
+const file = TWO_COMPILERS && compiler.value === 'rustc' ? 'yeoul-rustc.wasm' : 'yeoul.wasm'
+const module = await loadEngine(new URL(file, import.meta.url))
 let socket: WebSocket | null = null
 /** Everything that a program would have got. Tests read it. */
 const sent: string[] = []

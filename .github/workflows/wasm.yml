@@ -1,9 +1,9 @@
 # The browser's module, compiled by Rattle and LLVM from the same source as rustc's, and compared with that one. The
-# module that gadak ships is the artifact of a run here.
+# module that gadak ships is the artifact of a run here, and the page at midagedev.github.io/yeoul has both.
 name: wasm
 on:
   push:
-    branches: [main, wasm-ci]
+    branches: [main]
     paths-ignore: ["**.md"]
 permissions:
   contents: read
@@ -74,3 +74,29 @@ jobs:
         with:
           name: modules
           path: web/out/*.wasm
+      - name: The page, with the module from Rattle
+        working-directory: web
+        run: |
+          mv out/yeoul-rattle.wasm out/yeoul.wasm
+          npm ci
+          node tools/build.mjs
+          npx playwright install --with-deps chromium firefox webkit
+          npm test
+          mkdir ../site && cp out/index.html out/main.js out/yeoul.wasm out/yeoul-rustc.wasm ../site/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: site
+  demo:
+    if: github.ref == 'refs/heads/main'
+    needs: module
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
