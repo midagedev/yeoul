@@ -1,0 +1,26 @@
+# The table of speeds in the README, on GitHub's machines, so that anybody can run it again.
+name: versus
+on:
+  workflow_dispatch:
+  push:
+    branches: [versus]
+permissions:
+  contents: read
+concurrency:
+  group: versus-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: bash versus/run.sh "$RUNNER_TEMP/versus" 7 | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
