@@ -6,6 +6,34 @@ use std::cmp::Ordering;
 /// The version of the Unicode data behind [`char_width`].
 pub const UNICODE_VERSION: &str = crate::width_table::UNICODE_VERSION;
 
+/// Nearly all characters that are in use come before this one.
+const COMMON: usize = 0x20000;
+
+/// The widths of the code points below [`COMMON`], two bits for each. Looking in the ranges took about half of the time
+/// for Korean text.
+static WIDTHS: [u64; COMMON / 32] = widths();
+
+const fn widths() -> [u64; COMMON / 32] {
+    let mut widths = [0x5555_5555_5555_5555; COMMON / 32];
+    set(&mut widths, &ZERO, 0);
+    set(&mut widths, &WIDE, 2);
+    widths
+}
+
+const fn set(widths: &mut [u64; COMMON / 32], table: &[(u32, u32)], width: u64) {
+    let mut at = 0;
+    while at < table.len() {
+        let (first, last) = table[at];
+        let mut point = first as usize;
+        while point <= last as usize && point < COMMON {
+            let shift = point % 32 * 2;
+            widths[point / 32] = widths[point / 32] & !(3 << shift) | width << shift;
+            point += 1;
+        }
+        at += 1;
+    }
+}
+
 fn contains(table: &[(u32, u32)], point: u32) -> bool {
     table
         .binary_search_by(|&(first, last)| {
@@ -31,6 +59,8 @@ pub fn char_width(ch: char) -> usize {
     } else if point < 0x300 {
         // The one entry of either table below U+0300 is the soft hyphen, which terminals draw.
         1
+    } else if let Some(widths) = WIDTHS.get(point as usize / 32) {
+        (widths >> (point % 32 * 2) & 3) as usize
     } else if contains(&WIDE, point) {
         2
     } else if contains(&ZERO, point) {
@@ -58,6 +88,19 @@ mod tests {
         assert!(WIDE[0].0 >= 0x300);
         assert_eq!(ZERO[0], (0xad, 0xad));
         assert!(ZERO[1].0 >= 0x300);
+    }
+
+    #[test]
+    fn the_table_has_what_the_ranges_have() {
+        for ch in '\u{300}'..=char::MAX {
+            let point = u32::from(ch);
+            let width = match (contains(&ZERO, point), contains(&WIDE, point)) {
+                (true, _) => 0,
+                (_, true) => 2,
+                _ => 1,
+            };
+            assert_eq!(char_width(ch), width, "{ch:?}");
+        }
     }
 
     #[test]
