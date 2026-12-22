@@ -104,6 +104,27 @@ cell is empty as a wide character didn't fit. The cursor is (row, column, pendin
     text
 }
 
+/// The characters whose width differs: first, last, ours, theirs.
+pub const WIDTHS: &[(u32, u32, usize, usize)] = &[
+    (0xad, 0xad, 1, 0),
+    (0x605, 0x605, 1, 0),
+    (0x70f, 0x70f, 1, 0),
+    (0x890, 0x891, 1, 0),
+    (0x8e2, 0x8e2, 1, 0),
+    (0xd4e, 0xd4e, 1, 0),
+    (0x17a4, 0x17a4, 1, 2),
+    (0x17d8, 0x17d8, 1, 2),
+    (0x2d7f, 0x2d7f, 0, 1),
+    (0xa8fa, 0xa8fa, 1, 0),
+    (0x111c2, 0x111c3, 1, 0),
+    (0x113d1, 0x113d1, 1, 0),
+    (0x1193f, 0x1193f, 1, 0),
+    (0x11941, 0x11941, 1, 0),
+    (0x11a84, 0x11a89, 1, 0),
+    (0x11d46, 0x11d46, 1, 0),
+    (0x11f02, 0x11f02, 1, 0),
+];
+
 pub const CASES: &[Case] = &[
     Case {
         number: 1,
@@ -314,8 +335,12 @@ pub const CASES: &[Case] = &[
     Case {
         number: 25,
         title: "No old colours after widening",
-        size: (2, 1),
-        steps: &[Feed("\x1b[44m\x1b[2K\x1b[m"), Resize(4, 1), Feed("\x1bc")],
+        size: (2, 2),
+        steps: &[
+            Feed("\x1b[44mabcdef\x1b[2J\x1b[m"),
+            Resize(4, 2),
+            Feed("\x1bc"),
+        ],
         reason: "ctlseqs, RIS, is a \"full reset\", so nothing coloured may be left. Other ways to clear a row show the same.",
     },
     Case {
@@ -407,5 +432,16 @@ pub const CASES: &[Case] = &[
         size: (4, 2),
         steps: &[Feed("ab\x1b[1;1;1;1;1T")],
         reason: "ctlseqs: with five parameters it is \"Initiate highlight mouse tracking (XTHIMOUSE)\".",
+    },
+    Case {
+        number: 37,
+        title: "The width of 24 rare characters",
+        size: (4, 1),
+        steps: &[Feed("a\u{ad}b")],
+        reason: "**No reference**: Unicode has no property for columns in a terminal. The rule here is in \
+                 `tools/gen_width.py` and has one exception, the soft hyphen, which takes a column. The other library \
+                 uses the `unicode-width` crate, with more exceptions. Both use Unicode 18.0.0, and a test compares every \
+                 character. Besides U+00AD, the others are U+0605, 070F, 0890, 0891, 08E2, 0D4E, 17A4, 17D8, 2D7F, A8FA, \
+                 111C2, 111C3, 113D1, 1193F, 11941, 11A84 to 11A89, 11D46 and 11F02.",
     },
 ];

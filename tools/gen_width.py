@@ -3,8 +3,8 @@
 
 usage: gen_width.py UCD_DIR > src/width_table.rs
 
-UCD_DIR holds EastAsianWidth.txt, DerivedCoreProperties.txt, DerivedGeneralCategory.txt and HangulSyllableType.txt
-from https://www.unicode.org/Public/<version>/ucd/ (the third is in its extracted/ folder).
+UCD_DIR holds EastAsianWidth.txt, DerivedCoreProperties.txt and HangulSyllableType.txt from
+https://www.unicode.org/Public/<version>/ucd/.
 """
 import re
 import sys
@@ -42,7 +42,7 @@ def table(name, doc, points):
 
 def main():
     ucd = Path(sys.argv[1])
-    names = ["EastAsianWidth.txt", "DerivedCoreProperties.txt", "DerivedGeneralCategory.txt", "HangulSyllableType.txt"]
+    names = ["EastAsianWidth.txt", "DerivedCoreProperties.txt", "HangulSyllableType.txt"]
     versions = set()
     for name in names:
         with open(ucd / name, encoding="utf-8") as file:
@@ -50,9 +50,11 @@ def main():
     if len(versions) != 1:
         sys.exit(f"files of different versions: {sorted(versions)}")
     version = versions.pop()
-    zero = ranges(ucd / names[1], {"Default_Ignorable_Code_Point"})
-    zero |= ranges(ucd / names[2], {"Mn", "Me"})
-    zero |= ranges(ucd / names[3], {"V", "T"})
+    # The halfwidth katakana sound marks have a column of their own, and so does the filler for a leading consonant.
+    zero = ranges(ucd / names[1], {"Grapheme_Extend"}) - ranges(ucd / names[0], {"H"})
+    zero |= ranges(ucd / names[1], {"Default_Ignorable_Code_Point"})
+    zero -= ranges(ucd / names[2], {"L"})
+    zero |= ranges(ucd / names[2], {"V", "T"})
     # Unassigned code points in the CJK blocks and planes are wide too; the file lists them only in `@missing` lines.
     wide = ranges(ucd / names[0], {"W", "F"})
     for first, last in re.findall(
@@ -64,7 +66,7 @@ def main():
     print("//!")
     print(f"//! Source: Unicode Character Database {version}: {', '.join(names)}.")
     print(f"\n/// The version of the data.\npub(crate) const UNICODE_VERSION: &str = \"{version}\";")
-    table("ZERO", "Nonspacing and enclosing marks, default ignorables, and Hangul medial vowels and final consonants.", zero)
+    table("ZERO", "Default ignorables, characters that extend a grapheme, and Hangul medial vowels and final consonants.", zero)
     table("WIDE", "East Asian Wide and Fullwidth.", wide - zero)
 
 

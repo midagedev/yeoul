@@ -494,14 +494,16 @@ alacritty_terminal:
 ctlseqs, RIS, is a "full reset", so nothing coloured may be left. Other ways to clear a row show the same.
 
 ```text
-input: 2x1 "\x1b[44m\x1b[2K\x1b[m" resize 4x1 "\x1bc"
+input: 2x2 "\x1b[44mabcdef\x1b[2J\x1b[m" resize 4x2 "\x1bc"
 
 here:
    0 |    |
+   1 |    |
      cursor (0, 0, false)
 
 alacritty_terminal:
-   0 |    |
+   0 |__  |
+   1 |__  |
      cursor (0, 0, false)
 ```
 
@@ -692,5 +694,21 @@ here:
 alacritty_terminal:
    0 |    |
    1 |ab  |
+     cursor (0, 2, false)
+```
+
+## 37. The width of 24 rare characters
+
+**No reference**: Unicode has no property for columns in a terminal. The rule here is in `tools/gen_width.py` and has one exception, the soft hyphen, which takes a column. The other library uses the `unicode-width` crate, with more exceptions. Both use Unicode 18.0.0, and a test compares every character. Besides U+00AD, the others are U+0605, 070F, 0890, 0891, 08E2, 0D4E, 17A4, 17D8, 2D7F, A8FA, 111C2, 111C3, 113D1, 1193F, 11941, 11A84 to 11A89, 11D46 and 11F02.
+
+```text
+input: 4x1 "a\xc2\xadb"
+
+here:
+   0 |a­b |
+     cursor (0, 3, false)
+
+alacritty_terminal:
+   0 |a­b  |
      cursor (0, 2, false)
 ```

@@ -116,7 +116,7 @@ fn everyday_output() {
     same(6, 2, "x\x1b[4b", &["xxxxx", ""]);
 }
 
-/// Both take the same number of columns for every character, apart from the two groups named here.
+/// Both take the same number of columns for every character, apart from those of difference 37.
 #[test]
 fn widths() {
     let mut different: Vec<(u32, usize, usize)> = Vec::new();
@@ -130,8 +130,7 @@ fn widths() {
         }
     }
     let ranges = ranges(&different);
-    println!("{} characters: {ranges:x?}", different.len());
-    assert!(different.is_empty(), "{ranges:x?}");
+    assert_eq!(ranges, differential::cases::WIDTHS, "{ranges:x?}");
 }
 
 /// First and last code point, our width and theirs.
