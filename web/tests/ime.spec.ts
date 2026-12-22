@@ -245,8 +245,32 @@ const SEQUENCES: Record<string, [Step[], string]> = {
       ['input', 'deleteContentBackward', null, ''], ['input', 'insertText', '한', '한'],
       ['key', 'Enter', 13],
     ],
-    'ㅎ\x7f하\x7f한\r',
+    '한\r',
   ],
+  // So does that of macOS in a web view, as recorded there. The field changes before the key is told, and a syllable is
+  // typed once more when it is done.
+  'a web view of macOS, 한글, Backspace, a space and Enter': [
+    [
+      ['input', 'insertText', 'ㅎ', 'ㅎ'], ['key', 'ㅎ', 229],
+      ['input', 'insertReplacementText', '하', '하'], ['key', 'ㅏ', 229],
+      ['input', 'insertReplacementText', '한', '한'], ['key', 'ㄴ', 229],
+      ['input', 'insertReplacementText', '한', '한'], ['input', 'insertText', 'ㄱ', '한ㄱ'], ['key', 'ㄱ', 229],
+      ['input', 'insertReplacementText', '그', '한그'], ['key', 'ㅡ', 229],
+      ['input', 'insertReplacementText', '글', '한글'], ['key', 'ㄹ', 229],
+      ['input', 'insertReplacementText', '그', '한그'], ['key', 'Backspace', 229],
+      ['input', 'insertReplacementText', '그', '한그'], ['key', ' ', 32], ['input', 'insertText', ' ', '한그 '],
+      ['input', 'insertText', 'ㅇ', '한그 ㅇ'], ['key', 'ㅇ', 229],
+      ['input', 'insertReplacementText', '이', '한그 이'], ['key', 'ㅣ', 229],
+      ['input', 'insertReplacementText', '이', '한그 이'], ['key', 'Enter', 13],
+    ],
+    '한그 이\r',
+  ],
+  'a syllable that grows stays with the terminal': [
+    [['input', 'insertText', 'ㅎ', 'ㅎ'], ['key', 'ㅎ', 229], ['input', 'insertReplacementText', '하', '하'], ['key', 'ㅏ', 229]],
+    '',
+  ],
+  // As ibus may do it. Nothing says that it will change, so it isn't held.
+  'a whole syllable at once': [[['input', 'insertText', '한', '한']], '한'],
   'a start without an end, and a key': [
     [['start'], ['update', '한'], ['input', composed, '한', '한', true], ['key', 'c', 67, true], ['input', composed, '한', '한', true]],
     '',
@@ -279,4 +303,27 @@ test('a syllable is sent once if the field loses the focus before the end', asyn
   await page.locator('#size').focus()
   await play(page, [['end', '한']])
   expect(await sent(page)).toBe('한')
+})
+
+test('a syllable that grows without a composition is sent when the field loses the focus', async ({ page }) => {
+  await open(page)
+  await play(page, [['input', 'insertText', 'ㅎ', 'ㅎ'], ['input', 'insertReplacementText', '한', '한']])
+  expect(await sent(page)).toBe('')
+  await page.locator('#size').focus()
+  expect(await sent(page)).toBe('한')
+})
+
+test('a syllable that grows without a composition comes before what is pasted, a shortcut and a click', async ({ page }) => {
+  await open(page)
+  const type = () => play(page, [['input', 'insertText', 'ㅎ', 'ㅎ'], ['input', 'insertReplacementText', '한', '한']])
+  await type()
+  await page.evaluate(() => window.demo.view.paste('x'))
+  expect(await sent(page)).toBe('한x')
+  await page.keyboard.press('Enter')
+  await type()
+  await page.keyboard.press('Control+c')
+  expect(await sent(page)).toBe('한x\r한\x03')
+  await type()
+  await page.mouse.click(400, 300)
+  expect(await sent(page)).toBe('한x\r한\x03한')
 })

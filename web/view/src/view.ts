@@ -636,6 +636,7 @@ export class TerminalView {
 
   /** Text as if it was pasted. */
   paste(text: string): void {
+    this.#input.settle()
     if (text) this.#type(encodePaste(text, this.#info.modes.bracketedPaste))
   }
 
@@ -1105,6 +1106,7 @@ export class TerminalView {
     // The field keeps the focus, and with it what is composed.
     event.preventDefault()
     this.focus()
+    this.#input.settle()
     if (this.#field.style.pointerEvents !== 'none') this.#hideMenuField()
     if (this.#reports(event)) {
       if (event.button > 2) return
