@@ -13,10 +13,6 @@ const MAX_INTERMEDIATES: usize = 2;
 /// How many bytes of an OSC or DCS string are kept.
 pub(crate) const MAX_STRING: usize = 4096;
 
-/// How far to look for the end of text that isn't all ASCII. As ill-formed text ends it early, looking further each time
-/// would take too long.
-const MAX_RUN: usize = 256;
-
 /// The parameters of a control sequence. A missing one is 0.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Params {
@@ -222,12 +218,21 @@ impl Parser {
 
     pub(crate) fn feed<A: Actions>(&mut self, actions: &mut A, bytes: &[u8]) {
         let mut at = 0;
+        // Well-formed UTF-8 up to `checked`. Checking it for each run of text took longer than the rest of the parser.
+        let mut text = "";
+        let mut checked = 0;
         while at < bytes.len() {
             if self.state == State::Ground && self.partial.missing == 0 {
                 let rest = &bytes[at..];
                 let used = match rest[0] {
                     0x1b => self.whole_csi(actions, rest),
-                    0x20..=0x7e | 0x80.. => text(actions, rest),
+                    0x20..=0x7e | 0x80.. => {
+                        if at >= checked {
+                            text = well_formed(rest);
+                            checked = at + text.len();
+                        }
+                        print_run(actions, &text[text.len() - checked.saturating_sub(at)..])
+                    }
                     _ => 0,
                 };
                 if used > 0 {
@@ -471,34 +476,42 @@ fn print_char<A: Actions>(actions: &mut A, ch: Option<char>) {
     actions.print(ch.encode_utf8(&mut [0; 4]));
 }
 
-/// Prints the text that `bytes` starts with and returns its length. It ends before a control and before what is not
-/// well-formed or not complete, which is left to [`Parser::ground`].
-fn text<A: Actions>(actions: &mut A, bytes: &[u8]) -> usize {
+/// The text that `bytes` starts with, up to what is ill-formed or not complete. That is left to [`Parser::ground`].
+fn well_formed(bytes: &[u8]) -> &str {
+    // Input is often cut inside of a character, and an error would have all before it checked again.
+    let mut end = bytes.len();
+    for back in 1..=bytes.len().min(3) {
+        let missing = match bytes[bytes.len() - back] {
+            0x80..=0xbf => continue,
+            0xc0..=0xdf => back < 2,
+            0xe0..=0xef => back < 3,
+            0xf0.. => true,
+            _ => false,
+        };
+        if missing {
+            end -= back;
+        }
+        break;
+    }
+    match str::from_utf8(&bytes[..end]) {
+        Ok(text) => text,
+        Err(error) => str::from_utf8(&bytes[..error.valid_up_to()]).unwrap_or(""),
+    }
+}
+
+/// Prints `text` up to the first control and returns the length of that.
+fn print_run<A: Actions>(actions: &mut A, text: &str) -> usize {
+    let bytes = text.as_bytes();
     let ascii = ascii_run(bytes);
     if ascii == bytes.len() || bytes[ascii] < 0x80 {
-        if let Ok(text) = str::from_utf8(&bytes[..ascii]) {
-            actions.print_ascii(text);
+        if ascii > 0 {
+            actions.print_ascii(&text[..ascii]);
         }
         return ascii;
     }
-    let most = bytes.len().min(ascii + MAX_RUN);
-    let mut end = ascii + text_run(&bytes[ascii..most]);
-    if end == ascii + MAX_RUN {
-        // Not in the middle of a character, if this is one.
-        let mut back = 0;
-        while back < 3 && end < bytes.len() && matches!(bytes[end], 0x80..=0xbf) {
-            end -= 1;
-            back += 1;
-        }
-    }
-    let text = match str::from_utf8(&bytes[..end]) {
-        Ok(text) => text,
-        Err(error) => str::from_utf8(&bytes[..error.valid_up_to()]).unwrap_or(""),
-    };
-    if !text.is_empty() {
-        actions.print(text);
-    }
-    text.len()
+    let run = ascii + text_run(&bytes[ascii..]);
+    actions.print(&text[..run]);
+    run
 }
 
 const ONES: u64 = 0x0101_0101_0101_0101;
