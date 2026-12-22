@@ -117,11 +117,14 @@ and 10 to 12; without them there is no answer. A program can also set colours, s
 with. Under synchronized output (mode 2026, `Modes::synchronized_output`) the host should keep showing the last picture for
 a moment.
 
+A program can put text on the clipboard with OSC 52, as vim, tmux and Claude Code do. The host gets it as `Event::Copy` and
+decides, since a file that is printed can ask for it too. What the clipboard has is never told.
+
 Whatever a program writes, the memory in use has a limit; [docs/differences.md](docs/differences.md#limits) has the list.
 
 ## What it doesn't do yet
 
-- Answers with sizes in pixels, the clipboard (OSC 52), and colours by name.
+- Answers with sizes in pixels, and colours by name.
 - Double-size lines.
 - Sixel and other images. Such strings are skipped.
 

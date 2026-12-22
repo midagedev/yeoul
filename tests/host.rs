@@ -169,3 +169,35 @@ fn hyperlinks() {
     }
     assert!(run("\x1b]8;;X\x07\x1bc").cursor().pen.link.is_none());
 }
+
+fn copies(input: &str) -> Vec<String> {
+    let copy = |event| match event {
+        Event::Copy(text) => Some(text),
+        _ => None,
+    };
+    events(input).into_iter().filter_map(copy).collect()
+}
+
+#[test]
+fn text_for_the_clipboard() {
+    // "hello" and "한글\n", ended either way, with the names of selections that mean the clipboard.
+    assert_eq!(
+        copies("\x1b]52;c;aGVsbG8=\x07\x1b]52;;7ZWc6riACg==\x1b\\\x1b]52;ps;aGVsbG8\x07"),
+        ["hello", "한글\n", "hello"]
+    );
+    // The selection of X11, a query, nothing, no base64, no UTF-8, no second semicolon and no end.
+    for input in [
+        "\x1b]52;p;aGVsbG8=\x07",
+        "\x1b]52;c;?\x07",
+        "\x1b]52;c;\x07",
+        "\x1b]52;c;!\x07",
+        "\x1b]52;c;//8=\x07",
+        "\x1b]52;aGVsbG8=\x07",
+        "\x1b]52\x07",
+        "\x1b]52;c;aGVsbG8=",
+        "\x1b]52;c;aGVsbG8=\x18",
+        "\x1b]520;c;aGVsbG8=\x07",
+    ] {
+        assert_eq!(events(input), [], "{input:?}");
+    }
+}

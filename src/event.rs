@@ -10,4 +10,8 @@ pub enum Event {
     Bell,
     /// What the terminal answers to a query. The host sends it to the program as if it were typed.
     Reply(String),
+    /// Text that a program wants on the clipboard, by OSC 52: at most 768 KiB, and never empty. Whether it gets there
+    /// is up to the host, as anything that is printed can ask for it. A program that asks what the clipboard has gets
+    /// no answer.
+    Copy(String),
 }

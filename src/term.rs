@@ -1,5 +1,6 @@
 //! What the text, controls and sequences do.
 
+use crate::base64;
 use crate::cell::{Attrs, Style};
 use crate::cluster::{self, Class, Cluster};
 use crate::color::{self, Colors, Slot};
@@ -111,6 +112,7 @@ impl Term {
     /// however the input is cut into calls.
     ///
     /// Nothing is kept for a later call. There is at most one event for each byte, and a title is at most 1024 bytes.
+    /// What [`Event::Copy`] has is at most 768 KiB.
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<Event> {
         self.parser.feed(&mut self.screen, bytes);
         std::mem::take(&mut self.screen.events)
@@ -1511,6 +1513,24 @@ impl Screen {
         }
     }
 
+    /// OSC 52, after its number. The part before the semicolon names selections: `c` is the clipboard, `s` whichever
+    /// the terminal uses, and so is none. `p` alone, what was last selected on X11, is no reason to touch the clipboard.
+    fn copy(&mut self, request: &[u8]) {
+        let Some(end) = request.iter().position(|&byte| byte == b';') else {
+            return;
+        };
+        let selections = &request[..end];
+        if !selections.is_empty() && !selections.iter().any(|name| matches!(name, b'c' | b's')) {
+            return;
+        }
+        // Not base64, such as the `?` of a query, or nothing at all: what the clipboard has stays.
+        let text =
+            base64::decode(&request[end + 1..]).and_then(|text| String::from_utf8(text).ok());
+        if let Some(text) = text.filter(|text| !text.is_empty()) {
+            self.events.push(Event::Copy(text));
+        }
+    }
+
     fn set_title(&mut self, title: String) {
         if title != self.title {
             self.title.clone_from(&title);
@@ -1838,6 +1858,7 @@ impl Actions for Screen {
             (&[b'1', b'1', digit @ b'0'..=b'2'], _) => {
                 color::reset_dynamic(&mut self.colors, 10 + usize::from(digit - b'0'));
             }
+            (b"52", Some(rest)) if !cut => self.copy(rest),
             (b"133", Some([b'L' | b'A' | b'N'] | [b'L' | b'A' | b'N', b';', ..])) => {
                 self.fresh_line();
             }

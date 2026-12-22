@@ -12,6 +12,8 @@ pub(crate) const MAX_PARAMS: usize = 32;
 const MAX_INTERMEDIATES: usize = 2;
 /// How many bytes of an OSC or DCS string are kept.
 pub(crate) const MAX_STRING: usize = 4096;
+/// The same for OSC 52, whose string is what a program wants on the clipboard.
+pub(crate) const MAX_COPY: usize = 1 << 20;
 
 /// The parameters of a control sequence. A missing one is 0.
 #[derive(Clone, Copy, Debug)]
@@ -290,6 +292,7 @@ impl Parser {
             // CAN and SUB end any sequence.
             0x18 | 0x1a => {
                 self.state = State::Ground;
+                self.drop_string();
                 actions.control(byte);
             }
             _ => self.in_sequence(actions, byte),
@@ -357,6 +360,9 @@ impl Parser {
                 }
                 0x00..=0x1f => {}
                 _ if self.string.len() < MAX_STRING => self.string.push(byte),
+                _ if self.string.len() < MAX_COPY && self.string.starts_with(b"52;") => {
+                    self.string.push(byte);
+                }
                 _ => self.string_cut = true,
             },
             State::Dcs => {
@@ -436,8 +442,14 @@ impl Parser {
 
     fn end_osc<A: Actions>(&mut self, actions: &mut A, bell: bool) {
         actions.osc(&self.string, self.string_cut, bell);
-        self.string.clear();
+        self.drop_string();
         self.string_cut = false;
+    }
+
+    /// Empties the string, without the room that a long one took.
+    fn drop_string(&mut self) {
+        self.string.clear();
+        self.string.shrink_to(MAX_STRING);
     }
 
     fn end_dcs<A: Actions>(&mut self, actions: &mut A) {
@@ -627,6 +639,18 @@ mod tests {
         // One that doesn't count takes no room.
         parser.feed(&mut log, format!("\x18\x1bPq{kept}").as_bytes());
         assert_eq!((parser.string.len(), log.0.as_str()), (0, "<18>"));
+    }
+
+    #[test]
+    fn a_long_string_leaves_no_room_behind() {
+        let long = format!("\x1b]52;c;{}", "a".repeat(MAX_COPY * 2));
+        for end in ["\x07", "\x1b\\", "\x18"] {
+            let mut parser = Parser::new();
+            parser.feed(&mut Log::default(), long.as_bytes());
+            assert_eq!(parser.string.len(), MAX_COPY);
+            parser.feed(&mut Log::default(), end.as_bytes());
+            assert!(parser.string.capacity() <= MAX_STRING, "{end:?}");
+        }
     }
 
     #[test]

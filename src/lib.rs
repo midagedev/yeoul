@@ -17,6 +17,7 @@
 //! The library has no dependencies. Its source also compiles with Rattle, in that language's Rust dialect, so it
 //! keeps to what both accept; see `docs/rattle.md`.
 
+mod base64;
 mod break_table;
 mod cell;
 mod cluster;

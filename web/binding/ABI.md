@@ -34,6 +34,7 @@ import below, whichever compiler made it. `node web/tools/check-abi.mjs FILE.was
 | `yeoul_copy` | h, line, col, line, col, block | length |
 | `yeoul_link` | h, line, col | length |
 | `yeoul_take_title` | h | length, or -1 |
+| `yeoul_take_copy` | h | length, 0 if there is nothing |
 | `yeoul_take_replies` | h | length |
 | `yeoul_text` | h | address of the text of the last call that gave a length |
 

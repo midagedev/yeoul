@@ -128,6 +128,8 @@ pub struct Host {
     pub replies: Vec<u8>,
     /// The last title, if there was a new one.
     pub title: Option<String>,
+    /// The last text for the clipboard, if there was one.
+    pub copied: Option<String>,
     /// How often the bell rang.
     pub bells: u32,
     /// What the last call for a text gave.
@@ -153,6 +155,7 @@ impl Host {
             scratch: Shown::default(),
             replies: Vec::new(),
             title: None,
+            copied: None,
             bells: 0,
             text: String::new(),
         }
@@ -203,7 +206,8 @@ impl Host {
         self.scroll_to(offset);
     }
 
-    /// Gives `bytes` to the terminal. What it asks of the page is then in `replies`, `title` and `bells`.
+    /// Gives `bytes` to the terminal. What it asks of the page is then in `replies`, `title`,
+    /// `copied` and `bells`.
     pub fn feed(&mut self, bytes: &[u8]) {
         // The picture before a program starts on the next one is complete, and it may be the only complete one for a
         // while. One for each call is enough, as the page draws at most one.
@@ -219,6 +223,7 @@ impl Host {
         for event in self.term.feed(bytes) {
             match event {
                 Event::Title(title) => self.title = Some(title),
+                Event::Copy(text) => self.copied = Some(text),
                 Event::Bell => self.bells = self.bells.saturating_add(1),
                 Event::Reply(text) => {
                     if self.replies.len() + text.len() <= MAX_REPLIES {

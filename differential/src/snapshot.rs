@@ -64,6 +64,7 @@ fn events(events: &[Event]) -> String {
         Event::Title(title) => format!("title {title:?}"),
         Event::Bell => String::from("bell"),
         Event::Reply(reply) => format!("reply \"{}\"", reply.escape_debug()),
+        Event::Copy(text) => format!("copy {text:?}"),
     };
     events.iter().map(one).collect::<Vec<_>>().join(", ")
 }

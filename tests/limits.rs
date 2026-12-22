@@ -113,6 +113,25 @@ fn titles() {
 }
 
 #[test]
+fn text_for_the_clipboard() {
+    // The string has 1 MiB, of which "52;c;" takes 5 bytes.
+    let most = (1 << 20) - 5;
+    for (digits, kept) in [(most / 4 * 4, true), (most / 4 * 4 + 4, false)] {
+        let mut term = Term::new(4, 1, 0);
+        let mut events = Vec::new();
+        for part in format!("\x1b]52;c;{}\x07x", "YWFh".repeat(digits / 4))
+            .as_bytes()
+            .chunks(65536)
+        {
+            events.extend(term.feed(part));
+        }
+        let expected = [Event::Copy("a".repeat(digits / 4 * 3))];
+        assert_eq!(events, if kept { &expected[..] } else { &[] }, "{digits}");
+        assert_eq!(term.row(0).unwrap().text(), "x");
+    }
+}
+
+#[test]
 fn keyboard_flags() {
     let mut term = Term::new(4, 1, 0);
     term.feed(b"\x1b[>7u");

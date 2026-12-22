@@ -190,6 +190,25 @@ test('pasting', async ({ page }) => {
   expect(await sent(page)).toBe('\x1b[200~a\rb\x1b[201~')
 })
 
+test('what a program copies, and Ctrl+Shift+C', async ({ page }) => {
+  await open(page)
+  const copied = () => page.evaluate(() => window.demo.copied)
+  // The last one of a write counts, also if it comes in parts of the module's input.
+  const long = '한글 '.repeat(30000)
+  const base64 = (text: string) => btoa(Array.from(new TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join(''))
+  await write(page, `\x1b]52;c;${base64('one')}\x07\x1b]52;c;${base64(long)}\x07x`)
+  expect(await copied()).toEqual([[long, 'program']])
+  await write(page, '\x1b]52;c;?\x07\x1b]52;c;\x07')
+  expect((await copied()).length).toBe(1)
+  expect(await sent(page)).toBe('')
+  if (process.platform === 'darwin') return
+  await write(page, '\x1b[2J\x1b[Hselected')
+  const at = await cell(page, 0, 2)
+  await page.mouse.dblclick(at.x, at.y)
+  await page.keyboard.press('Control+Shift+C')
+  expect((await copied()).slice(1)).toEqual([['selected', 'key']])
+})
+
 test('the mouse and the focus, for a program that asks', async ({ page }) => {
   await open(page)
   await write(page, '\x1b[?1049h\x1b[?1002h\x1b[?1006h\x1b[?1004h')

@@ -40,6 +40,7 @@ fn print_event(event: &Event) {
         Event::Title(title) => println!("title {title:?}"),
         Event::Bell => println!("bell"),
         Event::Reply(reply) => println!("reply {reply:?}"),
+        Event::Copy(text) => println!("copy {text:?}"),
     }
 }
 

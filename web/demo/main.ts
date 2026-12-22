@@ -29,6 +29,8 @@ const module = await loadEngine(new URL(file, import.meta.url))
 let socket: WebSocket | null = null
 /** Everything that a program would have got. Tests read it. */
 const sent: string[] = []
+/** What went to the clipboard, and why. */
+const copied: [string, string][] = []
 let line = ''
 
 /** Echoes, and starts a new line at Enter. */
@@ -66,6 +68,10 @@ const view = new TerminalView(
     resize(cols, rows) {
       if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ cols, rows }))
       show()
+    },
+    copy(text, by) {
+      copied.push([text, by])
+      if (document.hasFocus()) void navigator.clipboard?.writeText(text).catch(() => {})
     },
     title: (title) => (document.title = title || 'yeoul'),
     hyperlink: (uri) => /^https?:/.test(uri) && window.open(uri, '_blank', 'noopener'),
@@ -133,7 +139,7 @@ if (token) {
 
 declare global {
   interface Window {
-    demo: { view: TerminalView; sent: string[]; streams: typeof streams }
+    demo: { view: TerminalView; sent: string[]; copied: typeof copied; streams: typeof streams }
   }
 }
-window.demo = { view, sent, streams }
+window.demo = { view, sent, copied, streams }

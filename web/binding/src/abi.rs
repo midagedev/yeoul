@@ -243,6 +243,14 @@ pub extern "C" fn yeoul_take_title(handle: *mut Handle) -> i32 {
     }
 }
 
+/// Takes the text that the program wants on the clipboard, for `yeoul_text`. Returns its length, 0 if there is none.
+#[unsafe(no_mangle)]
+pub extern "C" fn yeoul_take_copy(handle: *mut Handle) -> u32 {
+    let host = &mut get(handle).host;
+    host.text = host.copied.take().unwrap_or_default();
+    host.text.len() as u32
+}
+
 /// Takes the bytes that go to the program, for `yeoul_text`. Returns their length.
 #[unsafe(no_mangle)]
 pub extern "C" fn yeoul_take_replies(handle: *mut Handle) -> u32 {
