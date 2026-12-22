@@ -191,6 +191,8 @@ test('pasting', async ({ page }) => {
 })
 
 test('what a program copies, and Ctrl+Shift+C', async ({ page }) => {
+  // A Mac has Cmd+C, which the browser itself takes.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }))
   await open(page)
   const copied = () => page.evaluate(() => window.demo.copied)
   // The last one of a write counts, also if it comes in parts of the module's input.
@@ -201,9 +203,8 @@ test('what a program copies, and Ctrl+Shift+C', async ({ page }) => {
   await write(page, '\x1b]52;c;?\x07\x1b]52;c;\x07')
   expect((await copied()).length).toBe(1)
   expect(await sent(page)).toBe('')
-  if (process.platform === 'darwin') return
   await write(page, '\x1b[2J\x1b[Hselected')
-  const at = await cell(page, 0, 2)
+  const at = await cell(page, 2, 0)
   await page.mouse.dblclick(at.x, at.y)
   await page.keyboard.press('Control+Shift+C')
   expect((await copied()).slice(1)).toEqual([['selected', 'key']])
