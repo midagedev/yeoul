@@ -1,0 +1,30 @@
+# Not in the workspace: this is the only crate here with `unsafe`, and it is built for wasm32-unknown-unknown.
+[workspace]
+
+[package]
+name = "yeoul-wasm"
+version = "0.1.0"
+edition = "2024"
+description = "The yeoul terminal engine for a browser: a hand-written C-like interface for WebAssembly."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The engine. Its crate gets the name yeoul too, and then only this line and the `use` in src/host.rs change.
+rattle-vt = { path = "../.." }
+
+[features]
+# The build with Rattle, which has no default allocator for a library.
+rattle = []
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[lints.rust]
+missing_docs = "warn"

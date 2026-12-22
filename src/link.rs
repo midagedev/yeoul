@@ -27,6 +27,12 @@ impl LinkId {
     pub const fn is_none(self) -> bool {
         self.0 == 0
     }
+
+    /// A number for the link, and 0 for none. Like the value itself it only holds until the next [`crate::Term::feed`].
+    #[must_use]
+    pub const fn number(self) -> u16 {
+        self.0
+    }
 }
 
 /// A hyperlink.

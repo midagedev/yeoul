@@ -120,6 +120,11 @@ impl Term {
         self.screen.resize(cols.max(MIN_COLS), rows.max(1));
     }
 
+    /// Changes how many rows of scrollback are kept. If there are more, the oldest go.
+    pub fn set_scrollback(&mut self, scrollback: usize) {
+        self.screen.main.set_max_history(scrollback);
+    }
+
     /// Sets the name and version that the terminal gives a program that asks for them (XTVERSION), such as
     /// `Example(1.2)`. Without a name there is no answer. Control characters are left out, and at most 256 bytes count.
     pub fn set_host_name(&mut self, name: &str) {
@@ -593,16 +598,24 @@ impl Screen {
         self.carriage_return();
     }
 
+    /// Where EL and ED start to erase. While a wrap is pending the cursor is after the last character, and they keep both,
+    /// as xterm.js does. DEC STD 070 has them end the wrap and erase that character.
+    fn erase_from(&mut self) -> usize {
+        let Cursor {
+            col, pending_wrap, ..
+        } = *self.cursor();
+        col + usize::from(pending_wrap)
+    }
+
     fn erase_in_line(&mut self, what: u16) {
         let (cols, pen) = (self.cols, self.eraser());
         let col = self.cursor().col;
         let (start, end) = match what {
-            0 => (col, cols),
+            0 => (self.erase_from(), cols),
             1 => (0, col + 1),
             2 => (0, cols),
             _ => return,
         };
-        self.cursor().pending_wrap = false;
         self.grid().cursor_line().erase(start, end, pen);
     }
 
@@ -611,13 +624,15 @@ impl Screen {
         let (cols, rows) = (self.cols, self.rows);
         let Cursor { row, col, .. } = *self.cursor();
         let (start, end) = match what {
-            0 => ((row, col), (if display { rows - 1 } else { row }, cols)),
+            0 => (
+                (row, self.erase_from()),
+                (if display { rows - 1 } else { row }, cols),
+            ),
             1 => ((if display { 0 } else { row }, 0), (row, col + 1)),
             2 if display => ((0, 0), (rows - 1, cols)),
             2 => ((row, 0), (row, cols)),
             _ => return,
         };
-        self.cursor().pending_wrap = false;
         for row in start.0..=end.0 {
             let first = if row == start.0 { start.1 } else { 0 };
             let last = if row == end.0 { end.1 } else { cols };
@@ -649,10 +664,7 @@ impl Screen {
                 self.erase_in_line(1);
                 self.grid().clear_rows(0, row, pen);
             }
-            2 => {
-                self.cursor().pending_wrap = false;
-                self.grid().clear_to_history(pen);
-            }
+            2 => self.grid().clear_to_history(pen),
             3 => self.grid().clear_history(),
             _ => {}
         }
@@ -1220,12 +1232,24 @@ impl Screen {
         }
     }
 
+    /// XTMODKEYS, of which only the resource 4 is here. Without any parameter all go back to how they were, and so does
+    /// one without a value.
+    fn modify_keys(&mut self, params: &Params) {
+        if matches!(params.get(0), 0 | 4) {
+            let value = if params.get(0) == 4 { params.get(1) } else { 0 };
+            if value <= 2 {
+                self.modes.modify_other_keys = value as u8;
+            }
+        }
+    }
+
     /// RIS.
     fn reset(&mut self) {
         let fresh = Term::new(self.cols, self.rows, self.main.max_history());
         let old = std::mem::replace(self, fresh.screen);
         self.events = old.events;
         self.host = old.host;
+        self.main.follow(&old.main);
         if !old.title.is_empty() {
             self.events.push(Event::Title(String::new()));
         }
@@ -1240,6 +1264,7 @@ impl Screen {
         self.modes.autowrap = true;
         self.modes.application_keypad = false;
         self.modes.application_cursor = false;
+        self.modes.modify_other_keys = 0;
         // Its specification says so.
         self.modes.grapheme_clusters = false;
         // Or nothing would be shown any more.
@@ -1742,6 +1767,12 @@ impl Actions for Screen {
             (b'?', b'u') => {
                 let flags = self.grid().kitty_keyboard();
                 self.reply(format!("\x1b[?{flags}u"));
+            }
+            (b'>', b'm') => self.modify_keys(params),
+            (b'>', b'n') if params.get(0) == 4 => self.modes.modify_other_keys = 0,
+            (b'?', b'm') if params.get(0) == 4 => {
+                let value = self.modes.modify_other_keys;
+                self.reply(format!("\x1b[>4;{value}m"));
             }
             (b'?', b'W') if params.get(0) == 5 => {
                 for (col, stop) in self.tabs.iter_mut().enumerate() {

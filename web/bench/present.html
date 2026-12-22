@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>What a changed canvas costs</title>
+<style>body { margin: 0; background: #101214; color: #ccc; font: 13px monospace } pre { margin: 0 }</style>
+<script>
+  // Without a terminal: a row of text changes after a key, in elements or in a canvas of a terminal's size. The
+  // difference between them is what the browser itself takes for a canvas, whatever a view does.
+  const kind = new URLSearchParams(location.search).get('kind')
+  const rows = 40
+  let change
+  if (kind === 'elements') {
+    const lines = Array.from({ length: rows }, () => document.body.appendChild(document.createElement('pre')))
+    change = (count, text) => { for (let at = 0; at < count; at++) lines[at].textContent = text + at }
+  } else {
+    const canvas = document.body.appendChild(document.createElement('canvas'))
+    const ratio = devicePixelRatio
+    canvas.width = 960 * ratio
+    canvas.height = rows * 15 * ratio
+    canvas.style.cssText = 'display: block; width: 960px; height: 600px'
+    const context = canvas.getContext('2d', { alpha: false, willReadFrequently: kind === 'canvas in memory' })
+    context.font = `${13 * ratio}px monospace`
+    change = (count, text) => {
+      for (let at = 0; at < count; at++) {
+        context.fillStyle = '#101214'
+        context.fillRect(0, at * 15 * ratio, canvas.width, 15 * ratio)
+        context.fillStyle = '#ccc'
+        context.fillText(text + at, 0, (at * 15 + 12) * ratio)
+      }
+    }
+  }
+  const after = () => new Promise((done) => {
+    const channel = new MessageChannel()
+    channel.port1.onmessage = done
+    channel.port2.postMessage(0)
+  })
+  // Two times for each change: from the event, and from the frame's callback on, which is without the wait for it.
+  async function run(count, times) {
+    const all = [], own = []
+    for (let time = 0; time < times; time++) {
+      await new Promise((done) => setTimeout(done, 5 + (time * 7) % 17))
+      const start = performance.now()
+      let began
+      await new Promise((done) => requestAnimationFrame(() => {
+        began = performance.now()
+        change(count, `line ${time} `.repeat(9))
+        after().then(done)
+      }))
+      const now = performance.now()
+      all.push(now - start)
+      own.push(now - began)
+    }
+    return { all, own }
+  }
+</script>

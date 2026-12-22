@@ -195,6 +195,7 @@ impl Known {
                 let cuts = match last {
                     '@' => cut(term, cursor.col) || cut(term, cols.saturating_sub(count)),
                     'P' | 'X' => cut(term, cursor.col) || cut(term, cursor.col + count),
+                    'K' if op.param(0) == 0 && cursor.pending_wrap => false,
                     'J' | 'K' if op.param(0) == 0 => cut(term, cursor.col),
                     'J' | 'K' if op.param(0) == 1 => cut(term, cursor.col + 1),
                     _ => false,
@@ -218,7 +219,8 @@ impl Known {
                     'I' if cursor.pending_wrap => Avoid::Skip(3),
                     'Z' if !term.is_tab_stop(0) => Avoid::Skip(17),
                     '@' if self.any_resize => Avoid::Skip(14),
-                    '@' | 'P' | 'X' | 'K' | 'J' | 'Z' => settle(2),
+                    '@' | 'P' | 'X' | 'Z' => settle(2),
+                    'J' if op.param(0) == 0 => settle(55),
                     'M' if cursor.row == 0 && self.scrollback > 0 => Avoid::Skip(9),
                     'L' | 'M' if cursor.row >= top && cursor.row < bottom => {
                         Avoid::After(8, b"\r".to_vec())

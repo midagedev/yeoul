@@ -1,0 +1,38 @@
+<!doctype html><meta charset=utf-8><title>Surfaces</title>
+<style>body{margin:0;background:#111}#dom{position:absolute;font:13px monospace;line-height:16px;color:#ddd;white-space:pre}#dom>div{height:16px;contain:strict;width:1600px}canvas{position:absolute;left:0;top:0;width:1600px;height:800px}</style>
+<canvas id=c></canvas><div id=dom></div>
+<script>
+// Ways to put a screen of 200 by 50 cells on the page: all rows change in every frame, as when output scrolls by.
+// A row has 6 runs of colour, one of them Korean. Each way returns how long the script took, and how long a frame.
+const COLS=200, ROWS=50, W=8, H=16
+const COLORS=['#ddd','#e55','#5e5','#ee5','#59f','#5ee']
+function line(n){const runs=[];let col=0;for(let r=0;r<6;r++){const wide=r===4;const len=wide?12:32;let s='';for(let i=0;i<len;i++)s+=wide?String.fromCharCode(0xac00+((n*31+i*7)%800)):String.fromCharCode(33+((n*7+i*3+r)%90));runs.push({s,col,color:COLORS[(n+r)%6],bg:r===2?'#234':null,wide});col+=wide?len*2:len}return runs}
+const lines=[];for(let i=0;i<400;i++)lines.push(line(i))
+const canvas=document.getElementById('c'), dpr=devicePixelRatio
+canvas.width=1600*dpr;canvas.height=800*dpr
+const ctx=canvas.getContext('2d',{alpha:false})
+const font=`${13*dpr}px monospace`
+const back=(run,y)=>{if(run.bg){ctx.fillStyle=run.bg;ctx.fillRect(run.col*W*dpr,y,run.s.length*W*dpr,H*dpr)}}
+const clear=()=>{ctx.fillStyle='#111';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.font=font;ctx.textBaseline='alphabetic'}
+const ways={
+  perCell(n){clear();for(let r=0;r<ROWS;r++){const y=r*H*dpr;for(const run of lines[(n+r)%400]){back(run,y);ctx.fillStyle=run.color;const w=(run.wide?2:1)*W*dpr;for(let i=0;i<run.s.length;i++)ctx.fillText(run.s[i],run.col*W*dpr+i*w,y+12*dpr)}}},
+  perRun(n){clear();for(let r=0;r<ROWS;r++){const y=r*H*dpr;for(const run of lines[(n+r)%400]){back(run,y);ctx.fillStyle=run.color;ctx.fillText(run.s,run.col*W*dpr,y+12*dpr)}}},
+  atlas(n){clear();for(let r=0;r<ROWS;r++){const y=r*H*dpr;for(const run of lines[(n+r)%400]){back(run,y);const w=(run.wide?2:1)*W*dpr;for(let i=0;i<run.s.length;i++){const s=slot(run.s.charCodeAt(i),run.color,w);ctx.drawImage(sheet,s%2048,s/2048|0,w,H*dpr,run.col*W*dpr+i*w,y,w,H*dpr)}}}},
+  dom(n){const rows=dom.children;for(let r=0;r<ROWS;r++){const parts=[];for(const run of lines[(n+r)%400]){const span=document.createElement('span');span.textContent=run.s;span.style.color=run.color;if(run.bg)span.style.background=run.bg;if(run.wide)span.style.letterSpacing='3px';parts.push(span)}rows[r].replaceChildren(...parts)}},
+}
+const dom=document.getElementById('dom');for(let r=0;r<ROWS;r++)dom.append(document.createElement('div'))
+const sheet=new OffscreenCanvas(2048,2048), sctx=sheet.getContext('2d');let sx=0,sy=0;const slots=new Map()
+function slot(ch,color,w){let m=slots.get(color);if(!m)slots.set(color,m=new Map());let s=m.get(ch);if(s===undefined){if(sx+w>2048){sx=0;sy+=H*dpr;if(sy+H*dpr>2048)sy=0}sctx.clearRect(sx,sy,w,H*dpr);sctx.font=font;sctx.fillStyle=color;sctx.fillText(String.fromCharCode(ch),sx,sy+12*dpr);s=sy*2048+sx;sx+=w;m.set(ch,s)}return s}
+const frame=()=>new Promise(requestAnimationFrame)
+const settle=()=>new Promise(done=>{const c=new MessageChannel;c.port1.onmessage=done;requestAnimationFrame(()=>c.port2.postMessage(0))})
+const median=a=>a.sort((x,y)=>x-y)[a.length>>1]
+window.run=async name=>{
+  canvas.style.display=name==='dom'?'none':'';dom.style.display=name==='dom'?'':'none'
+  const script=[],work=[]
+  for(let n=0;n<130;n++){await frame();const t=performance.now();ways[name](n);const s=performance.now()-t
+    // Style, layout and paint of a DOM, and the raster of a canvas, come after the script.
+    if(name==='dom')dom.offsetHeight
+    const all=performance.now()-t;await settle();if(n>=30){script.push(s);work.push(all)}}
+  const letterSpacing='letterSpacing'in ctx
+  return{script:median(script),work:median(work),p95:work[Math.floor(work.length*.95)],letterSpacing}}
+</script>

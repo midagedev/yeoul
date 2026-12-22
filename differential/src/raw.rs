@@ -126,9 +126,11 @@ pub fn compare(bytes: &[u8]) -> Option<String> {
             return None;
         }
         // 47: DECRQSS and XTGETTCAP.
+        // 56: the answer to XTQMODKEYS.
+        let ours_only = |text: &str| text.starts_with("\x1bP") || text.starts_with("\x1b[>4;");
         events.extend(
             new.into_iter()
-                .filter(|event| !matches!(event, Event::Reply(text) if text.starts_with("\x1bP"))),
+                .filter(|event| !matches!(event, Event::Reply(text) if ours_only(text))),
         );
         theirs.feed(&[byte]);
         their_events.extend(theirs.events());

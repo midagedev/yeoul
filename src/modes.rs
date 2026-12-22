@@ -32,6 +32,9 @@ pub struct Modes {
     pub application_cursor: bool,
     /// DECKPAM, `ESC =`.
     pub application_keypad: bool,
+    /// xterm's modifyOtherKeys, `CSI > 4 ; 1 m` or `2`: how the keys of ordinary characters are sent when a modifier is
+    /// held. 0 is off, 1 leaves out those that have a control character of their own, 2 has all of them.
+    pub modify_other_keys: u8,
     /// DECOM, `CSI ? 6 h`: rows and columns count from the margins.
     pub origin: bool,
     /// DECLRMM, `CSI ? 69 h`: there can be left and right margins, and `CSI s` sets them.
@@ -61,6 +64,7 @@ impl Default for Modes {
             alternate_scroll: true,
             application_cursor: false,
             application_keypad: false,
+            modify_other_keys: 0,
             origin: false,
             left_right_margins: false,
             insert: false,

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>yeoul</title>
+<style>
+  :root { color-scheme: dark; font: 14px/1.5 system-ui, sans-serif; background: #15181b; color: #c9cccb }
+  body { margin: 0 auto; max-width: 1100px; height: 100vh; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 12px }
+  header { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; color: #f0f2f1 }
+  p { margin: 0; color: #969c99 }
+  nav { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px }
+  button, select, input[type=number] { font: inherit; background: #22262a; color: inherit; border: 1px solid #363c42; border-radius: 6px; padding: 4px 10px }
+  button:hover { background: #2b3035 }
+  label { display: flex; gap: 5px; align-items: center }
+  output { margin-left: auto; color: #969c99; font-variant-numeric: tabular-nums }
+  main { flex: 1; min-height: 0; border: 1px solid #2c3136; border-radius: 8px; overflow: hidden }
+  .yeoul { padding: 10px 12px 0 }
+</style>
+<header>
+  <h1>yeoul</h1>
+  <p>A terminal engine in Rust, running in this page.</p>
+</header>
+<nav>
+  <button data-stream="sampler">Styles and boxes</button>
+  <button data-stream="log">Log</button>
+  <button data-stream="korean">Korean</button>
+  <button data-stream="screens">Full screen</button>
+  <label>Size <input id="size" type="number" min="6" max="40" value="13" style="width: 4em"></label>
+  <label>Cursor <select id="cursor"><option>block<option>bar<option>underline</select></label>
+  <label><input id="blink" type="checkbox"> Blink</label>
+  <label><input id="light" type="checkbox"> Light</label>
+  <label><input id="reader" type="checkbox"> Screen reader</label>
+  <output id="state"></output>
+</nav>
+<main id="host"></main>
+<script type="module" src="main.js"></script>
+</html>

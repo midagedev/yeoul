@@ -1,1 +1,4 @@
 /target
+/web/binding/target
+/web/out*
+node_modules

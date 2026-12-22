@@ -28,7 +28,7 @@ fi
 
 # Addresses a commit is allowed to carry: the bot address of the co-author trailer never reaches a file, and
 # the licence's holder is a handle, not a mailbox.
-allow='noreply@anthropic\.com|midagedev@gmail\.com|user@example\.(com|org)|/home/user/|/Users/me/'
+allow='noreply@anthropic\.com|midagedev@gmail\.com|user@example\.(com|org)|/home/user/|/Users/me/|"node": ".*\^10\.6\.0'
 
 # Matches in `text`, with the allowed ones removed. grep exits 1 for "none" and 2 for "could not"; only the
 # first is an answer, so the second fails the scan instead of reading as clean.
