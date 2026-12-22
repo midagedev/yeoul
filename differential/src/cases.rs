@@ -364,9 +364,12 @@ pub const CASES: &[Case] = &[
         size: (5, 3),
         steps: &[Feed("plp"), Resize(2, 3)],
         reason: "**No reference**: no document covers reflow. Here empty rows below the cursor make room before anything \
-                 goes to the scrollback, the text of each line stays whole, and the cursor stays on its character. The \
-                 random tests check the last two for this library alone. Where the two libraries place the rows \
-                 differently, a random program ends, as nothing after it can be compared.",
+                 goes to the scrollback, the text of each line stays whole, and the cursor stays on its character. If that \
+                 character leaves the screen at the top, the cursor is in the first row. Spaces at the end of a line \
+                 aren't text, so a cursor after them can come closer to the text. With fewer rows, those below the \
+                 cursor are cut off first. The random tests check this for the library alone, also with output after the \
+                 resize. Where the two libraries place the rows differently, a random program that runs on both ends, \
+                 as nothing after it can be compared.",
     },
     Case {
         number: 24,

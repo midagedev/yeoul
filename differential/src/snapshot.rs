@@ -79,7 +79,9 @@ fn pen(pen: Pen) -> String {
 }
 
 impl CellShot {
-    fn is_unused(&self) -> bool {
+    /// Whether there is nothing to see in the cell.
+    #[must_use]
+    pub fn is_unused(&self) -> bool {
         let shows = Attrs::INVERSE | Attrs::STRIKETHROUGH | Attrs::ANY_UNDERLINE;
         self.ch == ' '
             && self.marks.is_empty()
@@ -155,6 +157,12 @@ impl Snapshot {
     #[must_use]
     pub fn of_main(term: &Term) -> Snapshot {
         Snapshot::of_grid(term, term.main_grid())
+    }
+
+    /// The alternate screen, shown or not.
+    #[must_use]
+    pub fn of_alt(term: &Term) -> Snapshot {
+        Snapshot::of_grid(term, term.alt_grid())
     }
 
     fn of_grid(term: &Term, grid: &Grid) -> Snapshot {
