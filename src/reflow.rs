@@ -7,7 +7,7 @@
 //! - A marked position (the cursor) stays before the same character.
 
 use crate::cell::Style;
-use crate::row::Line;
+use crate::row::{CONTINUATION, Line};
 
 /// A position to follow: `col` may be one past the last column, for a cursor about to wrap.
 #[derive(Clone, Copy, Debug)]
@@ -25,6 +25,15 @@ fn text_len(row: &Line) -> usize {
     }
 }
 
+/// The cells of a line, joined over its rows.
+#[derive(Default)]
+struct Joined {
+    chars: Vec<char>,
+    styles: Vec<Style>,
+    marks: Vec<(usize, char)>,
+    clusters: bool,
+}
+
 /// Wraps the rows to `cols` and gives the new ones to `out`, in order. `marks` count rows from the first one.
 pub(crate) fn reflow(
     rows: impl Iterator<Item = Line>,
@@ -34,11 +43,12 @@ pub(crate) fn reflow(
 ) {
     let mut first = 0;
     let mut moved = *marks;
-    let mut line = Line::blank(0, Style::default());
+    let mut line = Joined::default();
     // For each mark on the current line, its distance from the line's start.
     let mut offsets: [Option<usize>; 2] = [None; 2];
     let mut rows = rows.enumerate().peekable();
-    while let Some((index, row)) = rows.next() {
+    while let Some((index, mut row)) = rows.next() {
+        row.spread();
         let len = text_len(&row);
         for (mark, offset) in marks.iter().zip(&mut offsets) {
             if mark.row == index {
@@ -47,10 +57,10 @@ pub(crate) fn reflow(
                 } else {
                     mark.col
                 };
-                *offset = Some(line.cols() + col);
+                *offset = Some(line.chars.len() + col);
             }
         }
-        let start = line.cols();
+        let start = line.chars.len();
         line.clusters |= row.clusters;
         line.chars.extend_from_slice(&row.chars[..len]);
         line.styles.extend_from_slice(&row.styles[..len]);
@@ -71,7 +81,7 @@ pub(crate) fn reflow(
                     .unwrap_or(0);
                 let col = offset - starts[row];
                 // One past the last column only right after text that ends there.
-                let full = line.cols() - starts[row] >= cols;
+                let full = line.chars.len() - starts[row] >= cols;
                 *mark = Mark {
                     row: first + row,
                     col: col.min(if full { cols } else { cols - 1 }),
@@ -88,27 +98,30 @@ pub(crate) fn reflow(
 }
 
 /// Gives the rows for one line to `out`, and returns where in the line each of them starts.
-fn wrap(line: &Line, cols: usize, out: &mut impl FnMut(Line)) -> Vec<usize> {
-    let len = line.cols();
+fn wrap(line: &Joined, cols: usize, out: &mut impl FnMut(Line)) -> Vec<usize> {
+    let len = line.chars.len();
     let mut starts = Vec::new();
     let mut start = 0;
     let mut marks = line.marks.iter().peekable();
     loop {
         starts.push(start);
         let mut end = (start + cols).min(len);
-        let pushed_wide = end < len && line.is_continuation(end);
+        let pushed_wide = end < len && line.chars[end] == CONTINUATION;
         if pushed_wide {
             end -= 1;
         }
-        let mut row = Line::blank(cols, Style::default());
-        row.chars[..end - start].copy_from_slice(&line.chars[start..end]);
-        row.styles[..end - start].copy_from_slice(&line.styles[start..end]);
+        let mut row = Line::blank(cols);
+        if end > start {
+            row.spread();
+            row.chars[..end - start].copy_from_slice(&line.chars[start..end]);
+            row.styles[..end - start].copy_from_slice(&line.styles[start..end]);
+            row.clusters = line.clusters;
+        }
         while let Some(&(col, mark)) = marks.next_if(|&&(col, _)| col < end) {
             row.marks.push((col - start, mark));
         }
         row.used = end - start;
         row.wrapped = end < len;
-        row.clusters = line.clusters;
         row.pushed_wide = pushed_wide;
         out(row);
         if end == len {

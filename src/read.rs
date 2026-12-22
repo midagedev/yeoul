@@ -64,10 +64,10 @@ impl Iterator for Runs<'_> {
 /// What is left of a row.
 #[derive(Clone, Copy, Debug)]
 enum Left<'a> {
-    /// On the screen: for each column its character and, as far as the row is in use, its style. The marks are those
+    /// Spread out: for each column its character and, as far as the row is in use, its style. The marks are those
     /// that are left.
     Listed(&'a [char], &'a [Style], &'a [(usize, char)]),
-    /// In the scrollback: the text and the runs that are left, and whether the second half of a wide character comes
+    /// Packed: the text and the runs that are left, and whether the second half of a wide character comes
     /// before that text.
     Packed(&'a str, &'a [Run], bool),
 }
@@ -87,13 +87,11 @@ pub struct Cells<'a> {
 impl<'a> Cells<'a> {
     pub(crate) fn new(place: Place<'a>) -> Cells<'a> {
         let (left, cols) = match place {
-            Place::Screen(line) => {
+            Place::Spread(line) => {
                 let styles = &line.styles[..line.used];
                 (Left::Listed(&line.chars, styles, &line.marks), line.cols())
             }
-            Place::Scrollback(packed, cols) => {
-                (Left::Packed(packed.text, packed.runs, false), cols)
-            }
+            Place::Packed(packed, cols) => (Left::Packed(packed.text, packed.runs, false), cols),
         };
         Cells {
             left,

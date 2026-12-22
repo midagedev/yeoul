@@ -31,7 +31,7 @@ pub(crate) struct Packed<'a> {
     pub(crate) wrapped: bool,
     pub(crate) pushed_wide: bool,
     /// Whether the text has such cells.
-    clusters: bool,
+    pub(crate) clusters: bool,
 }
 
 /// Cells in the same style. Those after the last run have the default one.
@@ -113,24 +113,22 @@ impl History {
     }
 
     pub(crate) fn push(&mut self, line: &Line) {
-        let styles = &line.styles[..line.used];
-        let mut start = 0;
-        while let Some(&style) = styles.get(start) {
-            let len = styles[start..].iter().position(|other| *other != style);
-            let end = len.map_or(styles.len(), |len| start + len);
-            if end < styles.len() || style != Style::default() {
-                self.runs.push(Run {
-                    end: end as u32,
-                    style,
-                });
-            }
-            start = end;
-        }
         let mut clusters = false;
-        if line.clusters {
-            clusters = push_marked(line, &mut self.text);
+        if let Some(packed) = line.packed() {
+            self.text.push_str(packed.text);
+            self.runs.extend_from_slice(packed.runs);
+            if let Some(last) = packed.runs.last()
+                && last.style == Style::default()
+            {
+                self.runs.pop();
+            }
         } else {
-            line.push_text(&mut self.text);
+            self.push_runs(&line.styles[..line.used]);
+            if line.clusters {
+                clusters = push_marked(line, &mut self.text);
+            } else {
+                line.push_text(&mut self.text);
+            }
         }
         self.rows.push(Entry {
             text: self.text.len() as u32,
@@ -147,6 +145,21 @@ impl History {
                 rows: Box::from(&self.rows[..]),
             });
             self.empty_last();
+        }
+    }
+
+    fn push_runs(&mut self, styles: &[Style]) {
+        let mut start = 0;
+        while let Some(&style) = styles.get(start) {
+            let len = styles[start..].iter().position(|other| *other != style);
+            let end = len.map_or(styles.len(), |len| start + len);
+            if end < styles.len() || style != Style::default() {
+                self.runs.push(Run {
+                    end: end as u32,
+                    style,
+                });
+            }
+            start = end;
         }
     }
 
@@ -229,7 +242,11 @@ fn start(rows: &[Entry], index: usize) -> (usize, usize) {
 impl Packed<'_> {
     /// The row as it was, `cols` wide.
     pub(crate) fn unpack(&self, cols: usize) -> Line {
-        let mut line = Line::blank(cols, Style::default());
+        if !self.clusters {
+            return Line::from_packed(self, cols);
+        }
+        let mut line = Line::blank(cols);
+        line.has_clusters();
         let mut col = 0;
         let mut text = self.text;
         while !text.is_empty() {
@@ -250,7 +267,6 @@ impl Packed<'_> {
         line.used = col.max(start);
         line.wrapped = self.wrapped;
         line.pushed_wide = self.pushed_wide;
-        line.clusters = self.clusters;
         line
     }
 
@@ -350,7 +366,7 @@ mod tests {
     use super::*;
 
     fn line(number: usize) -> Line {
-        let mut line = Line::blank(8, Style::default());
+        let mut line = Line::blank(8);
         line.put_ascii(0, &number.to_string(), Style::default());
         line.wrapped = number.is_multiple_of(3);
         line
@@ -406,7 +422,7 @@ mod tests {
         let mut style = Style::default();
         style.attrs.insert(crate::cell::Attrs::BOLD);
         for _ in 0..100 {
-            let mut line = Line::blank(8, Style::default());
+            let mut line = Line::blank(8);
             line.put_ascii(0, "ab", style);
             history.push(&line);
         }

@@ -65,7 +65,7 @@ impl Grid {
     pub(crate) fn new(cols: usize, rows: usize, max_history: usize) -> Grid {
         let mut screen = VecDeque::with_capacity(rows);
         for _ in 0..rows {
-            screen.push_back(Line::blank(cols, Style::default()));
+            screen.push_back(Line::blank(cols));
         }
         Grid {
             cols,
@@ -173,13 +173,10 @@ impl Grid {
 
     /// The links of all cells and of both cursors.
     pub(crate) fn links(&mut self) -> impl Iterator<Item = &mut LinkId> {
-        let styles = self
-            .screen
-            .iter_mut()
-            .flat_map(|line| line.styles.iter_mut());
+        let lines = self.screen.iter_mut().flat_map(Line::links);
         self.history
             .links()
-            .chain(styles.map(|style| &mut style.link))
+            .chain(lines)
             .chain([&mut self.cursor.pen.link, &mut self.saved.pen.link])
     }
 
@@ -327,7 +324,7 @@ impl Grid {
             self.last_from_history();
         }
         while self.screen.len() < self.rows {
-            self.screen.push_back(Line::blank(cols, Style::default()));
+            self.screen.push_back(Line::blank(cols));
         }
         let history = self.history.len();
         for (cursor, mark) in [&mut self.cursor, &mut self.saved].into_iter().zip(marks) {
@@ -362,8 +359,7 @@ impl Grid {
             self.saved.row += 1;
         }
         while self.screen.len() < rows {
-            self.screen
-                .push_back(Line::blank(self.cols, Style::default()));
+            self.screen.push_back(Line::blank(self.cols));
         }
         let up = (self.cursor.row + 1).saturating_sub(rows);
         for _ in 0..up {

@@ -900,7 +900,7 @@ impl Screen {
         if self.modes.grapheme_clusters && cluster::is_regional(ch) {
             // Half a flag is an emoji too, and the other half must not move the cursor.
             let drawn = self.put(ch, 2);
-            self.grid().cursor_line().clusters = true;
+            self.grid().cursor_line().has_clusters();
             return drawn;
         }
         match char_width(ch) {
@@ -1020,8 +1020,11 @@ impl Screen {
         } = *self.cursor();
         let last = col - usize::from(!pending_wrap && col > 0);
         let line = self.grid().cursor_line();
+        line.spread();
         line.mark(last, ch);
-        line.clusters |= char_width(ch) > 0;
+        if char_width(ch) > 0 {
+            line.has_clusters();
+        }
         if !line.is_continuation(last) && cluster.widens(ch, class) {
             self.widen(last);
         }
@@ -1055,7 +1058,7 @@ impl Screen {
             for mark in marks {
                 line.mark(col, mark);
             }
-            line.clusters = true;
+            line.has_clusters();
             self.move_to_after(col, 2);
         }
     }

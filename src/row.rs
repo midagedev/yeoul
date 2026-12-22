@@ -1,7 +1,8 @@
 //! The rows of a grid.
 
 use crate::cell::{Attrs, Style};
-use crate::packed::Packed;
+use crate::link::LinkId;
+use crate::packed::{Packed, Run};
 use crate::read::{Cells, Runs, Styles};
 use crate::width::char_width;
 
@@ -21,18 +22,22 @@ pub struct Row<'a>(Place<'a>);
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Place<'a> {
-    Screen(&'a Line),
-    /// With the number of columns.
-    Scrollback(Packed<'a>, usize),
+    /// A row on the screen that is spread out.
+    Spread(&'a Line),
+    /// Any other, with the number of columns.
+    Packed(Packed<'a>, usize),
 }
 
 impl<'a> Row<'a> {
     pub(crate) fn on_screen(line: &'a Line) -> Row<'a> {
-        Row(Place::Screen(line))
+        Row(match line.packed() {
+            Some(packed) => Place::Packed(packed, line.cols),
+            None => Place::Spread(line),
+        })
     }
 
     pub(crate) fn in_scrollback(packed: Packed<'a>, cols: usize) -> Row<'a> {
-        Row(Place::Scrollback(packed, cols))
+        Row(Place::Packed(packed, cols))
     }
 
     /// The cells, one per column. Reading them allocates nothing.
@@ -45,8 +50,8 @@ impl<'a> Row<'a> {
     #[must_use]
     pub fn runs(self) -> Runs<'a> {
         let (styles, cols) = match self.0 {
-            Place::Screen(line) => (Styles::Listed(&line.styles[..line.used]), line.cols()),
-            Place::Scrollback(packed, cols) => (Styles::Runs(packed.runs), cols),
+            Place::Spread(line) => (Styles::Listed(&line.styles[..line.used]), line.cols()),
+            Place::Packed(packed, cols) => (Styles::Runs(packed.runs), cols),
         };
         Runs {
             styles,
@@ -59,8 +64,8 @@ impl<'a> Row<'a> {
     #[must_use]
     pub fn is_wrapped(self) -> bool {
         match self.0 {
-            Place::Screen(line) => line.wrapped,
-            Place::Scrollback(packed, _) => packed.wrapped,
+            Place::Spread(line) => line.wrapped,
+            Place::Packed(packed, _) => packed.wrapped,
         }
     }
 
@@ -68,8 +73,8 @@ impl<'a> Row<'a> {
     #[must_use]
     pub fn is_wide_pushed(self) -> bool {
         match self.0 {
-            Place::Screen(line) => line.pushed_wide,
-            Place::Scrollback(packed, _) => packed.pushed_wide,
+            Place::Spread(line) => line.pushed_wide,
+            Place::Packed(packed, _) => packed.pushed_wide,
         }
     }
 
@@ -84,8 +89,8 @@ impl<'a> Row<'a> {
     /// Adds what [`Row::text`] gives to the end of `out`.
     pub fn push_text(self, out: &mut String) {
         match self.0 {
-            Place::Screen(line) => line.push_text(out),
-            Place::Scrollback(packed, _) => packed.push_text(out),
+            Place::Spread(line) => line.push_text(out),
+            Place::Packed(packed, _) => packed.push_text(out),
         }
     }
 }
@@ -99,10 +104,24 @@ pub(crate) struct Part {
     clusters: bool,
 }
 
-/// A row that can change. What the cells hold is in one list for each kind, which is quicker to fill and to search than
-/// one list of cells.
+/// A row that can change.
+///
+/// Most rows are written from the left to the right and then only move up. For as long as that is so, a row is text and
+/// runs as in the scrollback, so that printing and scrolling mostly copy bytes. The first thing that needs more than
+/// adding to the end spreads it out into cells, and it stays like that until it is blank again.
 #[derive(Clone, Debug)]
 pub(crate) struct Line {
+    cols: usize,
+    /// The characters of the first `used` columns, each with its marks. [`char_width`] tells the columns of each. Empty
+    /// if the row is spread out.
+    text: String,
+    /// Up to column `used`. No two that touch have the same style.
+    runs: Vec<Run>,
+    /// How many marks the last character of `text` has.
+    stacked: usize,
+    /// Whether the row is in what follows. What the cells hold is in one list for each kind, which is quicker to fill
+    /// and to search than one list of cells. If not, the lists have blanks or, before they are first needed, nothing.
+    spread: bool,
     /// The base characters, or [`CONTINUATION`].
     pub(crate) chars: Vec<char>,
     pub(crate) styles: Vec<Style>,
@@ -117,12 +136,17 @@ pub(crate) struct Line {
 }
 
 impl Line {
-    pub(crate) fn blank(cols: usize, style: Style) -> Line {
+    pub(crate) fn blank(cols: usize) -> Line {
         Line {
-            chars: vec![' '; cols],
-            styles: vec![style; cols],
+            cols,
+            text: String::new(),
+            runs: Vec::new(),
+            stacked: 0,
+            spread: false,
+            chars: Vec::new(),
+            styles: Vec::new(),
             marks: Vec::new(),
-            used: if style == Style::default() { 0 } else { cols },
+            used: 0,
             wrapped: false,
             pushed_wide: false,
             clusters: false,
@@ -130,16 +154,163 @@ impl Line {
     }
 
     pub(crate) fn cols(&self) -> usize {
-        self.chars.len()
+        self.cols
     }
 
-    /// Whether the second half of a wide character is at `col`.
+    /// The row in the form of the scrollback, unless it is spread out.
+    pub(crate) fn packed(&self) -> Option<Packed<'_>> {
+        if self.spread {
+            return None;
+        }
+        let bytes = self.text.as_bytes();
+        let mut end = bytes.len();
+        while end > 0 && bytes[end - 1] == b' ' {
+            end -= 1;
+        }
+        Some(Packed {
+            text: &self.text[..end],
+            runs: &self.runs,
+            wrapped: self.wrapped,
+            pushed_wide: self.pushed_wide,
+            clusters: false,
+        })
+    }
+
+    /// Makes `chars`, `styles` and `marks` what the row is in.
+    #[inline]
+    pub(crate) fn spread(&mut self) {
+        if !self.spread {
+            self.spread_out();
+        }
+    }
+
+    fn spread_out(&mut self) {
+        self.spread = true;
+        self.chars.resize(self.cols, ' ');
+        self.styles.resize(self.cols, Style::default());
+        let mut col = 0;
+        let mut base = 0;
+        for ch in self.text.chars() {
+            let width = char_width(ch);
+            if width == 0 {
+                self.marks.push((base, ch));
+                continue;
+            }
+            base = col;
+            self.chars[col] = ch;
+            if width == 2 {
+                self.chars[col + 1] = CONTINUATION;
+            }
+            col += width;
+        }
+        let mut start = 0;
+        for run in &self.runs {
+            let end = run.end as usize;
+            self.styles[start..end].fill(run.style);
+            start = end;
+        }
+        self.text.clear();
+        self.runs.clear();
+        self.stacked = 0;
+    }
+
+    /// Whether text at `col` only adds to the end of what isn't spread out.
+    #[inline]
+    fn takes_text(&self, col: usize) -> bool {
+        !self.spread && col >= self.used
+    }
+
+    /// Fills up to `col` with blanks, if it is beyond the end.
+    #[inline]
+    fn pad(&mut self, col: usize) {
+        if col > self.used {
+            for _ in self.used..col {
+                self.text.push(' ');
+            }
+            self.end_run(col, Style::default());
+        }
+    }
+
+    /// Notes the style of what was added to `text`, which now goes up to the column `end`.
+    #[inline]
+    fn end_run(&mut self, end: usize, style: Style) {
+        self.stacked = 0;
+        self.used = end;
+        if end == self.cols {
+            self.end_changed();
+        }
+        if let Some(last) = self.runs.last_mut()
+            && last.style == style
+        {
+            last.end = end as u32;
+        } else {
+            self.runs.push(Run {
+                end: end as u32,
+                style,
+            });
+        }
+    }
+
+    /// The links of all cells.
+    pub(crate) fn links(&mut self) -> impl Iterator<Item = &mut LinkId> {
+        let runs = self.runs.iter_mut().map(|run| &mut run.style.link);
+        runs.chain(self.styles.iter_mut().map(|style| &mut style.link))
+    }
+
+    /// The row as the scrollback had it. Without any cells of mode 2027.
+    pub(crate) fn from_packed(packed: &Packed, cols: usize) -> Line {
+        let mut line = Line::blank(cols);
+        line.text.push_str(packed.text);
+        line.runs.extend_from_slice(packed.runs);
+        let mut stacked = 0;
+        let mut width = 0;
+        for ch in packed.text.chars() {
+            match char_width(ch) {
+                0 => stacked += 1,
+                more => {
+                    width += more;
+                    stacked = 0;
+                }
+            }
+        }
+        line.stacked = stacked;
+        // The runs leave out the default style at the end, and the text its spaces there.
+        let styled = packed.runs.last().map_or(0, |run| run.end as usize);
+        line.used = width;
+        if width < styled {
+            line.used = styled;
+            line.stacked = 0;
+            for _ in width..styled {
+                line.text.push(' ');
+            }
+        } else if width > styled {
+            line.runs.push(Run {
+                end: width as u32,
+                style: Style::default(),
+            });
+        }
+        line.wrapped = packed.wrapped;
+        line.pushed_wide = packed.pushed_wide;
+        line
+    }
+
+    /// Whether the second half of a wide character is at `col`. For a row that is spread out.
     pub(crate) fn is_continuation(&self, col: usize) -> bool {
         self.chars.get(col) == Some(&CONTINUATION)
     }
 
+    /// Notes that a cell of mode 2027 may be here whose columns [`char_width`] doesn't tell.
+    pub(crate) fn has_clusters(&mut self) {
+        self.spread();
+        self.clusters = true;
+    }
+
     /// Adds the characters to `out`, each with its marks, up to the last one that isn't a space without marks.
     pub(crate) fn push_text(&self, out: &mut String) {
+        if let Some(packed) = self.packed() {
+            out.push_str(packed.text);
+            return;
+        }
         let chars = &self.chars[..self.text_end()];
         let mut marks = &self.marks[..];
         out.reserve(chars.len());
@@ -163,7 +334,7 @@ impl Line {
         text
     }
 
-    /// The column after the last mark.
+    /// The column after the last mark. This and what follows is for a row that is spread out.
     fn marked(&self) -> usize {
         self.marks.last().map_or(0, |&(col, _)| col + 1)
     }
@@ -182,7 +353,13 @@ impl Line {
 
     /// Whether nothing is in the row, not even spaces that ran on into the next one.
     pub(crate) fn is_unused(&self) -> bool {
-        !self.wrapped && self.content_end() == 0
+        !self.wrapped
+            && match self.packed() {
+                Some(packed) => {
+                    packed.text.is_empty() && !packed.runs.iter().any(|run| run.style.shows())
+                }
+                None => self.content_end() == 0,
+            }
     }
 
     fn drop_marks(&mut self, start: usize, end: usize) {
@@ -210,7 +387,7 @@ impl Line {
         self.cut(start);
         self.cut(end);
         self.drop_marks(start, end);
-        if end >= self.cols() {
+        if end >= self.cols {
             self.end_changed();
         }
         self.used = self.used.max(end);
@@ -218,9 +395,24 @@ impl Line {
 
     /// Blanks `start..end`.
     pub(crate) fn erase(&mut self, start: usize, end: usize, style: Style) {
-        let mut end = end.min(self.cols());
+        let mut end = end.min(self.cols);
         if start >= end {
             return;
+        }
+        if !self.spread {
+            if style == Style::default() && (start >= self.used || start == 0 && end >= self.used) {
+                if end == self.cols {
+                    self.end_changed();
+                }
+                if start < self.used {
+                    self.text.clear();
+                    self.runs.clear();
+                    self.stacked = 0;
+                    self.used = 0;
+                }
+                return;
+            }
+            self.spread_out();
         }
         let used = self.used;
         self.open(start, end);
@@ -230,11 +422,16 @@ impl Line {
         }
         self.chars[start..end].fill(' ');
         self.styles[start..end].fill(style);
+        if self.used == 0 {
+            self.spread = false;
+            self.clusters = false;
+        }
     }
 
     /// DECSEL and its like: what isn't protected in `start..end` becomes a space in the same style. A wide character goes
     /// as a whole.
     pub(crate) fn erase_unprotected(&mut self, start: usize, end: usize) {
+        self.spread();
         for col in start..end.min(self.used) {
             let first = col - usize::from(self.is_continuation(col));
             if self.styles[first].is_protected() {
@@ -244,7 +441,7 @@ impl Line {
             self.cut(col + 1);
             self.drop_marks(col, col + 1);
             self.chars[col] = ' ';
-            if col + 1 == self.cols() {
+            if col + 1 == self.cols {
                 self.end_changed();
             }
         }
@@ -252,20 +449,26 @@ impl Line {
 
     /// Blanks the row.
     pub(crate) fn clear(&mut self, style: Style) {
-        self.erase(0, self.cols(), style);
-        self.clusters = false;
+        self.erase(0, self.cols, style);
     }
 
     /// Puts a character of one column into every cell.
     pub(crate) fn fill(&mut self, ch: char) {
-        let cols = self.cols();
-        self.open(0, cols);
+        self.spread();
+        self.open(0, self.cols);
         self.chars.fill(ch);
         self.styles.fill(Style::default());
     }
 
     /// Puts a character of `width` columns at `col`. It has to fit.
     pub(crate) fn put(&mut self, col: usize, ch: char, style: Style, width: usize) {
+        if self.takes_text(col) && char_width(ch) == width {
+            self.pad(col);
+            self.text.push(ch);
+            self.end_run(col + width, style);
+            return;
+        }
+        self.spread();
         self.open(col, col + width);
         self.chars[col] = ch;
         self.styles[col] = style;
@@ -278,6 +481,13 @@ impl Line {
     /// Puts one-column characters at `col`. They have to fit.
     pub(crate) fn put_ascii(&mut self, col: usize, text: &str, style: Style) {
         let end = col + text.len();
+        if self.takes_text(col) {
+            self.pad(col);
+            self.text.push_str(text);
+            self.end_run(end, style);
+            return;
+        }
+        self.spread();
         self.open(col, end);
         for (ch, &byte) in self.chars[col..end].iter_mut().zip(text.as_bytes()) {
             *ch = byte as char;
@@ -297,6 +507,24 @@ impl Line {
         let mut end = col;
         let mut len = 0;
         let mut last = ' ';
+        if self.takes_text(col) {
+            for ch in text.chars() {
+                let width = char_width(ch);
+                if width == 0 || end + width > limit {
+                    break;
+                }
+                end += width;
+                len += ch.len_utf8();
+                last = ch;
+            }
+            if len > 0 {
+                self.pad(col);
+                self.text.push_str(&text[..len]);
+                self.end_run(end, style);
+            }
+            return (len, end, last);
+        }
+        self.spread();
         for ch in text.chars() {
             let width = char_width(ch);
             if width == 0 || end + width > limit {
@@ -326,9 +554,10 @@ impl Line {
 
     /// Makes `col..end` ready to be shifted.
     fn open_shift(&mut self, col: usize, end: usize) {
+        self.spread();
         self.cut(col);
         self.cut(end);
-        if end == self.cols() {
+        if end == self.cols {
             self.end_changed();
         }
         self.used = self.used.max(end);
@@ -375,7 +604,8 @@ impl Line {
     }
 
     /// The cells `start..end`, of which there is at least one.
-    pub(crate) fn part(&self, start: usize, end: usize) -> Part {
+    pub(crate) fn part(&mut self, start: usize, end: usize) -> Part {
+        self.spread();
         let mut chars = self.chars[start..end].to_vec();
         if chars[0] == CONTINUATION {
             chars[0] = ' ';
@@ -401,6 +631,7 @@ impl Line {
 
     /// Puts cells at `col`. They have to fit.
     pub(crate) fn put_part(&mut self, col: usize, part: &Part) {
+        self.spread();
         let end = col + part.chars.len();
         self.open(col, end);
         self.chars[col..end].copy_from_slice(&part.chars);
@@ -418,6 +649,7 @@ impl Line {
 
     /// Puts a character of one column into each of `start..end`.
     pub(crate) fn fill_part(&mut self, start: usize, end: usize, ch: char, style: Style) {
+        self.spread();
         self.open(start, end);
         self.chars[start..end].fill(ch);
         self.styles[start..end].fill(style);
@@ -426,6 +658,7 @@ impl Line {
     /// Calls `change` for the attributes of the cells `start..end`, and of the other half of a wide character that is
     /// only half in there.
     pub(crate) fn change_attrs(&mut self, start: usize, end: usize, change: impl Fn(&mut Attrs)) {
+        self.spread();
         let start = start - usize::from(self.is_continuation(start));
         let end = end + usize::from(self.is_continuation(end));
         for style in &mut self.styles[start..end] {
@@ -436,6 +669,15 @@ impl Line {
 
     /// Stacks a zero-width character on the cell at `col`, or on the wide character that `col` is the end of.
     pub(crate) fn mark(&mut self, col: usize, mark: char) {
+        // The last cell of the text, which has at least one then.
+        if !self.spread && col + 1 == self.used && char_width(mark) == 0 {
+            if self.stacked < MAX_MARKS {
+                self.text.push(mark);
+                self.stacked += 1;
+            }
+            return;
+        }
+        self.spread();
         let col = col - usize::from(self.is_continuation(col));
         // Text comes from left to right, so it's nearly always the last cell with marks.
         let end = match self.marks.last() {
@@ -464,6 +706,7 @@ impl Line {
 
     /// Makes the cell at `col` two columns wide. The next column has to be there.
     pub(crate) fn widen(&mut self, col: usize) {
+        self.spread();
         self.open(col + 1, col + 2);
         self.chars[col + 1] = CONTINUATION;
         self.styles[col + 1] = self.styles[col];
@@ -472,13 +715,23 @@ impl Line {
 
     /// Cuts the row or fills it up with blanks.
     pub(crate) fn set_width(&mut self, cols: usize) {
-        if cols != self.cols() {
+        if cols == self.cols {
+            return;
+        }
+        if self.used > cols {
+            self.spread();
             self.cut(cols);
             self.drop_marks(cols, usize::MAX);
-            self.end_changed();
+            self.used = cols;
+        }
+        self.end_changed();
+        self.cols = cols;
+        if self.spread {
             self.chars.resize(cols, ' ');
             self.styles.resize(cols, Style::default());
-            self.used = self.used.min(cols);
+        } else {
+            self.chars = Vec::new();
+            self.styles = Vec::new();
         }
     }
 }
