@@ -1489,12 +1489,15 @@ impl Screen {
     /// Makes room for new links.
     fn sweep_links(&mut self) {
         let mut used = Used::none(&self.links);
-        for link in self.main.links().chain(self.alt.links()) {
-            used.mark(*link);
+        for grid in [&mut self.main, &mut self.alt] {
+            grid.change_links(&mut |link| {
+                used.mark(link);
+                link
+            });
         }
         let moved = self.links.keep(&used);
-        for link in self.main.links().chain(self.alt.links()) {
-            *link = moved.new_id(*link);
+        for grid in [&mut self.main, &mut self.alt] {
+            grid.change_links(&mut |link| moved.new_id(link));
         }
     }
 

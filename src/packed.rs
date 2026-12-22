@@ -38,11 +38,49 @@ pub(crate) struct Packed<'a> {
 }
 
 /// Cells in the same style. Those after the last run have the default one.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub(crate) struct Run {
     /// The column after the last one.
-    pub(crate) end: u32,
-    pub(crate) style: Style,
+    end: u32,
+    /// Not as a [`Style`], which would have 4 bytes of every run lie unused.
+    style: [u32; 4],
+}
+
+impl fmt::Debug for Run {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {:?}", self.end, self.style().pen())
+    }
+}
+
+impl Run {
+    #[inline]
+    pub(crate) fn new(end: usize, style: Style) -> Run {
+        Run {
+            end: end as u32,
+            style: style.parts(),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn end(&self) -> usize {
+        self.end as usize
+    }
+
+    #[inline]
+    pub(crate) fn set_end(&mut self, end: usize) {
+        self.end = end as u32;
+    }
+
+    #[inline]
+    pub(crate) fn style(&self) -> Style {
+        Style::from_parts(self.style)
+    }
+
+    pub(crate) fn change_link(&mut self, change: &mut impl FnMut(LinkId) -> LinkId) {
+        let mut style = self.style();
+        style.set_link(change(style.link()));
+        self.style = style.parts();
+    }
 }
 
 /// Where a row ends in its block, and what else there is to know about it. 32 bits are enough for rows of 500,000
@@ -120,7 +158,7 @@ impl History {
         if let Some(packed) = line.packed() {
             self.text.extend_from_slice(packed.text);
             let runs = match packed.runs {
-                [runs @ .., last] if last.style == Style::default() => runs,
+                [runs @ .., last] if last.style() == Style::default() => runs,
                 runs => runs,
             };
             // Nearly always there are none, and a copy of nothing is a call too.
@@ -159,10 +197,7 @@ impl History {
             let len = styles[start..].iter().position(|other| *other != style);
             let end = len.map_or(styles.len(), |len| start + len);
             if end < styles.len() || style != Style::default() {
-                self.runs.push(Run {
-                    end: end as u32,
-                    style,
-                });
+                self.runs.push(Run::new(end, style));
             }
             start = end;
         }
@@ -222,8 +257,8 @@ impl History {
         *self = History::default();
     }
 
-    /// The links of all rows.
-    pub(crate) fn links(&mut self) -> impl Iterator<Item = &mut LinkId> {
+    /// Gives the links of all rows to `change`, and puts what it returns in their place.
+    pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId) {
         let first = self
             .full
             .front()
@@ -231,8 +266,9 @@ impl History {
         // Not those of rows that are gone.
         let (_, gone) = start(first, self.gone);
         let blocks = self.full.iter_mut().flat_map(|block| block.runs.iter_mut());
-        let runs = blocks.chain(self.runs.iter_mut()).skip(gone);
-        runs.map(|run| &mut run.style.link)
+        for run in blocks.chain(self.runs.iter_mut()).skip(gone) {
+            run.change_link(change);
+        }
     }
 }
 
@@ -265,8 +301,8 @@ impl Packed<'_> {
         }
         let mut start = 0;
         for run in self.runs {
-            let end = run.end as usize;
-            line.styles[start..end].fill(run.style);
+            let end = run.end();
+            line.styles[start..end].fill(run.style());
             start = end;
         }
         line.used = col.max(start);
@@ -429,16 +465,25 @@ mod tests {
     fn links_of_rows_that_are_gone_do_not_count() {
         let mut history = History::default();
         let mut style = Style::default();
-        style.attrs.insert(crate::cell::Attrs::BOLD);
+        style.set_attrs(crate::cell::Attrs::BOLD);
         for _ in 0..100 {
             let mut line = Line::blank(8);
             line.put_text(0, 8, b"ab", style);
             history.push(&line);
         }
-        assert_eq!(history.links().count(), 100);
+        let mut count = 0;
+        history.change_links(&mut |link| {
+            count += 1;
+            link
+        });
+        assert_eq!(count, 100);
         for _ in 0..70 {
             history.drop_first();
         }
-        assert_eq!(history.links().count(), 30);
+        history.change_links(&mut |link| {
+            count += 1;
+            link
+        });
+        assert_eq!(count, 130);
     }
 }

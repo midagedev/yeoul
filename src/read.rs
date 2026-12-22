@@ -44,7 +44,7 @@ impl Iterator for Runs<'_> {
             Styles::Runs(runs) => match runs.split_first() {
                 Some((run, rest)) => {
                     *runs = rest;
-                    (run.end as usize, run.style)
+                    (run.end(), run.style())
                 }
                 None => (self.cols, Style::default()),
             },
@@ -148,7 +148,7 @@ impl<'a> Iterator for Cells<'a> {
                 if col == self.end {
                     (self.end, self.style) = (self.cols, Style::default());
                     if let [run, rest @ ..] = runs {
-                        (self.end, self.style) = (run.end as usize, run.style);
+                        (self.end, self.style) = (run.end(), run.style());
                         runs = rest;
                     }
                 }

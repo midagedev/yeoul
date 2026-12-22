@@ -171,13 +171,15 @@ impl Grid {
         self.line(self.cursor.row)
     }
 
-    /// The links of all cells and of both cursors.
-    pub(crate) fn links(&mut self) -> impl Iterator<Item = &mut LinkId> {
-        let lines = self.screen.iter_mut().flat_map(Line::links);
-        self.history
-            .links()
-            .chain(lines)
-            .chain([&mut self.cursor.pen.link, &mut self.saved.pen.link])
+    /// Gives the links of all cells and of both cursors to `change`, and puts what it returns in their place.
+    pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId) {
+        self.history.change_links(change);
+        for line in &mut self.screen {
+            line.change_links(change);
+        }
+        for cursor in [&mut self.cursor, &mut self.saved] {
+            cursor.pen.link = change(cursor.pen.link);
+        }
     }
 
     fn trim_history(&mut self) {

@@ -209,8 +209,8 @@ impl Line {
         }
         let mut start = 0;
         for run in &self.runs {
-            let end = run.end as usize;
-            self.styles[start..end].fill(run.style);
+            let end = run.end();
+            self.styles[start..end].fill(run.style());
             start = end;
         }
         self.text.clear();
@@ -244,21 +244,22 @@ impl Line {
             self.end_changed();
         }
         if let Some(last) = self.runs.last_mut()
-            && last.style == style
+            && last.style() == style
         {
-            last.end = end as u32;
+            last.set_end(end);
         } else {
-            self.runs.push(Run {
-                end: end as u32,
-                style,
-            });
+            self.runs.push(Run::new(end, style));
         }
     }
 
-    /// The links of all cells.
-    pub(crate) fn links(&mut self) -> impl Iterator<Item = &mut LinkId> {
-        let runs = self.runs.iter_mut().map(|run| &mut run.style.link);
-        runs.chain(self.styles.iter_mut().map(|style| &mut style.link))
+    /// Gives the links of all cells to `change`, and puts what it returns in their place.
+    pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId) {
+        for run in &mut self.runs {
+            run.change_link(change);
+        }
+        for style in &mut self.styles {
+            style.set_link(change(style.link()));
+        }
     }
 
     /// The row as the scrollback had it. Without any cells of mode 2027.
@@ -279,7 +280,7 @@ impl Line {
         }
         line.stacked = stacked;
         // The runs leave out the default style at the end, and the text its spaces there.
-        let styled = packed.runs.last().map_or(0, |run| run.end as usize);
+        let styled = packed.runs.last().map_or(0, Run::end);
         line.used = width;
         if width < styled {
             line.used = styled;
@@ -288,10 +289,7 @@ impl Line {
                 line.text.push(b' ');
             }
         } else if width > styled {
-            line.runs.push(Run {
-                end: width as u32,
-                style: Style::default(),
-            });
+            line.runs.push(Run::new(width, Style::default()));
         }
         line.wrapped = packed.wrapped;
         line.pushed_wide = packed.pushed_wide;
@@ -348,7 +346,7 @@ impl Line {
         !self.wrapped
             && match self.packed() {
                 Some(packed) => {
-                    packed.text.is_empty() && !packed.runs.iter().any(|run| run.style.shows())
+                    packed.text.is_empty() && !packed.runs.iter().any(|run| run.style().shows())
                 }
                 None => self.content_end() == 0,
             }
@@ -645,7 +643,9 @@ impl Line {
         let start = start - usize::from(self.is_continuation(start));
         let end = end + usize::from(self.is_continuation(end));
         for style in &mut self.styles[start..end] {
-            change(&mut style.attrs);
+            let mut attrs = style.attrs();
+            change(&mut attrs);
+            style.set_attrs(attrs);
         }
         self.used = self.used.max(end);
     }

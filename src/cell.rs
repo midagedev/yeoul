@@ -261,14 +261,13 @@ impl Iterator for Marks<'_> {
     }
 }
 
-/// A [`Pen`] in a form that is quick to compare.
+/// A [`Pen`] in a form that is quick to compare and to fill cells with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Style {
-    fg: u32,
-    bg: u32,
-    underline: u32,
-    pub(crate) attrs: Attrs,
-    pub(crate) link: LinkId,
+    /// The numbers of the background and, in the low half, the foreground.
+    colors: u64,
+    /// The link, the attributes and, in the low half, the number of the underline's colour.
+    rest: u64,
 }
 
 /// A number for each colour: which kind it is, and its parts. 0 is the default colour.
@@ -290,14 +289,52 @@ fn color(number: u32) -> Color {
 }
 
 impl Style {
+    #[inline]
     pub(crate) fn new(pen: Pen) -> Style {
         Style {
-            fg: number(pen.fg),
-            bg: number(pen.bg),
-            underline: number(pen.underline),
-            attrs: pen.attrs,
-            link: pen.link,
+            colors: u64::from(number(pen.bg)) << 32 | u64::from(number(pen.fg)),
+            rest: u64::from(pen.link.number()) << 48
+                | u64::from(pen.attrs.0) << 32
+                | u64::from(number(pen.underline)),
         }
+    }
+
+    /// The same in parts of 32 bits.
+    #[inline]
+    pub(crate) fn parts(self) -> [u32; 4] {
+        [
+            self.colors as u32,
+            (self.colors >> 32) as u32,
+            self.rest as u32,
+            (self.rest >> 32) as u32,
+        ]
+    }
+
+    #[inline]
+    pub(crate) fn from_parts(parts: [u32; 4]) -> Style {
+        let [fg, bg, underline, others] = parts;
+        Style {
+            colors: u64::from(bg) << 32 | u64::from(fg),
+            rest: u64::from(others) << 32 | u64::from(underline),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn attrs(self) -> Attrs {
+        Attrs((self.rest >> 32) as u16)
+    }
+
+    pub(crate) fn set_attrs(&mut self, attrs: Attrs) {
+        self.rest = self.rest & !(0xffff << 32) | u64::from(attrs.0) << 32;
+    }
+
+    #[inline]
+    pub(crate) fn link(self) -> LinkId {
+        LinkId::from_number((self.rest >> 48) as u16)
+    }
+
+    pub(crate) fn set_link(&mut self, link: LinkId) {
+        self.rest = self.rest & !(0xffff << 48) | u64::from(link.number()) << 48;
     }
 
     /// Whether a space in this style can be seen.
@@ -305,21 +342,21 @@ impl Style {
         const SHOWS: Attrs = Attrs(
             Attrs::INVERSE.0 | Attrs::STRIKETHROUGH.0 | Attrs::OVERLINE.0 | Attrs::ANY_UNDERLINE.0,
         );
-        self.fg != 0 || self.bg != 0 || self.attrs.0 & SHOWS.0 != 0
+        self.colors != 0 || self.attrs().0 & SHOWS.0 != 0
     }
 
     pub(crate) fn is_protected(self) -> bool {
-        self.attrs.contains(Attrs::PROTECTED)
+        self.attrs().contains(Attrs::PROTECTED)
     }
 
     #[inline]
     pub(crate) fn pen(self) -> Pen {
         Pen {
-            fg: color(self.fg),
-            bg: color(self.bg),
-            underline: color(self.underline),
-            attrs: self.attrs,
-            link: self.link,
+            fg: color(self.colors as u32),
+            bg: color((self.colors >> 32) as u32),
+            underline: color(self.rest as u32),
+            attrs: self.attrs(),
+            link: self.link(),
         }
     }
 }

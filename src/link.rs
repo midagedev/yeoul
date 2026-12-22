@@ -33,6 +33,11 @@ impl LinkId {
     pub const fn number(self) -> u16 {
         self.0
     }
+
+    #[inline]
+    pub(crate) fn from_number(number: u16) -> LinkId {
+        LinkId(number)
+    }
 }
 
 /// A hyperlink.
