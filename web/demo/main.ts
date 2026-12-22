@@ -1,4 +1,4 @@
-// The page around the view. Without `tools/pty.py` behind it, it plays streams that it makes itself, and shows what is
+// The page around the view. Without `tools/shell.py` behind it, it plays streams that it makes itself, and shows what is
 // typed as a terminal line in a simple shell would.
 
 import { TerminalView, loadEngine, type Theme } from '../view/src/index'

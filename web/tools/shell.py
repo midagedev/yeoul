@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""pty.py [PORT]: the demo with a shell behind it. Only for development.
+"""shell.py [PORT]: the demo with a shell behind it. Only for development.
 
 It listens on the loopback interface, and the shell needs the token that is in the address it prints: any page that a
 browser shows could otherwise reach it. No dependencies, so the part of WebSocket that it needs (RFC 6455) is here.
