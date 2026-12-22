@@ -2,7 +2,7 @@
 
 use crate::cell::{Attrs, Style};
 use crate::link::LinkId;
-use crate::packed::{Packed, Run};
+use crate::packed::{self, Packed, Run};
 use crate::read::{Cells, Runs, Styles};
 use crate::utf8;
 use crate::width::char_width;
@@ -252,13 +252,21 @@ impl Line {
         }
     }
 
-    /// Gives the links of all cells to `change`, and puts what it returns in their place.
+    /// Gives the links that cells have to `change`, and puts what it returns in their place.
     pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId) {
-        for run in &mut self.runs {
-            run.change_link(change);
-        }
+        packed::change_links(&mut self.runs, change);
+        // Runs that differed in their links may not any more.
+        self.runs.dedup_by(|next, run| {
+            let same = next.style() == run.style();
+            if same {
+                run.set_end(next.end());
+            }
+            same
+        });
         for style in &mut self.styles {
-            style.set_link(change(style.link()));
+            if !style.link().is_none() {
+                style.set_link(change(style.link()));
+            }
         }
     }
 

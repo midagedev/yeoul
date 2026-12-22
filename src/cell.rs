@@ -320,6 +320,18 @@ impl Style {
         }
     }
 
+    /// Puts what `change` returns in place of the link, if there is one. Nothing else is touched, as there can be a
+    /// million of these.
+    #[inline]
+    pub(crate) fn change_link_in(parts: &mut [u32; 4], change: &mut impl FnMut(LinkId) -> LinkId) {
+        let others = parts[3];
+        if others >> 16 == 0 {
+            return;
+        }
+        let link = change(LinkId::from_number((others >> 16) as u16));
+        parts[3] = others & 0xffff | u32::from(link.number()) << 16;
+    }
+
     #[inline]
     pub(crate) fn attrs(self) -> Attrs {
         Attrs((self.rest >> 32) as u16)

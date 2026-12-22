@@ -75,11 +75,12 @@ impl Run {
     pub(crate) fn style(&self) -> Style {
         Style::from_parts(self.style)
     }
+}
 
-    pub(crate) fn change_link(&mut self, change: &mut impl FnMut(LinkId) -> LinkId) {
-        let mut style = self.style();
-        style.set_link(change(style.link()));
-        self.style = style.parts();
+/// Gives the links that runs have to `change`, and puts what it returns in their place.
+pub(crate) fn change_links(runs: &mut [Run], change: &mut impl FnMut(LinkId) -> LinkId) {
+    for run in runs {
+        Style::change_link_in(&mut run.style, change);
     }
 }
 
@@ -257,18 +258,17 @@ impl History {
         *self = History::default();
     }
 
-    /// Gives the links of all rows to `change`, and puts what it returns in their place.
+    /// Gives the links that rows have to `change`, and puts what it returns in their place.
     pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId) {
-        let first = self
-            .full
-            .front()
-            .map_or(&self.rows[..], |block| &block.rows);
         // Not those of rows that are gone.
-        let (_, gone) = start(first, self.gone);
-        let blocks = self.full.iter_mut().flat_map(|block| block.runs.iter_mut());
-        for run in blocks.chain(self.runs.iter_mut()).skip(gone) {
-            run.change_link(change);
+        let mut gone = self.gone;
+        for block in &mut self.full {
+            let (_, first) = start(&block.rows, gone);
+            change_links(&mut block.runs[first..], change);
+            gone = 0;
         }
+        let (_, first) = start(&self.rows, gone);
+        change_links(&mut self.runs[first..], change);
     }
 }
 
@@ -477,7 +477,7 @@ mod tests {
     fn links_of_rows_that_are_gone_do_not_count() {
         let mut history = History::default();
         let mut style = Style::default();
-        style.set_attrs(crate::cell::Attrs::BOLD);
+        style.set_link(LinkId::from_number(1));
         for _ in 0..100 {
             let mut line = Line::blank(8);
             line.put_text(0, 8, b"ab", style);

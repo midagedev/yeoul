@@ -171,7 +171,7 @@ impl Grid {
         self.line(self.cursor.row)
     }
 
-    /// Gives the links of all cells and of both cursors to `change`, and puts what it returns in their place.
+    /// Gives the links that cells and both cursors have to `change`, and puts what it returns in their place.
     pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId) {
         self.history.change_links(change);
         for line in &mut self.screen {

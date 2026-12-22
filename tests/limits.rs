@@ -196,3 +196,16 @@ fn the_oldest_links_go_first() {
     assert!((3072..=4096).contains(&kept), "{kept}");
     assert!(shown[shown.len() - kept..].iter().all(Option::is_some));
 }
+
+#[test]
+fn links_that_went_leave_no_runs() {
+    // The screen has more links than are kept, so a sweep takes those of its first rows. Their cells are in one style
+    // then, and must not go to the scrollback as a run each.
+    let mut term = Term::new(120, 40, 1000);
+    for number in 0..200_000 {
+        term.feed(link(number).as_bytes());
+    }
+    let oldest = -(term.grid().history_len() as isize);
+    let runs = (oldest..oldest + 900).map(|line| term.row(line).unwrap().runs().count());
+    assert_eq!(runs.max(), Some(1));
+}
