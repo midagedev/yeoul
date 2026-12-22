@@ -15,6 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04-arm, ubuntu-24.04]
+        cpu: [baseline, native]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -24,3 +25,5 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - run: bash versus/run.sh "$RUNNER_TEMP/versus" 7 | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
+        env:
+          CPU: ${{ matrix.cpu }}

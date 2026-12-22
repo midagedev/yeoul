@@ -41,6 +41,11 @@ int main(int argc, char **argv) {
     rewind(f);
     uint8_t *data = malloc(len);
     if (!data || fread(data, 1, len, f) != len) return 1;
+    bool simd = false;
+    GhosttyOptimizeMode mode = 0;
+    ghostty_build_info(GHOSTTY_BUILD_INFO_SIMD, &simd);
+    ghostty_build_info(GHOSTTY_BUILD_INFO_OPTIMIZE, &mode);
+    if (!simd || mode != GHOSTTY_OPTIMIZE_RELEASE_FAST) return fprintf(stderr, "not its fastest build\n"), 1;
     long before = resident();
     GhosttyTerminal t;
     size_t unlimited = SIZE_MAX, scrollback = SCROLLBACK;
