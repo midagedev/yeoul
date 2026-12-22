@@ -456,8 +456,15 @@ impl Line {
     /// Stacks a zero-width character on the cell at `col`, or on the wide character that `col` is the end of.
     pub(crate) fn mark(&mut self, col: usize, mark: char) {
         let col = col - usize::from(self.is_continuation(col));
-        let first = self.marks.partition_point(|&(at, _)| at < col);
-        let end = self.marks.partition_point(|&(at, _)| at <= col);
+        // Text comes from left to right, so it's nearly always the last cell with marks.
+        let end = match self.marks.last() {
+            Some(&(last, _)) if last > col => self.marks.partition_point(|&(at, _)| at <= col),
+            _ => self.marks.len(),
+        };
+        let mut first = end;
+        while first > 0 && self.marks[first - 1].0 == col {
+            first -= 1;
+        }
         if end - first < MAX_MARKS {
             self.marks.insert(end, (col, mark));
         }

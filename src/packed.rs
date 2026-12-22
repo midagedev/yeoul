@@ -49,10 +49,14 @@ impl Packed {
             }
             start = end;
         }
-        let clusters = if line.clusters { clusters(line) } else { None };
+        let (text, clusters) = if line.clusters {
+            marked_text(line)
+        } else {
+            (line.text(), false)
+        };
         Packed {
-            clusters: clusters.is_some(),
-            text: clusters.unwrap_or_else(|| line.text()).into_boxed_str(),
+            clusters,
+            text: text.into_boxed_str(),
             runs: runs.into_boxed_slice(),
             wrapped: line.wrapped,
             pushed_wide: line.pushed_wide,
@@ -115,24 +119,40 @@ impl Packed {
     }
 }
 
-/// The text of a row that has such cells, or `None` if there are none after all.
-fn clusters(line: &Line) -> Option<String> {
-    let mut found = false;
-    let mut text = String::new();
+/// The text of a row that may have such cells, and whether it has.
+fn marked_text(line: &Line) -> (String, bool) {
+    let chars = &line.chars[..line.text_end()];
     let mut marks = &line.marks[..];
-    for (col, &ch) in line.chars[..line.text_end()].iter().enumerate() {
+    let mut size = 0;
+    for &ch in chars {
+        size += ch.len_utf8();
+    }
+    for &(_, mark) in marks {
+        // With the controls, as most such cells have marks.
+        size += mark.len_utf8() + 2 * ONE.len_utf8();
+    }
+    let mut text = String::with_capacity(size);
+    let mut found = false;
+    for (col, &ch) in chars.iter().enumerate() {
         if ch == CONTINUATION {
             continue;
         }
-        let (here, rest) = marks.split_at(marks.partition_point(|&(at, _)| at == col));
-        marks = rest;
         let width = 1 + usize::from(line.is_continuation(col + 1));
-        let marked = width != char_width(ch) || here.iter().any(|&(_, mark)| char_width(mark) > 0);
+        let mut marked = width != char_width(ch);
+        let mut count = 0;
+        while let Some(&(at, mark)) = marks.get(count)
+            && at == col
+        {
+            marked |= char_width(mark) > 0;
+            count += 1;
+        }
         if marked {
             text.push(if width == 2 { TWO } else { ONE });
             found = true;
         }
         text.push(ch);
+        let (here, rest) = marks.split_at(count);
+        marks = rest;
         for &(_, mark) in here {
             text.push(mark);
         }
@@ -140,7 +160,7 @@ fn clusters(line: &Line) -> Option<String> {
             text.push(END);
         }
     }
-    found.then_some(text)
+    (text, found)
 }
 
 /// The first character of the text of a row with its columns and its marks, and the text after them.
