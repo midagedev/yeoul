@@ -35,6 +35,7 @@ export class Metrics {
   /** For each style what to add after each character so that a run of ASCII fills its cells, or null if it can't. */
   readonly spacing: readonly (number | null)[]
   readonly #context: CanvasRenderingContext2D
+  readonly #widest: number
   readonly #fits = new Map<string, Fit>()
   /** How often `fit` had to change the context's font. */
   measured = 0
@@ -54,6 +55,16 @@ export class Metrics {
     const natural = Math.ceil(ascent + descent)
     this.cellHeight = Math.max(1, Math.round(natural * font.lineHeight))
     this.baseline = Math.round(ascent + (this.cellHeight - natural) / 2)
+    // Nor may the tall ones among them be cut off at the top or the bottom of the row.
+    const tall = context.measureText('鷹畫한')
+    this.#widest = Math.max(
+      1,
+      Math.min(
+        WIDEST,
+        this.baseline / (tall.actualBoundingBoxAscent || 1),
+        (this.cellHeight - this.baseline) / Math.max(tall.actualBoundingBoxDescent, 1),
+      ),
+    )
     this.line = Math.max(1, Math.round(size / 14))
     this.spacing = this.fonts.map((name) => {
       context.font = name
@@ -79,7 +90,7 @@ export class Metrics {
     const room = columns * this.cellWidth
     let scale = 1
     if (width > room) scale = room / width
-    else if (columns === 2 && width > 0) scale = Math.min(room / width, WIDEST)
+    else if (columns === 2 && width > 0) scale = Math.min(room / width, this.#widest)
     fit = { offset: columns === 2 || scale < 1 ? (room - width * scale) / 2 : 0, scale }
     if (this.#fits.size >= FITS) this.#fits.clear()
     this.#fits.set(key, fit)
