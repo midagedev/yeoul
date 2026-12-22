@@ -1,0 +1,25 @@
+# Not in the workspace: this is the only crate here with `unsafe`, and it is built for wasm32-unknown-unknown.
+[workspace]
+
+[package]
+name = "rattle-vt-web"
+version = "0.1.0"
+edition = "2024"
+description = "rattle-vt for a browser: a hand-written C-like interface for WebAssembly."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+rattle-vt = { path = "../.." }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[lints.rust]
+missing_docs = "warn"
