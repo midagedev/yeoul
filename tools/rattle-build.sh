@@ -16,4 +16,4 @@ for it in ${library//,/ }; do
   words+=("$it=$toolchain/root/$(setting BIN)/library/$it/$it.rti")
 done
 exec "${RATTLE_HOME:-/opt/rattle}/bin/rattle" "${words[@]}" \
-  "rattle_vt=$here/src/lib.rs,$deps" "screen=$here/examples/screen.rs,rattle_vt,$deps"
+  "yeoul=$here/src/lib.rs,$deps" "screen=$here/examples/screen.rs,yeoul,$deps"

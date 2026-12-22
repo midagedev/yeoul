@@ -11,12 +11,12 @@
 //! left behind. The sides take turns.
 
 use differential::reference::Reference;
-use rattle_vt::Term;
 use std::fmt::Write;
 use std::hint::black_box;
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
+use yeoul::Term;
 
 const COLS: usize = 120;
 const ROWS: usize = 40;
@@ -50,7 +50,7 @@ const MEASURES: [(&str, &str, f64); 5] = [
     ("cells", "ms", 1000.0),
     ("text", "ms", 1000.0),
 ];
-const SIDES: [&str; 2] = ["rattle-vt", "alacritty_terminal"];
+const SIDES: [&str; 2] = ["yeoul", "alacritty_terminal"];
 
 /// Lines of different lengths, some longer than the screen is wide.
 fn plain(out: &mut String, round: usize) {

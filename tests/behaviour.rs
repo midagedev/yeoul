@@ -1,7 +1,7 @@
 //! What single controls and sequences do, mostly those that the comparison in `differential/` can't cover because the
 //! other library lacks them or does something else.
 
-use rattle_vt::{Attrs, CellWidth, Color, Pen, Term, char_width};
+use yeoul::{Attrs, CellWidth, Color, Pen, Term, char_width};
 
 fn run(cols: usize, rows: usize, input: &str) -> Term {
     let mut term = Term::new(cols, rows, 100);

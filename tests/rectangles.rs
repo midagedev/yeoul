@@ -1,6 +1,6 @@
 //! The operations on rectangles of a VT400, from the VT510 manual and DEC STD 070.
 
-use rattle_vt::{Attrs, CellWidth, Color, Event, Term};
+use yeoul::{Attrs, CellWidth, Color, Event, Term};
 
 const FULL: &str = "abcdef\r\nghijkl\r\nmnopqr\r\nstuvwx\x1b[1;1H";
 const TEXT: &str = "abcdef/ghijkl/mnopqr/stuvwx";

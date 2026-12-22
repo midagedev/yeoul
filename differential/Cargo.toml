@@ -2,9 +2,9 @@
 name = "differential"
 version = "0.0.0"
 edition = "2024"
-description = "Compares rattle-vt with alacritty_terminal. For development only."
+description = "Compares yeoul with alacritty_terminal. For development only."
 publish = false
 
 [dependencies]
 alacritty_terminal = "=0.26.0"
-rattle-vt = { path = ".." }
+yeoul = { path = ".." }

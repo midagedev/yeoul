@@ -1,6 +1,6 @@
 //! What goes to the host: titles, the bell, replies, the cursor's style and hyperlinks.
 
-use rattle_vt::{CursorShape, CursorStyle, Event, Term};
+use yeoul::{CursorShape, CursorStyle, Event, Term};
 
 fn events(input: &str) -> Vec<Event> {
     Term::new(80, 24, 100).feed(input.as_bytes())
@@ -121,7 +121,7 @@ fn a_soft_reset() {
     );
     term.feed(b"q");
     let cell = term.row(2).unwrap().cells().nth(1).unwrap();
-    assert_eq!((cell.ch, cell.pen()), ('q', rattle_vt::Pen::default()));
+    assert_eq!((cell.ch, cell.pen()), ('q', yeoul::Pen::default()));
     term.feed(b"\x1b8");
     assert_eq!((term.cursor().row, term.cursor().col), (0, 0));
 }
@@ -129,7 +129,7 @@ fn a_soft_reset() {
 /// The target at each column of the first row, `-` for none.
 fn links(term: &Term) -> String {
     let row = term.row(0).unwrap();
-    let target = |cell: rattle_vt::Cell| {
+    let target = |cell: yeoul::Cell| {
         term.hyperlink(cell.pen().link)
             .map_or("-", |link| link.uri.as_str())
             .to_owned()

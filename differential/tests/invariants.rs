@@ -2,7 +2,7 @@
 
 use differential::program::{self, Kinds, Op, Random};
 use differential::raw;
-use rattle_vt::{CellWidth, Colors, Event, Grid, Term};
+use yeoul::{CellWidth, Colors, Event, Grid, Term};
 
 const PROGRAMS: u64 = 4_000;
 

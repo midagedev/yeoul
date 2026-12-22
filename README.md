@@ -1,13 +1,15 @@
-# rattle-vt
+# yeoul · 여울
 
-A terminal emulator without the terminal: bytes in, screen grid out, no I/O. No dependencies and no `unsafe`. The name is
-a working title.
+A terminal engine: bytes in, screen out. It has no I/O, no dependencies and no `unsafe`, and its one source compiles with
+a stable `rustc` and with [Rattle](https://github.com/anthropics/rattle).
+
+*Yeoul* (여울) is Korean for the shallows where a stream runs fast. [한국어](README.ko.md)
 
 ```rust
-let mut term = rattle_vt::Term::new(80, 24, 1000);
+let mut term = yeoul::Term::new(80, 24, 1000);
 let events = term.feed(b"\x1b[1mhello\x1b[0m\x1b[6n");
 assert_eq!(term.row(0).unwrap().text(), "hello");
-assert_eq!(events, [rattle_vt::Event::Reply("\x1b[1;6R".into())]);
+assert_eq!(events, [yeoul::Event::Reply("\x1b[1;6R".into())]);
 ```
 
 `Term` gives you the cells of the main and the alternate screen with colours and attributes, the scrollback, which rows
@@ -15,11 +17,57 @@ wrapped, cursors, modes, hyperlinks, the title and the cursor's style. `feed` re
 title, ring the bell, and send a reply to the program. The result doesn't depend on how the input is cut into calls of
 `feed`.
 
+```toml
+[dependencies]
+yeoul = { git = "https://github.com/midagedev/yeoul" }
+```
+
+It is version 0.1, not on crates.io, and its interface will still change.
+
+## How it compares
+
+Measured on 22 December 2026 against alacritty_terminal and libghostty-vt.
+
+| | yeoul | alacritty | Ghostty |
+|---|--:|--:|--:|
+| Correctness, of 438 cases | 438 | 320 | 420 |
+| Memory for 10,000 rows, typical text, MiB | 1.5 | 28.2 | 9.8, or 1.7 compressed |
+| Memory for 10,000 rows, full-width text, MiB | 3.0 | 28.2 | 9.8, or 1.5 compressed |
+
+**The 438 needs its history.** We wrote the cases, from the standards and before running any of the three. yeoul then passed
+370, and was fixed with the failures in view. The other two had no such round. 6 of the cases also need the host to give
+its name and colours.
+
+Throughput, MiB per second of processor time, higher is better:
+
+| Input | yeoul | alacritty | Ghostty |
+|---|--:|--:|--:|
+| Plain ASCII | 309 | 180 | **985** |
+| Colours | 194 | 214 | **261** |
+| Full-screen redraws | 675 | 249 | **850** |
+| Chinese and Japanese | 272 | 252 | **811** |
+| Korean | 172 | 169 | **354** |
+| Emoji | 164 | 148 | **285** |
+| Scrolling | 67 | **101** | 82 |
+| Compiler output | 226 | 185 | **413** |
+| A diff | 235 | 178 | **497** |
+
+Ghostty is faster on every one. That is what comes next.
+
+4 MiB of generated output in chunks of 64 KiB, 120 by 40 cells, 10,000 rows of scrollback, on aarch64 Linux, the median of
+five runs. yeoul was built with `rustc` here, not with Rattle. The harness isn't published yet; `differential/` in this
+repository measures against alacritty_terminal.
+
+## Reading the screen
+
 A `Row` is read in place, without a copy: `cells` goes through its cells, `runs` through the columns that share a pen, and
 `push_text` adds its text to a string. That holds for the scrollback too, which keeps rows in a smaller form.
 
-The same source compiles with a stable `rustc` and with Rattle, and through an unofficial backend to WebAssembly; see
-[docs/rattle.md](docs/rattle.md).
+## Rattle and WebAssembly
+
+The same source also builds with Rattle for x86-64 Linux, and through an unofficial backend to WebAssembly. On 300 inputs
+both gave the same bytes as `rustc`. No proof covers the code yet. [docs/rattle.md](docs/rattle.md) has the commands and what
+the code avoids so that both compilers accept it.
 
 ## What it does
 
@@ -69,3 +117,8 @@ read it for both, on Linux.
 
 `src/width_table.rs` and `src/break_table.rs` are made by `tools/gen_width.py` and `tools/gen_breaks.py` from Unicode's
 data.
+
+## Licence
+
+[MIT](LICENSE). The tables and `tests/grapheme_breaks.txt` come from Unicode's data, under
+[Unicode's licence](LICENSE-UNICODE).

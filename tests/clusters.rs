@@ -1,7 +1,7 @@
 //! Mode 2027, from its specification (<https://github.com/contour-terminal/terminal-unicode-core>) and from Unicode
 //! Standard Annex #29, which it refers to.
 
-use rattle_vt::{CellWidth, Event, Row, Term};
+use yeoul::{CellWidth, Event, Row, Term};
 
 const ON: &str = "\x1b[?2027h";
 

@@ -25,10 +25,10 @@ step() {
   "$rattle/bin/rattle" "$1" --library-crates core,os,access,heap,global,alloc,std --crate-name "$2" \
     --output "$work/$2.$3" "${known[@]}" "$4"
 }
-step interface rattle_vt interface "$here/src/lib.rs"
-step codegen-interface rattle_vt codegen-interface "$here/src/lib.rs"
-step mir rattle_vt rtm "$here/src/lib.rs"
-known+=(--interface "$work/rattle_vt.interface" --codegen-interface "$work/rattle_vt.codegen-interface")
+step interface yeoul interface "$here/src/lib.rs"
+step codegen-interface yeoul codegen-interface "$here/src/lib.rs"
+step mir yeoul rtm "$here/src/lib.rs"
+known+=(--interface "$work/yeoul.interface" --codegen-interface "$work/yeoul.codegen-interface")
 step mir screen rtm "$here/examples/screen.rs"
 "$RATTLE_WASM/bin/rattle-wasm" --crate-name screen --output "$out" "$@" \
-  "$RATTLE_WASM"/lib/{core,os,access,global,alloc,heap,std}.rtm "$work"/{rattle_vt,screen}.rtm
+  "$RATTLE_WASM"/lib/{core,os,access,global,alloc,heap,std}.rtm "$work"/{yeoul,screen}.rtm

@@ -6,7 +6,7 @@
 use differential::LARGE;
 use differential::program::{self, Kinds, Op, Random};
 use differential::snapshot::{CellShot, RowShot, Snapshot};
-use rattle_vt::{CellWidth, Cursor, Term};
+use yeoul::{CellWidth, Cursor, Term};
 
 const PROGRAMS: u64 = 6_000;
 const SESSIONS: u64 = 6_000;
@@ -274,7 +274,7 @@ impl Line {
             self.at += 1;
             return;
         }
-        match rattle_vt::char_width(ch) {
+        match yeoul::char_width(ch) {
             0 => {
                 let base = self.cells.iter().rposition(|cell| !cell.is_empty());
                 self.cells[base.expect("a character")].push(ch);

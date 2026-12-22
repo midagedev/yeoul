@@ -2,7 +2,7 @@
 
 use crate::reference::Reference;
 use crate::snapshot::Snapshot;
-use rattle_vt::Term;
+use yeoul::Term;
 
 pub enum Step {
     Feed(&'static str),

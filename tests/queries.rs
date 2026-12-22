@@ -1,7 +1,7 @@
 //! What a program can ask for, from "XTerm Control Sequences" (ctlseqs) and the text on synchronized output
 //! (<https://github.com/contour-terminal/vt-extensions/blob/master/synchronized-output.md>).
 
-use rattle_vt::{Colors, Event, Slot, Term};
+use yeoul::{Colors, Event, Slot, Term};
 
 const ST: &str = "\x1b\\";
 

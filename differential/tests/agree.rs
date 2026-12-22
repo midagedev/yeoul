@@ -6,7 +6,7 @@ use differential::program::{Kinds, random};
 use differential::reference::Reference;
 use differential::snapshot::Snapshot;
 use differential::{Stats, compare_counting, raw, shrink};
-use rattle_vt::Term;
+use yeoul::Term;
 
 fn setting(name: &str, default: u64) -> u64 {
     std::env::var(name)
@@ -130,7 +130,7 @@ fn widths() {
         let mut theirs = Reference::new(8, 1, 0);
         let mut bytes = [0; 4];
         theirs.feed(ch.encode_utf8(&mut bytes).as_bytes());
-        let (ours, theirs) = (rattle_vt::char_width(ch), theirs.snapshot().cursor.1);
+        let (ours, theirs) = (yeoul::char_width(ch), theirs.snapshot().cursor.1);
         if ours != theirs {
             different.push((u32::from(ch), ours, theirs));
         }

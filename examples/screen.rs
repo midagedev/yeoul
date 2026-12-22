@@ -5,10 +5,8 @@
 //! With several sizes, the input is cut into equal parts and the terminal is resized before each. `--state` prints
 //! everything the library keeps in place of the text, to compare two builds of it.
 
-use rattle_vt::{
-    Attrs, CellWidth, Charset, Color, Colors, Cursor, Event, Grid, LinkId, Slot, Term,
-};
 use std::process::ExitCode;
+use yeoul::{Attrs, CellWidth, Charset, Color, Colors, Cursor, Event, Grid, LinkId, Slot, Term};
 
 fn size(text: &str) -> Option<(usize, usize)> {
     let (cols, rows) = text.split_once('x')?;

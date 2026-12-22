@@ -1,6 +1,6 @@
 //! Left and right margins (DECLRMM, DECSLRM), from the text of DEC STD 070 and the VT510 manual.
 
-use rattle_vt::{CellWidth, Color, Event, Term};
+use yeoul::{CellWidth, Color, Event, Term};
 
 fn run(cols: usize, rows: usize, input: &str) -> Term {
     let mut term = Term::new(cols, rows, 100);

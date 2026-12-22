@@ -1,6 +1,6 @@
 //! Everything both terminals keep, in one form.
 
-use rattle_vt::{Attrs, CellWidth, Color, CursorStyle, Event, Grid, LinkId, Pen, Term};
+use yeoul::{Attrs, CellWidth, Color, CursorStyle, Event, Grid, LinkId, Pen, Term};
 
 /// The `id`, which may be empty, and the target.
 pub type Link = Option<(String, String)>;
@@ -36,7 +36,7 @@ pub struct Snapshot {
     /// Those that [`Snapshot::with`] added.
     pub events: Vec<Event>,
     pub kitty: u8,
-    pub modes: rattle_vt::Modes,
+    pub modes: yeoul::Modes,
 }
 
 fn color(color: Color) -> String {

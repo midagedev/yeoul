@@ -5,10 +5,12 @@ default-members = [".", "differential"]
 resolver = "3"
 
 [package]
-name = "rattle-vt"
+name = "yeoul"
 version = "0.1.0"
 edition = "2024"
-description = "Terminal emulation without I/O: bytes in, screen grid out."
+description = "A terminal engine without I/O: bytes in, screen grid out."
+license = "MIT AND Unicode-3.0"
+repository = "https://github.com/midagedev/yeoul"
 publish = false
 
 [dependencies]

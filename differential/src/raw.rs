@@ -7,7 +7,7 @@
 use crate::program::Random;
 use crate::reference::Reference;
 use crate::snapshot::Snapshot;
-use rattle_vt::{Attrs, Event, Term};
+use yeoul::{Attrs, Event, Term};
 
 const PIECES: [&[u8]; 58] = [
     b"\x1b",

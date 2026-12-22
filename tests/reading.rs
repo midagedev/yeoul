@@ -1,6 +1,6 @@
 //! What a row gives in its different forms, on the screen and in the scrollback, which keeps it in another way.
 
-use rattle_vt::{CellWidth, Color, Pen, Row, Term};
+use yeoul::{CellWidth, Color, Pen, Row, Term};
 
 /// Each cell as its columns, its character with the marks, and the background.
 fn cells(row: Row) -> Vec<(usize, String, Color)> {

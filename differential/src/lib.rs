@@ -1,4 +1,4 @@
-//! Feeds the same input to `rattle-vt` and to `alacritty_terminal`, and compares everything both keep.
+//! Feeds the same input to `yeoul` and to `alacritty_terminal`, and compares everything both keep.
 //!
 //! `alacritty_terminal` is used only through its public API. It is a second opinion, not the reference: where the two
 //! differ on purpose, `docs/differences.md` has the reasons, [`known`] keeps programs away from the case, and `tests/differences.rs`
@@ -13,9 +13,9 @@ pub mod snapshot;
 
 use known::{Avoid, Known};
 use program::{Op, Program};
-use rattle_vt::Term;
 use reference::Reference;
 use snapshot::Snapshot;
+use yeoul::Term;
 
 /// The first step after which the two differ.
 #[derive(Clone, Debug)]

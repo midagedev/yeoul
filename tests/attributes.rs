@@ -3,7 +3,7 @@
 //! The sources are "XTerm Control Sequences" (ctlseqs), the VT510 manual, DEC STD 070, and Per Bothner's text on OSC 133
 //! (<https://gitlab.freedesktop.org/Per_Bothner/specifications/blob/master/proposals/semantic-prompts.md>).
 
-use rattle_vt::{Attrs, Color, Event, Term};
+use yeoul::{Attrs, Color, Event, Term};
 
 fn run(cols: usize, rows: usize, input: &str) -> Term {
     let mut term = Term::new(cols, rows, 100);

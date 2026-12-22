@@ -1,6 +1,6 @@
 //! No input makes the memory grow without limit. `docs/differences.md` lists the limits.
 
-use rattle_vt::{Event, Term};
+use yeoul::{Event, Term};
 
 /// `Debug` shows every field of the terminal, so its length follows what the terminal keeps.
 fn size(term: &Term) -> usize {

@@ -1,7 +1,7 @@
 //! What an embedder that snapshots a terminal needs, read through the public API only: everything of both screens
 //! without switching between them, and enough to tell each mode.
 
-use rattle_vt::{CellWidth, Charset, Color, Cursor, Grid, Row, Term};
+use yeoul::{CellWidth, Charset, Color, Cursor, Grid, Row, Term};
 
 #[derive(Debug, PartialEq)]
 struct Position {
@@ -53,7 +53,7 @@ fn position(cursor: &Cursor) -> Position {
     }
 }
 
-fn pen(pen: rattle_vt::Pen) -> Pen {
+fn pen(pen: yeoul::Pen) -> Pen {
     Pen {
         fg: pen.fg,
         bg: pen.bg,
@@ -62,7 +62,7 @@ fn pen(pen: rattle_vt::Pen) -> Pen {
 }
 
 fn dump_row(row: Row) -> RowDump {
-    let cell = |cell: rattle_vt::Cell| Cell {
+    let cell = |cell: yeoul::Cell| Cell {
         ch: cell.ch,
         combining: cell.marks().collect(),
         pen: pen(cell.pen()),

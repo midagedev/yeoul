@@ -5,7 +5,7 @@
 //! the input comes back as [`Event`]s.
 //!
 //! ```
-//! use rattle_vt::{Event, Term};
+//! use yeoul::{Event, Term};
 //!
 //! let mut term = Term::new(20, 3, 100);
 //! let events = term.feed(b"\x1b[1mhello\x1b[0m\r\nworld\x1b[6n");

@@ -2,7 +2,7 @@
 //! so that the rest of it can still be compared.
 
 use crate::program::Op;
-use rattle_vt::{CellWidth, Color, Term, char_width};
+use yeoul::{CellWidth, Color, Term, char_width};
 
 /// What to do with a step.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -288,7 +288,7 @@ fn text_difference(term: &Term, width: usize) -> Avoid {
     if fills_start
         && term
             .row(cursor.row as isize - 1)
-            .is_some_and(rattle_vt::Row::is_wide_pushed)
+            .is_some_and(yeoul::Row::is_wide_pushed)
     {
         return Avoid::Skip(21);
     }
@@ -300,7 +300,7 @@ fn text_difference(term: &Term, width: usize) -> Avoid {
     };
     if col <= 1 && wide_at_start(row) {
         let above = term.row(row as isize - 1);
-        if above.is_some_and(rattle_vt::Row::is_wide_pushed) {
+        if above.is_some_and(yeoul::Row::is_wide_pushed) {
             return Avoid::Skip(21);
         }
     }

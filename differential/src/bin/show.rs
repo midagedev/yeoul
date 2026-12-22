@@ -5,7 +5,7 @@
 
 use differential::reference::Reference;
 use differential::snapshot::Snapshot;
-use rattle_vt::Term;
+use yeoul::Term;
 
 fn size(text: &str) -> Option<(usize, usize)> {
     let (cols, rows) = text.split_once('x')?;

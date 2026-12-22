@@ -9,10 +9,10 @@ use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::{
     Color as TheirColor, CursorShape as TheirShape, CursorStyle as TheirStyle, Processor, Timeout,
 };
-use rattle_vt::{Attrs, CellWidth, Color, CursorShape, CursorStyle, Event, Modes, Pen};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
+use yeoul::{Attrs, CellWidth, Color, CursorShape, CursorStyle, Event, Modes, Pen};
 
 /// The parser holds back a synchronized update (mode 2026) until a timeout. With none pending it never does.
 #[derive(Default)]
