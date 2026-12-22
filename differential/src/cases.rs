@@ -181,12 +181,12 @@ pub const CASES: &[Case] = &[
     },
     Case {
         number: 2,
-        title: "Erasing and shifting end a pending wrap, and EL erases the last column",
+        title: "ECH, ICH, DCH and CBT end a pending wrap",
         size: (4, 2),
-        steps: &[Feed("abcd\x1b[KX")],
-        reason: "wraptest: DEC STD 070 lists EL, ED, ECH, ICH and DCH, and xterm and the VT510 agree for all but ICH, \
-                 where the VT510 differs. ECMA-48 8.3.41 has EL erase from the active position on, and that is the \
-                 last column. CBT moves the cursor, so it ends a pending wrap too.",
+        steps: &[Feed("abcd\x1b[XX")],
+        reason: "wraptest: DEC STD 070 lists ECH, ICH and DCH, and xterm and the VT510 agree for all but ICH, where the \
+                 VT510 differs. xterm.js 6.0.0 does the same for all three. CBT moves the cursor, so it ends a pending \
+                 wrap too. EL and ED are also in the list of STD 070, but not here: see 55.",
     },
     Case {
         number: 3,
@@ -631,5 +631,16 @@ pub const CASES: &[Case] = &[
         reason: "VT510, DECFRA, DECERA, DECSERA, DECCRA, DECCARA, DECRARA and DECSACE. The other library has none of them. \
                  This one can't tell a cell that was never written from a space, so a stream of positions (DECSACE 1) \
                  changes both. New cells have the pen's background, as they do for the other erasing controls.",
+    },
+    Case {
+        number: 55,
+        title: "ED after a full row keeps its last character",
+        size: (4, 2),
+        steps: &[Feed("abcd\x1b[JX")],
+        reason: "Against DEC STD 070, by choice. It has EL and ED end a pending wrap, and they would then erase the last \
+                 character. A program that fills a row and erases the rest of it loses a character that way. Here the \
+                 cursor is after that character while a wrap is pending, and EL, ED, DECSEL and DECSED leave both \
+                 alone. That is what xterm.js 6.0.0 does, and what programs that run in it are used to. The other \
+                 library does it for EL and not for ED.",
     },
 ];

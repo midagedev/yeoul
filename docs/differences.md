@@ -44,12 +44,12 @@ alacritty_terminal:
      cursor (2, 1, false)
 ```
 
-## 2. Erasing and shifting end a pending wrap, and EL erases the last column
+## 2. ECH, ICH, DCH and CBT end a pending wrap
 
-wraptest: DEC STD 070 lists EL, ED, ECH, ICH and DCH, and xterm and the VT510 agree for all but ICH, where the VT510 differs. ECMA-48 8.3.41 has EL erase from the active position on, and that is the last column. CBT moves the cursor, so it ends a pending wrap too.
+wraptest: DEC STD 070 lists ECH, ICH and DCH, and xterm and the VT510 agree for all but ICH, where the VT510 differs. xterm.js 6.0.0 does the same for all three. CBT moves the cursor, so it ends a pending wrap too. EL and ED are also in the list of STD 070, but not here: see 55.
 
 ```text
-input: 4x2 "abcd\x1b[KX"
+input: 4x2 "abcd\x1b[XX"
 
 here:
    0 |abcX|
@@ -57,7 +57,7 @@ here:
      cursor (0, 3, true)
 
 alacritty_terminal:
-   0 |abcd| wrapped
+   0 |abc | wrapped
    1 |X   |
      cursor (1, 1, false)
 ```
@@ -1029,6 +1029,24 @@ alacritty_terminal:
    0 |abcdef|
    1 |      |
      cursor (0, 5, true)
+```
+
+## 55. ED after a full row keeps its last character
+
+Against DEC STD 070, by choice. It has EL and ED end a pending wrap, and they would then erase the last character. A program that fills a row and erases the rest of it loses a character that way. Here the cursor is after that character while a wrap is pending, and EL, ED, DECSEL and DECSED leave both alone. That is what xterm.js 6.0.0 does, and what programs that run in it are used to. The other library does it for EL and not for ED.
+
+```text
+input: 4x2 "abcd\x1b[JX"
+
+here:
+   0 |abcd| wrapped
+   1 |X   |
+     cursor (1, 1, false)
+
+alacritty_terminal:
+   0 |abc | wrapped
+   1 |X   |
+     cursor (1, 1, false)
 ```
 
 ## The same in both, without a reference

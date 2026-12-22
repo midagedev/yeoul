@@ -421,6 +421,37 @@ fn tabs_and_autowrap_off_end_a_pending_wrap() {
     check((4, 2), "abcd\x1b[?7hX", "abcd/X", (1, 1, false));
 }
 
+/// EL and ED leave a pending wrap alone, and the cursor is then after the last character, so that what they erase from the
+/// cursor on starts there. DEC STD 070 has them end the wrap. A program that fills a row and then erases the rest of it
+/// loses a character that way, and hosts of xterm.js rely on keeping it: xterm.js 6.0.0 does all of the below.
+#[test]
+fn erasing_after_a_full_row_keeps_its_last_character() {
+    let after = |sequence: &str, text: &str, cursor: (usize, usize, bool)| {
+        for full in ["abcd", "ab한"] {
+            let text = text.replace("FULL", full);
+            let input = format!("\x1b[3Hnext\x1b[Htop\r\n{full}{sequence}");
+            check((4, 4), &input, &text, cursor);
+        }
+    };
+    let pending = (1, 3, true);
+    for select in ["", "?"] {
+        after(&format!("\x1b[{select}K"), "top/FULL/next/", pending);
+        after(&format!("\x1b[{select}1K"), "top//next/", pending);
+        after(&format!("\x1b[{select}2K"), "top//next/", pending);
+        after(&format!("\x1b[{select}J"), "top/FULL//", pending);
+        after(&format!("\x1b[{select}1J"), "//next/", pending);
+        after(&format!("\x1b[{select}2J"), "///", pending);
+        after(&format!("\x1b[{select}KX"), "top/FULL/Xext/", (2, 1, false));
+        after(&format!("\x1b[{select}2KX"), "top//Xext/", (2, 1, false));
+        after(&format!("\x1b[{select}JX"), "top/FULL/X/", (2, 1, false));
+    }
+    // The others work on the character under the cursor, and end the wrap.
+    for sequence in ["\x1b[X", "\x1b[3X", "\x1b[@", "\x1b[P"] {
+        check((4, 2), &format!("abcd{sequence}"), "abc/", (0, 3, false));
+        check((4, 2), &format!("abcd{sequence}X"), "abcX/", (0, 3, true));
+    }
+}
+
 /// DEC STD 070, 5-25: "If the value specified for the Bottom Margin is greater than the number of lines in the Logical
 /// Display Page, this control will be ignored".
 #[test]

@@ -598,16 +598,24 @@ impl Screen {
         self.carriage_return();
     }
 
+    /// Where EL and ED start to erase. While a wrap is pending the cursor is after the last character, and they keep both,
+    /// as xterm.js does. DEC STD 070 has them end the wrap and erase that character.
+    fn erase_from(&mut self) -> usize {
+        let Cursor {
+            col, pending_wrap, ..
+        } = *self.cursor();
+        col + usize::from(pending_wrap)
+    }
+
     fn erase_in_line(&mut self, what: u16) {
         let (cols, pen) = (self.cols, self.eraser());
         let col = self.cursor().col;
         let (start, end) = match what {
-            0 => (col, cols),
+            0 => (self.erase_from(), cols),
             1 => (0, col + 1),
             2 => (0, cols),
             _ => return,
         };
-        self.cursor().pending_wrap = false;
         self.grid().cursor_line().erase(start, end, pen);
     }
 
@@ -616,13 +624,15 @@ impl Screen {
         let (cols, rows) = (self.cols, self.rows);
         let Cursor { row, col, .. } = *self.cursor();
         let (start, end) = match what {
-            0 => ((row, col), (if display { rows - 1 } else { row }, cols)),
+            0 => (
+                (row, self.erase_from()),
+                (if display { rows - 1 } else { row }, cols),
+            ),
             1 => ((if display { 0 } else { row }, 0), (row, col + 1)),
             2 if display => ((0, 0), (rows - 1, cols)),
             2 => ((row, 0), (row, cols)),
             _ => return,
         };
-        self.cursor().pending_wrap = false;
         for row in start.0..=end.0 {
             let first = if row == start.0 { start.1 } else { 0 };
             let last = if row == end.0 { end.1 } else { cols };
@@ -654,10 +664,7 @@ impl Screen {
                 self.erase_in_line(1);
                 self.grid().clear_rows(0, row, pen);
             }
-            2 => {
-                self.cursor().pending_wrap = false;
-                self.grid().clear_to_history(pen);
-            }
+            2 => self.grid().clear_to_history(pen),
             3 => self.grid().clear_history(),
             _ => {}
         }
