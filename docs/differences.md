@@ -813,7 +813,7 @@ alacritty_terminal:
 
 ## 43. DECRQM knows modes 47 and 1047
 
-VT510, DECRPM: 0 is "Mode not recognized" and 2 is "Reset", and this library has the modes. Mode 2026 (synchronized output) is the reverse: the other library has it and this one doesn't.
+VT510, DECRPM: 0 is "Mode not recognized" and 2 is "Reset", and this library has the modes.
 
 ```text
 input: 4x1 "\x1b[?47$p"
@@ -885,6 +885,24 @@ alacritty_terminal:
      pen: fg: bg: ul: {"bold"}
 ```
 
+## 47. DECRQSS, XTGETTCAP and DA3 get an answer
+
+ctlseqs, DECRQSS: "xterm responds with DCS 1 $ r Pt ST for valid requests", XTGETTCAP: "DCS 1 + r Pt ST", and DA3: "DCS ! | D...D ST". An answer never has any of the text that was asked for.
+
+```text
+input: 4x1 "\x1b[1m\x1bP$qm\x1b\\\x1bP+q436F\x1b\\\x1b[=c"
+
+here:
+   0 |    |
+     cursor (0, 0, false)
+     events: reply "\u{1b}P1$r0;1m\u{1b}\\", reply "\u{1b}P1+r436F=323536\u{1b}\\", reply "\u{1b}P!|00000000\u{1b}\\"
+
+alacritty_terminal:
+   0 |    |
+     cursor (0, 0, false)
+     events: 
+```
+
 ## The same in both, without a reference
 
 A comparison can't question what both do. In these cases no document was found that asks for it, and the behaviour here
@@ -909,7 +927,8 @@ tests don't reach.
 
 - 30 marks on a character, also of the characters that a cluster adds under mode 2027. More are dropped. The Stream-Safe Text Format of Unicode Standard Annex #15 has the number.
 - 32 parameters of up to 65535 and 2 intermediate characters for a sequence.
-- 4096 bytes of an OSC string. The rest is read and dropped.
+- 4096 bytes of an OSC string, and of a DCS string that asks for something. The rest is read and dropped.
+- 256 answers to one string that asks for several colours or capabilities.
 - 1024 bytes of a title, and 64 titles on the stack. The oldest goes first.
 - 2083 bytes of a hyperlink's target and 250 of its `id`, the limits that OSC 8 gives for VTE. Text gets no link if one
   of them is longer.

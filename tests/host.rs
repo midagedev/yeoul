@@ -71,7 +71,7 @@ fn queries() {
         ("\x1b[?u\x1b[>5u\x1b[?u\x1b[<u\x1b[?u", "[?0u [?5u [?0u"),
         ("\x1b[=3u\x1b[?u", "[?3u"),
         ("\x1b[18t\x1b[14t", "[8;24;80t"),
-        ("\x1b[?5n\x1b[=c\x1b[1$q", ""),
+        ("\x1b[?5n\x1b[=1c\x1b[1$q", ""),
     ] {
         assert_eq!(replies(input), reply, "{input:?}");
     }

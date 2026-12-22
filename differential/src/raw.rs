@@ -2,7 +2,7 @@
 //!
 //! The bytes are drawn so that the only complete sequence that does anything is SGR. The screen is large enough for
 //! no line to end, so the differences of `known.rs` can't show. The byte 0x9C is left out, as it is difference 29. Titles
-//! are compared without what difference 44 is about.
+//! are compared without what difference 44 is about, and answers to DCS strings are left out for difference 47.
 
 use crate::program::Random;
 use crate::reference::Reference;
@@ -125,7 +125,11 @@ pub fn compare(bytes: &[u8]) -> Option<String> {
         if double(&ours) && !double(&before) {
             return None;
         }
-        events.extend(new);
+        // 47: DECRQSS and XTGETTCAP.
+        events.extend(
+            new.into_iter()
+                .filter(|event| !matches!(event, Event::Reply(text) if text.starts_with("\x1bP"))),
+        );
         theirs.feed(&[byte]);
         their_events.extend(theirs.events());
         // 45: a title that CAN or SUB interrupts.

@@ -2,6 +2,7 @@
 
 use crate::cell::{Attrs, Color, Pen};
 use crate::parser::Params;
+use std::fmt::Write;
 
 /// Applies `CSI ... m` to `pen`.
 pub(crate) fn apply(pen: &mut Pen, params: &Params) {
@@ -27,6 +28,45 @@ pub(crate) fn apply(pen: &mut Pen, params: &Params) {
             at = end;
         }
     }
+}
+
+/// The parameters that set `pen`, without its hyperlink, whatever the pen was before.
+pub(crate) fn describe(pen: Pen) -> String {
+    const CODES: [(Attrs, &str); 11] = [
+        (Attrs::BOLD, ";1"),
+        (Attrs::DIM, ";2"),
+        (Attrs::ITALIC, ";3"),
+        (Attrs::UNDERLINE, ";4"),
+        (Attrs::DOUBLE_UNDERLINE, ";4:2"),
+        (Attrs::CURLY_UNDERLINE, ";4:3"),
+        (Attrs::DOTTED_UNDERLINE, ";4:4"),
+        (Attrs::DASHED_UNDERLINE, ";4:5"),
+        (Attrs::INVERSE, ";7"),
+        (Attrs::HIDDEN, ";8"),
+        (Attrs::STRIKETHROUGH, ";9"),
+    ];
+    let mut text = String::from("0");
+    for (flag, code) in CODES {
+        if pen.attrs.contains(flag) {
+            text.push_str(code);
+        }
+    }
+    for (color, first) in [(pen.fg, 30), (pen.bg, 40), (pen.underline, 50)] {
+        let _ = match color {
+            Color::Default => Ok(()),
+            Color::Indexed(index @ 0..8) if first < 50 => {
+                write!(text, ";{}", first + u32::from(index))
+            }
+            Color::Indexed(index @ 8..16) if first < 50 => {
+                write!(text, ";{}", first + 60 + u32::from(index - 8))
+            }
+            Color::Indexed(index) => write!(text, ";{}:5:{index}", first + 8),
+            Color::Rgb(red, green, blue) => {
+                write!(text, ";{}:2::{red}:{green}:{blue}", first + 8)
+            }
+        };
+    }
+    text
 }
 
 fn set_color(pen: &mut Pen, target: u16, color: Color) {

@@ -5,7 +5,9 @@
 //! With several sizes, the input is cut into equal parts and the terminal is resized before each. `--state` prints
 //! everything the library keeps in place of the text, to compare two builds of it.
 
-use rattle_vt::{Attrs, CellWidth, Charset, Color, Cursor, Event, Grid, LinkId, Term};
+use rattle_vt::{
+    Attrs, CellWidth, Charset, Color, Colors, Cursor, Event, Grid, LinkId, Slot, Term,
+};
 use std::process::ExitCode;
 
 fn size(text: &str) -> Option<(usize, usize)> {
@@ -18,6 +20,13 @@ fn color(color: Color) -> String {
         Color::Default => String::from("-"),
         Color::Indexed(index) => format!("{index}"),
         Color::Rgb(red, green, blue) => format!("#{red:02x}{green:02x}{blue:02x}"),
+    }
+}
+
+fn rgb(rgb: Option<(u8, u8, u8)>) -> String {
+    match rgb {
+        Some((red, green, blue)) => format!("{red:02x}{green:02x}{blue:02x}"),
+        None => String::from("-"),
     }
 }
 
@@ -140,6 +149,10 @@ fn main() -> ExitCode {
     }
     let (cols, rows) = sizes[0];
     let mut term = Term::new(cols, rows, 1000);
+    term.set_host_name("screen");
+    let mut colors = Colors::from_ansi(&[(0x12, 0x34, 0x56); 16]);
+    colors.set(Slot::Background, (0, 0, 0));
+    term.set_host_colors(colors);
     let part = bytes.len().div_ceil(sizes.len()).max(1);
     let mut parts = bytes.chunks(part);
     for &(cols, rows) in &sizes {
@@ -156,6 +169,13 @@ fn main() -> ExitCode {
         println!("{} {} {:?}", term.cols(), term.rows(), term.scroll_region());
         println!("{:?}", term.modes());
         println!("title {:?} cursor {:?}", term.title(), term.cursor_style());
+        for index in 0..=255 {
+            print!("{} ", rgb(term.color(Slot::Indexed(index))));
+        }
+        for slot in [Slot::Foreground, Slot::Background, Slot::Cursor] {
+            print!("{slot:?} {} ", rgb(term.color(slot)));
+        }
+        println!();
         let stops: Vec<usize> = (0..term.cols())
             .filter(|&col| term.is_tab_stop(col))
             .collect();

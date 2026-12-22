@@ -7,6 +7,9 @@ pub struct Modes {
     pub bracketed_paste: bool,
     /// `CSI ? 2027 h`: characters that belong together share a cell, as Unicode's rules for grapheme clusters say.
     pub grapheme_clusters: bool,
+    /// `CSI ? 2026 h`: the program is drawing, so the host should go on showing what it shows now. It should not wait
+    /// for the end for longer than a moment, as a program can fail to send it.
+    pub synchronized_output: bool,
     /// The alternate screen is shown (`CSI ? 47 h`, `1047`, `1049`).
     pub alt_screen: bool,
     /// `CSI ? 1004 h`.
@@ -44,6 +47,7 @@ impl Default for Modes {
         Modes {
             bracketed_paste: false,
             grapheme_clusters: false,
+            synchronized_output: false,
             alt_screen: false,
             focus_reporting: false,
             cursor_visible: true,

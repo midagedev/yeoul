@@ -20,6 +20,7 @@
 mod break_table;
 mod cell;
 mod cluster;
+mod color;
 mod event;
 mod grid;
 mod link;
@@ -35,6 +36,7 @@ mod width;
 mod width_table;
 
 pub use cell::{Attrs, Cell, CellWidth, Color, Marks, Pen};
+pub use color::{Colors, Slot};
 pub use event::Event;
 pub use grid::{Charset, Cursor, Grid};
 pub use link::{Hyperlink, LinkId};

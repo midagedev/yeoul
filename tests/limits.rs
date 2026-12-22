@@ -63,6 +63,21 @@ fn what_a_program_can_repeat() {
             "x".into()
         }
     });
+    stays_the_same(5000, |round| {
+        if round == 100_000 {
+            "\x1bP$q".into()
+        } else {
+            "x".into()
+        }
+    });
+    // Colours, once all of them are set.
+    stays_the_same(300, |round| {
+        let index = round % 300;
+        format!("\x1b]4;{index};#123\x07\x1b]10;#123;#123;#123;#123\x07")
+    });
+    // Clusters that never end, alone and with REP.
+    stays_the_same(100, |_| "\x1b[?2027h👩\u{200d}".to_owned());
+    stays_the_same(100, |_| "\x1b[?2027h👩\u{200d}\x1b[99999b".to_owned());
     // Stacks, titles, links and scrollback.
     stays_the_same(300, |_| "\x1b[>5u".to_owned());
     stays_the_same(300, |_| "\x1b[?1049h\x1b[>5u\x1b[?1049l\x1b[>5u".to_owned());

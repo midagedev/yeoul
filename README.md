@@ -33,16 +33,20 @@ Mode 2027, which programs switch on, puts each grapheme cluster into one cell: e
 flags, conjoining jamo and conjuncts, by the rules of Unicode Standard Annex #29. Without it each character counts by
 itself.
 
-It answers DA1, DA2, the status and cursor reports (DSR), DECRQM for the modes it has, the query for kitty's keyboard
-flags and the one for the size in characters (`CSI 18 t`).
+It answers DA1 to DA3, the status and cursor reports (DSR), DECRQM for the modes it has, DECRQSS, XTGETTCAP for the number
+of colours, the query for kitty's keyboard flags and the one for the size in characters (`CSI 18 t`). An answer never
+repeats text that the program chose, as a shell may read it.
+
+Some answers are the host's. `Term::set_host_name` gives the one to XTVERSION and `Term::set_host_colors` those to OSC 4
+and 10 to 12; without them there is no answer. A program can also set colours, so the host asks `Term::color` what to draw
+with. Under synchronized output (mode 2026, `Modes::synchronized_output`) the host should keep showing the last picture for
+a moment.
 
 Whatever a program writes, the memory in use has a limit; [docs/differences.md](docs/differences.md#limits) has the list.
 
 ## What it doesn't do yet
 
-- Answers that depend on the host: its name and version (XTVERSION), colours (OSC 4 and 10 to 12), sizes in pixels, the
-  clipboard (OSC 52).
-- Synchronized output (mode 2026).
+- Answers with sizes in pixels, the clipboard (OSC 52), and colours by name.
 - Blinking text, selective erase, left and right margins, double-size lines.
 - Sixel and other images. Such strings are skipped.
 

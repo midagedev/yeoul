@@ -2,7 +2,7 @@
 
 use differential::program::{self, Kinds, Op, Random};
 use differential::raw;
-use rattle_vt::{CellWidth, Event, Grid, Term};
+use rattle_vt::{CellWidth, Colors, Event, Grid, Term};
 
 const PROGRAMS: u64 = 4_000;
 
@@ -93,7 +93,12 @@ fn state(term: &Term) -> String {
 fn the_screen_stays_whole_and_cuts_do_not_matter() {
     for seed in 0..PROGRAMS {
         let program = program::random(seed, Kinds::OWN, 80);
-        let new = || Term::new(program.cols, program.rows, program.scrollback);
+        let new = || {
+            let mut term = Term::new(program.cols, program.rows, program.scrollback);
+            term.set_host_name("name");
+            term.set_host_colors(Colors::from_ansi(&[(1, 2, 3); 16]));
+            term
+        };
         let (mut term, mut whole, mut cut) = (new(), new(), new());
         let mut random = Random::new(seed);
         let mut pending = Vec::new();

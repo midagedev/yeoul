@@ -134,7 +134,8 @@ tests don't reach.
 
 - 30 marks on a character, also of the characters that a cluster adds under mode 2027. More are dropped. The Stream-Safe Text Format of Unicode Standard Annex #15 has the number.
 - 32 parameters of up to 65535 and 2 intermediate characters for a sequence.
-- 4096 bytes of an OSC string. The rest is read and dropped.
+- 4096 bytes of an OSC string, and of a DCS string that asks for something. The rest is read and dropped.
+- 256 answers to one string that asks for several colours or capabilities.
 - 1024 bytes of a title, and 64 titles on the stack. The oldest goes first.
 - 2083 bytes of a hyperlink's target and 250 of its `id`, the limits that OSC 8 gives for VTE. Text gets no link if one
   of them is longer.
@@ -534,8 +535,7 @@ pub const CASES: &[Case] = &[
         title: "DECRQM knows modes 47 and 1047",
         size: (4, 1),
         steps: &[Feed("\x1b[?47$p")],
-        reason: "VT510, DECRPM: 0 is \"Mode not recognized\" and 2 is \"Reset\", and this library has the modes. Mode 2026 \
-                 (synchronized output) is the reverse: the other library has it and this one doesn't.",
+        reason: "VT510, DECRPM: 0 is \"Mode not recognized\" and 2 is \"Reset\", and this library has the modes.",
     },
     Case {
         number: 44,
@@ -561,5 +561,13 @@ pub const CASES: &[Case] = &[
         reason: "VT510, DECSTR, lists what it resets. Two choices: autowrap goes on, which is how this terminal starts, \
                  while the list has it off, as a VT510 starts; and an open hyperlink is closed, which the list is too old \
                  for.",
+    },
+    Case {
+        number: 47,
+        title: "DECRQSS, XTGETTCAP and DA3 get an answer",
+        size: (4, 1),
+        steps: &[Feed("\x1b[1m\x1bP$qm\x1b\\\x1bP+q436F\x1b\\\x1b[=c")],
+        reason: "ctlseqs, DECRQSS: \"xterm responds with DCS 1 $ r Pt ST for valid requests\", XTGETTCAP: \"DCS 1 + r Pt \
+                 ST\", and DA3: \"DCS ! | D...D ST\". An answer never has any of the text that was asked for.",
     },
 ];

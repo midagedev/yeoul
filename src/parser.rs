@@ -2,15 +2,16 @@
 //!
 //! The state machine is the one of DEC's terminals as described at <https://vt100.net/emu/dec_ansi_parser>, with
 //! these changes: text is UTF-8, so C1 controls exist only in their 7-bit form; a colon separates subparameters; CAN and
-//! SUB drop an OSC string; and the other strings (DCS, SOS, PM, APC) are skipped.
+//! SUB drop an OSC or DCS string; of the DCS strings only those that start with `$q` or `+q` are kept; and the other
+//! strings (SOS, PM, APC) are skipped.
 //!
 //! All state between bytes is in [`Parser`], so it makes no difference how the input is cut into chunks.
 
 /// How many parameters of a sequence are kept. The rest are dropped, and the sequence still runs.
 pub(crate) const MAX_PARAMS: usize = 32;
 const MAX_INTERMEDIATES: usize = 2;
-/// How many bytes of an OSC string are kept.
-pub(crate) const MAX_OSC: usize = 4096;
+/// How many bytes of an OSC or DCS string are kept.
+pub(crate) const MAX_STRING: usize = 4096;
 
 /// The longest run of characters other than ASCII that is given on at once.
 const MAX_RUN: usize = 64;
@@ -144,7 +145,10 @@ pub(crate) trait Actions {
     /// A control sequence. `private` is one of `<=>?`, or 0.
     fn csi(&mut self, private: u8, params: &Params, intermediates: &[u8], last: u8);
     /// An OSC string without its controls. `cut` says that more came than was kept.
-    fn osc(&mut self, text: &[u8], cut: bool);
+    /// `bell` says that BEL ended it, not ESC.
+    fn osc(&mut self, text: &[u8], cut: bool, bell: bool);
+    /// A DCS string without its controls, if it starts with `$q` or `+q`.
+    fn dcs(&mut self, text: &[u8]);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,7 +162,9 @@ enum State {
     CsiIgnore,
     /// OSC, which xterm also lets BEL end.
     Osc,
-    /// DCS, SOS, PM or APC.
+    /// DCS for as long as it can be one of those that count.
+    Dcs,
+    /// Another DCS, SOS, PM or APC.
     OtherString,
 }
 
@@ -187,8 +193,9 @@ pub(crate) struct Parser {
     private: u8,
     params: Params,
     intermediates: Intermediates,
-    osc: Vec<u8>,
-    osc_cut: bool,
+    /// What is kept of an OSC or DCS string.
+    string: Vec<u8>,
+    string_cut: bool,
 }
 
 impl Parser {
@@ -199,8 +206,8 @@ impl Parser {
             private: 0,
             params: Params::new(),
             intermediates: Intermediates::new(),
-            osc: Vec::new(),
-            osc_cut: false,
+            string: Vec::new(),
+            string_cut: false,
         }
     }
 
@@ -246,7 +253,9 @@ impl Parser {
             0x1b => {
                 // It starts ST, and any other sequence ends the string too.
                 if self.state == State::Osc {
-                    self.end_osc(actions);
+                    self.end_osc(actions, false);
+                } else if self.state == State::Dcs {
+                    self.end_dcs(actions);
                 }
                 self.enter_escape();
             }
@@ -315,13 +324,22 @@ impl Parser {
             State::Ground => {}
             State::Osc => match byte {
                 0x07 => {
-                    self.end_osc(actions);
+                    self.end_osc(actions, true);
                     self.state = State::Ground;
                 }
                 0x00..=0x1f => {}
-                _ if self.osc.len() < MAX_OSC => self.osc.push(byte),
-                _ => self.osc_cut = true,
+                _ if self.string.len() < MAX_STRING => self.string.push(byte),
+                _ => self.string_cut = true,
             },
+            State::Dcs => {
+                if byte >= 0x20 && self.string.len() < MAX_STRING {
+                    self.string.push(byte);
+                    if self.string.len() == 2 && !matches!(self.string[..], [b'$' | b'+', b'q']) {
+                        self.string.clear();
+                        self.state = State::OtherString;
+                    }
+                }
+            }
             State::OtherString => {}
             _ if byte < 0x20 => actions.control(byte),
             // DEL and what isn't ASCII have no meaning inside a sequence.
@@ -333,11 +351,15 @@ impl Parser {
                 }
                 b'[' => self.state = State::CsiEntry,
                 b']' => {
-                    self.osc.clear();
-                    self.osc_cut = false;
+                    self.string.clear();
+                    self.string_cut = false;
                     self.state = State::Osc;
                 }
-                b'P' | b'X' | b'^' | b'_' => self.state = State::OtherString,
+                b'P' => {
+                    self.string.clear();
+                    self.state = State::Dcs;
+                }
+                b'X' | b'^' | b'_' => self.state = State::OtherString,
                 _ => self.end_escape(actions, byte),
             },
             State::EscapeIntermediate => match byte {
@@ -384,10 +406,17 @@ impl Parser {
         }
     }
 
-    fn end_osc<A: Actions>(&mut self, actions: &mut A) {
-        actions.osc(&self.osc, self.osc_cut);
-        self.osc.clear();
-        self.osc_cut = false;
+    fn end_osc<A: Actions>(&mut self, actions: &mut A, bell: bool) {
+        actions.osc(&self.string, self.string_cut, bell);
+        self.string.clear();
+        self.string_cut = false;
+    }
+
+    fn end_dcs<A: Actions>(&mut self, actions: &mut A) {
+        if self.string.len() >= 2 {
+            actions.dcs(&self.string);
+        }
+        self.string.clear();
     }
 
     fn end_csi<A: Actions>(&mut self, actions: &mut A, last: u8) {
@@ -499,10 +528,15 @@ mod tests {
             ));
         }
 
-        fn osc(&mut self, text: &[u8], cut: bool) {
+        fn osc(&mut self, text: &[u8], cut: bool, bell: bool) {
             let text = String::from_utf8_lossy(text);
+            let (cut, bell) = (if cut { " cut" } else { "" }, if bell { "" } else { " ST" });
+            self.0.push_str(&format!("<OSC {text}{cut}{bell}>"));
+        }
+
+        fn dcs(&mut self, text: &[u8]) {
             self.0
-                .push_str(&format!("<OSC {text}{}>", if cut { " cut" } else { "" }));
+                .push_str(&format!("<DCS {}>", String::from_utf8_lossy(text)));
         }
     }
 
@@ -559,27 +593,43 @@ mod tests {
         assert_eq!(log(b"\x1b]0;title\x07x"), "<OSC 0;title>x");
         assert_eq!(
             log("\x1b]0;제\n목\x1b\\x".as_bytes()),
-            "<OSC 0;제목><ESC [] \\>x"
+            "<OSC 0;제목 ST><ESC [] \\>x"
         );
         // Another sequence ends it, and CAN drops it.
-        assert_eq!(log(b"\x1b]0;a\x1b[mx"), "<OSC 0;a><CSI 0  [] m>x");
+        assert_eq!(log(b"\x1b]0;a\x1b[mx"), "<OSC 0;a ST><CSI 0  [] m>x");
         assert_eq!(log(b"\x1b]0;a\x18x\x1b]b\x07"), "<18>x<OSC b>");
         assert_eq!(log("\x1bPq\x07한\n\x1b\\x".as_bytes()), "<ESC [] \\>x");
         assert_eq!(log(b"\x1b_Gi=1\x18x"), "<18>x");
+        // Of DCS strings, only two kinds.
+        assert_eq!(log(b"\x1bP$q\nm\x07\x1b\\x"), "<DCS $qm><ESC [] \\>x");
+        assert_eq!(log(b"\x1bP+q41;42\x1b[m"), "<DCS +q41;42><CSI 0  [] m>");
+        assert_eq!(log(b"\x1bP$qm\x18x"), "<18>x");
+        assert_eq!(
+            log(b"\x1bP$\x1b\\\x1bP1$qm\x1b\\x"),
+            "<ESC [] \\><ESC [] \\>x"
+        );
+        assert_eq!(log(b"\x1bP$q\x1b\\x"), "<DCS $q><ESC [] \\>x");
     }
 
     #[test]
-    fn long_osc_strings_are_cut() {
-        let kept = "a".repeat(MAX_OSC);
+    fn long_strings_are_cut() {
+        let kept = "a".repeat(MAX_STRING);
         for more in ["", "b", "bcd"] {
             let mut parser = Parser::new();
             let mut log = Log::default();
             parser.feed(&mut log, format!("\x1b]{kept}{more}").as_bytes());
-            assert_eq!(parser.osc.len(), MAX_OSC);
+            assert_eq!(parser.string.len(), MAX_STRING);
             parser.feed(&mut log, b"\x07\x1b]e\x07");
             let cut = if more.is_empty() { "" } else { " cut" };
             assert_eq!(log.0, format!("<OSC {kept}{cut}><OSC e>"));
         }
+        let mut parser = Parser::new();
+        let mut log = Log::default();
+        parser.feed(&mut log, format!("\x1bP$q{kept}{kept}").as_bytes());
+        assert_eq!(parser.string.len(), MAX_STRING);
+        // One that doesn't count takes no room.
+        parser.feed(&mut log, format!("\x18\x1bPq{kept}").as_bytes());
+        assert_eq!((parser.string.len(), log.0.as_str()), (0, "<18>"));
     }
 
     #[test]

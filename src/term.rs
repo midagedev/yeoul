@@ -2,6 +2,7 @@
 
 use crate::cell::Style;
 use crate::cluster::{self, Class, Cluster};
+use crate::color::{self, Colors, Slot};
 use crate::event::Event;
 use crate::grid::{Charset, Cursor, Grid};
 use crate::link::{self, Hyperlink, LinkId, Links, Request, Used};
@@ -18,6 +19,9 @@ const TAB: usize = 8;
 const MAX_TITLE: usize = 1024;
 /// How many titles CSI 22 t can put aside. The oldest goes when there are more.
 const MAX_TITLE_STACK: usize = 64;
+/// How many questions of one string are answered. That is enough to ask for the whole palette at once.
+const MAX_ANSWERS: usize = 256;
+const MAX_HOST_NAME: usize = 256;
 
 /// A terminal: feed it bytes, read the screen.
 #[derive(Clone, Debug)]
@@ -47,8 +51,18 @@ struct Screen {
     title: String,
     title_stack: Vec<String>,
     links: Links,
+    /// The colours that the program has set.
+    colors: Colors,
+    host: Host,
     /// What this call of `feed` has to return.
     events: Vec<Event>,
+}
+
+/// What the host said about itself.
+#[derive(Clone, Debug, Default)]
+struct Host {
+    name: String,
+    colors: Colors,
 }
 
 impl Term {
@@ -74,6 +88,8 @@ impl Term {
                 title: String::new(),
                 title_stack: Vec::new(),
                 links: Links::default(),
+                colors: Colors::default(),
+                host: Host::default(),
                 events: Vec::new(),
             },
         }
@@ -91,6 +107,24 @@ impl Term {
     /// Changes the size. Long lines of the main screen wrap anew, and the scroll region becomes the whole screen.
     pub fn resize(&mut self, cols: usize, rows: usize) {
         self.screen.resize(cols.max(MIN_COLS), rows.max(1));
+    }
+
+    /// Sets the name and version that the terminal gives a program that asks for them (XTVERSION), such as
+    /// `Example(1.2)`. Without a name there is no answer. Control characters are left out, and at most 256 bytes count.
+    pub fn set_host_name(&mut self, name: &str) {
+        self.screen.host.name = clean(name, MAX_HOST_NAME);
+    }
+
+    /// Sets the colours that the host draws with, for programs that ask for them (OSC 4 and 10 to 12). A question about
+    /// a colour that neither the host nor the program has set gets no answer.
+    pub fn set_host_colors(&mut self, colors: Colors) {
+        self.screen.host.colors = colors;
+    }
+
+    /// The colour to draw `slot` with: the one that the program has set, or else the host's.
+    #[must_use]
+    pub fn color(&self, slot: Slot) -> Option<(u8, u8, u8)> {
+        self.screen.color(slot)
     }
 
     /// The number of columns.
@@ -763,6 +797,7 @@ impl Screen {
                 self.modes.mouse_utf8 = self.modes.mouse_utf8 && !on;
             }
             1007 => self.modes.alternate_scroll = on,
+            2026 => self.modes.synchronized_output = on,
             2027 => self.modes.grapheme_clusters = on,
             1047 if on != self.modes.alt_screen => {
                 if !on {
@@ -815,6 +850,7 @@ impl Screen {
         let fresh = Term::new(self.cols, self.rows, self.main.max_history());
         let old = std::mem::replace(self, fresh.screen);
         self.events = old.events;
+        self.host = old.host;
         if !old.title.is_empty() {
             self.events.push(Event::Title(String::new()));
         }
@@ -831,6 +867,8 @@ impl Screen {
         self.modes.application_cursor = false;
         // Its specification says so.
         self.modes.grapheme_clusters = false;
+        // Or nothing would be shown any more.
+        self.modes.synchronized_output = false;
         self.top = 0;
         self.bottom = self.rows;
         let grid = self.grid();
@@ -898,6 +936,7 @@ impl Screen {
             (true, 1006) => Some(modes.mouse_sgr),
             (true, 1007) => Some(modes.alternate_scroll),
             (true, 2004) => Some(modes.bracketed_paste),
+            (true, 2026) => Some(modes.synchronized_output),
             (true, 2027) => Some(modes.grapheme_clusters),
             _ => None,
         };
@@ -908,6 +947,80 @@ impl Screen {
         };
         let mark = if private { "?" } else { "" };
         self.reply(format!("\x1b[{mark}{mode};{value}$y"));
+    }
+
+    fn color(&self, slot: Slot) -> Option<(u8, u8, u8)> {
+        self.colors.get(slot).or_else(|| self.host.colors.get(slot))
+    }
+
+    /// OSC 4 and 10 to 12: sets colours, and tells those that are asked for with the terminator of the question.
+    fn change_colors(&mut self, command: usize, text: &[u8], bell: bool) {
+        let end = if bell { "\x07" } else { "\x1b\\" };
+        let mut answers = 0;
+        for request in color::requests(command, text) {
+            match request {
+                color::Request::Set(slot, rgb) => self.colors.set(slot, rgb),
+                color::Request::Tell(number, slot) => {
+                    if let Some(rgb) = self.color(slot)
+                        && answers < MAX_ANSWERS
+                    {
+                        answers += 1;
+                        let index = match slot {
+                            Slot::Indexed(index) => format!("{index};"),
+                            _ => String::new(),
+                        };
+                        let rgb = color::format(rgb);
+                        self.reply(format!("\x1b]{number};{index}{rgb}{end}"));
+                    }
+                }
+            }
+        }
+    }
+
+    /// DECRQSS. The answer has only what this library writes itself, never what was asked: the program that reads it may
+    /// be a shell.
+    fn report_setting(&mut self, setting: &[u8]) {
+        let value = match setting {
+            b"m" => {
+                let pen = self.cursor().pen;
+                sgr::describe(pen) + "m"
+            }
+            b"r" => format!("{};{}r", self.top + 1, self.bottom),
+            b" q" => {
+                let style = match self.cursor_style {
+                    None => 0,
+                    Some(CursorStyle { shape, blinking }) => {
+                        let first = match shape {
+                            CursorShape::Block => 1,
+                            CursorShape::Underline => 3,
+                            CursorShape::Bar => 5,
+                        };
+                        first + usize::from(!blinking)
+                    }
+                };
+                format!("{style} q")
+            }
+            _ => {
+                self.reply(String::from("\x1bP0$r\x1b\\"));
+                return;
+            }
+        };
+        self.reply(format!("\x1bP1$r{value}\x1b\\"));
+    }
+
+    /// XTGETTCAP: names and values in hexadecimal, and like DECRQSS nothing from the question.
+    fn report_capabilities(&mut self, names: &[u8]) {
+        const KNOWN: [(&str, &str); 3] = [("Co", "256"), ("colors", "256"), ("RGB", "8/8/8")];
+        for name in names.split(|&byte| byte == b';').take(MAX_ANSWERS) {
+            let mut answer = String::from("\x1bP0+r\x1b\\");
+            for (known, value) in KNOWN {
+                let known = in_hex(known);
+                if name.eq_ignore_ascii_case(known.as_bytes()) {
+                    answer = format!("\x1bP1+r{known}={}\x1b\\", in_hex(value));
+                }
+            }
+            self.reply(answer);
+        }
     }
 
     /// The window operations that need no window.
@@ -1159,6 +1272,10 @@ impl Actions for Screen {
                 }
             }
             (b'>', b'c') if params.get(0) == 0 => self.reply(String::from("\x1b[>1;0;0c")),
+            (b'=', b'c') if params.get(0) == 0 => self.reply(String::from("\x1bP!|00000000\x1b\\")),
+            (b'>', b'q') if params.get(0) == 0 && !self.host.name.is_empty() => {
+                self.reply(format!("\x1bP>|{}\x1b\\", self.host.name));
+            }
             (b'?', b'n') if params.get(0) == 6 => self.report_cursor("?"),
             (b'?', b'u') => {
                 let flags = self.grid().kitty_keyboard();
@@ -1174,27 +1291,69 @@ impl Actions for Screen {
         }
     }
 
-    fn osc(&mut self, text: &[u8], cut: bool) {
+    fn osc(&mut self, text: &[u8], cut: bool, bell: bool) {
         match text {
-            [b'0' | b'2', b';', title @ ..] => self.set_title(clean_title(title)),
+            [b'0' | b'2', b';', title @ ..] => {
+                self.set_title(clean(&String::from_utf8_lossy(title), MAX_TITLE));
+            }
             // Without its end, the target would be another one.
             [b'8', b';', ..] if cut => self.set_link(Request::Close),
             [b'8', b';', rest @ ..] => self.set_link(link::request(rest)),
+            // Nor does the last part of a cut one say what it was meant to.
+            [b'4', b';', rest @ ..] => self.change_colors(4, whole(rest, cut), bell),
+            [b'1', digit @ b'0'..=b'2', b';', rest @ ..] => {
+                self.change_colors(10 + usize::from(digit - b'0'), whole(rest, cut), bell);
+            }
+            b"104"
+            | b"110"
+            | b"111"
+            | b"112"
+            | [b'1', b'0', b'4', b';', ..]
+            | [b'1', b'1', b'0'..=b'2', b';', ..] => {
+                let command = 100 + usize::from(text[1] - b'0') * 10 + usize::from(text[2] - b'0');
+                color::reset(&mut self.colors, command, text.get(4..).unwrap_or(b""));
+            }
+            _ => {}
+        }
+    }
+
+    fn dcs(&mut self, text: &[u8]) {
+        match text {
+            [b'$', _, setting @ ..] => self.report_setting(setting),
+            [_, _, names @ ..] => self.report_capabilities(names),
             _ => {}
         }
     }
 }
 
-/// A title as far as it is kept, without control characters: a host may write it into a sequence of its own.
-fn clean_title(bytes: &[u8]) -> String {
-    let mut title = String::new();
-    for ch in String::from_utf8_lossy(bytes).chars() {
-        if title.len() + ch.len_utf8() > MAX_TITLE {
+/// `text` without its last part, if it was cut.
+fn whole(text: &[u8], cut: bool) -> &[u8] {
+    if cut {
+        let end = text.iter().rposition(|&byte| byte == b';');
+        &text[..end.unwrap_or(0)]
+    } else {
+        text
+    }
+}
+
+fn in_hex(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        out.push_str(&format!("{byte:02X}"));
+    }
+    out
+}
+
+/// The first `most` bytes of `text`, without control characters: a host may write a title into a sequence of its own.
+fn clean(text: &str, most: usize) -> String {
+    let mut out = String::new();
+    for ch in text.chars() {
+        if out.len() + ch.len_utf8() > most {
             break;
         }
         if !ch.is_control() {
-            title.push(ch);
+            out.push(ch);
         }
     }
-    title
+    out
 }
