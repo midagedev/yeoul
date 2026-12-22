@@ -1,8 +1,10 @@
 //! One screen: its rows, its scrollback, its cursor and what belongs to each screen separately.
 
-use crate::cell::{Cell, CellWidth, Pen};
+use crate::cell::{Pen, Style};
+use crate::link::LinkId;
+use crate::packed::Packed;
 use crate::reflow;
-use crate::row::Row;
+use crate::row::{Line, Row};
 use std::collections::VecDeque;
 
 /// A character set that can be designated as G0-G3.
@@ -42,8 +44,10 @@ const MAX_KITTY_STACK: usize = 256;
 pub struct Grid {
     cols: usize,
     rows: usize,
-    /// Scrollback, oldest first, and then the visible rows.
-    lines: VecDeque<Row>,
+    /// The scrollback, oldest first.
+    history: VecDeque<Packed>,
+    /// The visible rows.
+    screen: VecDeque<Line>,
     max_history: usize,
     pub(crate) cursor: Cursor,
     pub(crate) saved: Cursor,
@@ -55,14 +59,15 @@ pub struct Grid {
 
 impl Grid {
     pub(crate) fn new(cols: usize, rows: usize, max_history: usize) -> Grid {
-        let mut lines = VecDeque::with_capacity(rows);
+        let mut screen = VecDeque::with_capacity(rows);
         for _ in 0..rows {
-            lines.push_back(Row::blank(cols, Pen::default()));
+            screen.push_back(Line::blank(cols, Style::default()));
         }
         Grid {
             cols,
             rows,
-            lines,
+            history: VecDeque::new(),
+            screen,
             max_history,
             cursor: Cursor::default(),
             saved: Cursor::default(),
@@ -74,16 +79,18 @@ impl Grid {
     /// How many rows of scrollback there are.
     #[must_use]
     pub fn history_len(&self) -> usize {
-        self.lines.len() - self.rows
+        self.history.len()
     }
 
     /// A row: `0..rows` are visible, `-1` is the newest one in the scrollback.
     #[must_use]
-    pub fn row(&self, line: isize) -> Option<&Row> {
-        let index = isize::try_from(self.history_len())
-            .ok()?
-            .checked_add(line)?;
-        self.lines.get(usize::try_from(index).ok()?)
+    pub fn row(&self, line: isize) -> Option<Row<'_>> {
+        if let Ok(row) = usize::try_from(line) {
+            return self.screen.get(row).map(Row::on_screen);
+        }
+        let index = self.history.len().checked_sub(line.unsigned_abs())?;
+        let packed = self.history.get(index)?;
+        Some(Row::in_scrollback(packed, self.cols))
     }
 
     /// The cursor.
@@ -137,28 +144,30 @@ impl Grid {
     }
 
     /// A visible row.
-    pub(crate) fn line(&mut self, row: usize) -> &mut Row {
-        let index = self.history_len() + row;
-        &mut self.lines[index]
+    pub(crate) fn line(&mut self, row: usize) -> &mut Line {
+        &mut self.screen[row]
     }
 
     /// The row the cursor is on.
-    pub(crate) fn cursor_line(&mut self) -> &mut Row {
+    pub(crate) fn cursor_line(&mut self) -> &mut Line {
         self.line(self.cursor.row)
     }
 
-    /// Every pen there is: of the cells and of both cursors.
-    pub(crate) fn pens(&mut self) -> impl Iterator<Item = &mut Pen> {
-        self.lines
+    /// The links of all cells and of both cursors.
+    pub(crate) fn links(&mut self) -> impl Iterator<Item = &mut LinkId> {
+        let runs = self.history.iter_mut().flat_map(|row| row.runs.iter_mut());
+        let styles = self
+            .screen
             .iter_mut()
-            .flat_map(|row| row.cells.iter_mut())
-            .map(|cell| &mut cell.pen)
-            .chain([&mut self.cursor.pen, &mut self.saved.pen])
+            .flat_map(|line| line.styles.iter_mut());
+        runs.map(|run| &mut run.style.link)
+            .chain(styles.map(|style| &mut style.link))
+            .chain([&mut self.cursor.pen.link, &mut self.saved.pen.link])
     }
 
     fn trim_history(&mut self) {
-        while self.history_len() > self.max_history {
-            self.lines.pop_front();
+        while self.history.len() > self.max_history {
+            self.history.pop_front();
         }
     }
 
@@ -167,80 +176,70 @@ impl Grid {
     }
 
     pub(crate) fn clear_history(&mut self) {
-        let history = self.history_len();
-        self.lines.drain(..history);
+        self.history.clear();
     }
 
     /// Blanks the visible rows `start..end`.
-    pub(crate) fn clear_rows(&mut self, start: usize, end: usize, pen: Pen) {
+    pub(crate) fn clear_rows(&mut self, start: usize, end: usize, style: Style) {
         for row in start..end {
-            self.line(row).clear(pen);
+            self.line(row).clear(style);
         }
     }
 
     /// Moves the rows `top..bottom` up by `count`. Rows that leave at the top of the screen go to the scrollback.
-    pub(crate) fn scroll_up(&mut self, top: usize, bottom: usize, count: usize, pen: Pen) {
+    pub(crate) fn scroll_up(&mut self, top: usize, bottom: usize, count: usize, style: Style) {
         if top > 0 || self.max_history == 0 {
-            self.delete_rows(top, bottom, count, pen);
+            self.delete_rows(top, bottom, count, style);
             return;
         }
-        for _ in 0..count.min(bottom - top) {
-            // The first visible row becomes scrollback just by adding a row, and a full scrollback gives one back.
-            let recycled = if self.history_len() == self.max_history {
-                self.lines.pop_front()
-            } else {
-                None
-            };
-            let row = match recycled {
-                Some(mut row) => {
-                    row.clear(pen);
-                    row
+        for _ in 0..count.min(bottom) {
+            if let Some(mut line) = self.screen.pop_front() {
+                if self.history.len() == self.max_history {
+                    self.history.pop_front();
                 }
-                None => Row::blank(self.cols, pen),
-            };
-            let end = self.lines.len() - (self.rows - bottom);
-            self.lines.insert(end, row);
+                self.history.push_back(Packed::new(&line));
+                line.clear(style);
+                self.screen.insert(bottom - 1, line);
+            }
         }
     }
 
     /// Removes `count` rows at `top`; the rest up to `bottom` moves up and blank rows fill the end.
-    pub(crate) fn delete_rows(&mut self, top: usize, bottom: usize, count: usize, pen: Pen) {
-        let history = self.history_len();
+    pub(crate) fn delete_rows(&mut self, top: usize, bottom: usize, count: usize, style: Style) {
         for _ in 0..count.min(bottom - top) {
-            if let Some(mut row) = self.lines.remove(history + top) {
-                row.clear(pen);
-                self.lines.insert(history + bottom - 1, row);
+            if let Some(mut line) = self.screen.remove(top) {
+                line.clear(style);
+                self.screen.insert(bottom - 1, line);
             }
         }
     }
 
     /// Moves the rows `top..bottom` down by `count`. Rows that leave at the bottom are lost.
-    pub(crate) fn scroll_down(&mut self, top: usize, bottom: usize, count: usize, pen: Pen) {
-        let history = self.history_len();
+    pub(crate) fn scroll_down(&mut self, top: usize, bottom: usize, count: usize, style: Style) {
         for _ in 0..count.min(bottom - top) {
-            if let Some(mut row) = self.lines.remove(history + bottom - 1) {
-                row.clear(pen);
-                self.lines.insert(history + top, row);
+            if let Some(mut line) = self.screen.remove(bottom - 1) {
+                line.clear(style);
+                self.screen.insert(top, line);
             }
         }
     }
 
     /// Clears the visible rows after moving those up to the last one in use to the scrollback.
-    pub(crate) fn clear_to_history(&mut self, pen: Pen) {
+    pub(crate) fn clear_to_history(&mut self, style: Style) {
         let mut used = self.rows;
         while used > 0 && self.line(used - 1).is_unused() {
             used -= 1;
         }
-        self.scroll_up(0, self.rows, used, pen);
-        self.clear_rows(0, self.rows, pen);
+        self.scroll_up(0, self.rows, used, style);
+        self.clear_rows(0, self.rows, style);
     }
 
     /// Changes the size and only cuts or adds cells at the right.
     pub(crate) fn resize_plain(&mut self, cols: usize, rows: usize) {
         self.set_rows(rows);
         self.cols = cols;
-        for row in &mut self.lines {
-            row.set_width(cols);
+        for line in &mut self.screen {
+            line.set_width(cols);
         }
         self.clamp_cursors();
     }
@@ -249,54 +248,83 @@ impl Grid {
     pub(crate) fn resize_reflow(&mut self, cols: usize, rows: usize) {
         self.set_rows(rows);
         if cols != self.cols {
-            let history = self.history_len();
-            let mut marks = [self.cursor, self.saved].map(|cursor| reflow::Mark {
-                row: history + cursor.row.min(rows - 1),
-                col: cursor.col + usize::from(cursor.pending_wrap),
-            });
-            self.lines = reflow::reflow(&self.lines, cols, &mut marks);
-            // Rows that are still empty below the cursor make room before anything goes to the scrollback.
-            while self.lines.len() > rows
-                && self.lines.len() > marks[0].row + 1
-                && self.lines.back().is_some_and(Row::is_unused)
-            {
-                self.lines.pop_back();
-            }
-            while self.lines.len() < rows {
-                self.lines.push_back(Row::blank(cols, Pen::default()));
-            }
-            self.cols = cols;
-            let history = self.history_len();
-            for (cursor, mark) in [&mut self.cursor, &mut self.saved].into_iter().zip(marks) {
-                cursor.row = mark.row.saturating_sub(history);
-                cursor.pending_wrap = mark.col >= cols;
-                cursor.col = mark.col.min(cols - 1);
-            }
-            self.trim_history();
+            self.reflow(cols);
         }
         self.clamp_cursors();
+    }
+
+    fn reflow(&mut self, cols: usize) {
+        let history = std::mem::take(&mut self.history);
+        let screen = std::mem::take(&mut self.screen);
+        let mut marks = [self.cursor, self.saved].map(|cursor| reflow::Mark {
+            row: history.len() + cursor.row.min(self.rows - 1),
+            col: cursor.col + usize::from(cursor.pending_wrap),
+        });
+        let old_cols = self.cols;
+        let old = history.into_iter().map(|row| row.unpack(old_cols));
+        self.cols = cols;
+        reflow::reflow(old.chain(screen), cols, &mut marks, |line| {
+            if self.screen.len() == self.rows {
+                self.first_to_history();
+            }
+            self.screen.push_back(line);
+        });
+        // Rows that are still empty below the cursor make room before anything goes to the scrollback.
+        while !self.history.is_empty()
+            && self.history.len() + self.screen.len() > marks[0].row + 1
+            && self.screen.back().is_some_and(Line::is_unused)
+        {
+            self.screen.pop_back();
+            self.last_from_history();
+        }
+        while self.screen.len() < self.rows {
+            self.screen.push_back(Line::blank(cols, Style::default()));
+        }
+        let history = self.history.len();
+        for (cursor, mark) in [&mut self.cursor, &mut self.saved].into_iter().zip(marks) {
+            cursor.row = mark.row.saturating_sub(history);
+            cursor.pending_wrap = mark.col >= cols;
+            cursor.col = mark.col.min(cols - 1);
+        }
+        self.trim_history();
+    }
+
+    /// Moves the first visible row to the scrollback, whether it has room or not.
+    fn first_to_history(&mut self) {
+        if let Some(line) = self.screen.pop_front() {
+            self.history.push_back(Packed::new(&line));
+        }
+    }
+
+    /// Makes the newest row of the scrollback the first visible one. False if there is none.
+    fn last_from_history(&mut self) -> bool {
+        let Some(row) = self.history.pop_back() else {
+            return false;
+        };
+        self.screen.push_front(row.unpack(self.cols));
+        true
     }
 
     /// Changes the number of rows. The cursor stays on its text: rows come back from the scrollback at the top, and
     /// only as many go there as it takes to keep the cursor on the screen.
     fn set_rows(&mut self, rows: usize) {
-        if rows > self.rows {
-            let from_history = self.history_len().min(rows - self.rows);
-            for _ in self.rows + from_history..rows {
-                self.lines.push_back(Row::blank(self.cols, Pen::default()));
-            }
-            self.rows = rows;
-            self.cursor.row += from_history;
-            self.saved.row += from_history;
-        } else {
-            let up = (self.cursor.row + 1).saturating_sub(rows);
-            let kept = self.history_len() + up + rows;
-            self.lines.truncate(kept);
-            self.rows = rows;
-            self.cursor.row -= up;
-            self.saved.row = self.saved.row.saturating_sub(up);
-            self.trim_history();
+        while self.screen.len() < rows && self.last_from_history() {
+            self.cursor.row += 1;
+            self.saved.row += 1;
         }
+        while self.screen.len() < rows {
+            self.screen
+                .push_back(Line::blank(self.cols, Style::default()));
+        }
+        let up = (self.cursor.row + 1).saturating_sub(rows);
+        for _ in 0..up {
+            self.first_to_history();
+        }
+        self.screen.truncate(rows);
+        self.rows = rows;
+        self.cursor.row -= up;
+        self.saved.row = self.saved.row.saturating_sub(up);
+        self.trim_history();
     }
 
     fn clamp_cursors(&mut self) {
@@ -311,10 +339,7 @@ impl Grid {
     /// Fills the visible rows with `ch`.
     pub(crate) fn fill(&mut self, ch: char) {
         for row in 0..self.rows {
-            let line = self.line(row);
-            line.clear(Pen::default());
-            line.cells
-                .fill(Cell::new(ch, Pen::default(), CellWidth::Single));
+            self.line(row).fill(ch);
         }
     }
 }

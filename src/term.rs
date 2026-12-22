@@ -1,6 +1,6 @@
 //! What the text, controls and sequences do.
 
-use crate::cell::Pen;
+use crate::cell::Style;
 use crate::event::Event;
 use crate::grid::{Charset, Cursor, Grid};
 use crate::link::{self, Hyperlink, LinkId, Links, Request, Used};
@@ -167,7 +167,7 @@ impl Term {
 
     /// A row of the screen that is shown: `0..rows` are visible, `-1` is the newest one in the scrollback.
     #[must_use]
-    pub fn row(&self, line: isize) -> Option<&Row> {
+    pub fn row(&self, line: isize) -> Option<Row<'_>> {
         self.grid().row(line)
     }
 
@@ -215,8 +215,8 @@ impl Screen {
         &mut self.grid().cursor
     }
 
-    /// The pen that erased cells get.
-    fn eraser(&mut self) -> Pen {
+    /// The style that erased cells get.
+    fn eraser(&mut self) -> Style {
         self.cursor().pen.erased()
     }
 
@@ -428,19 +428,20 @@ impl Screen {
                 self.cursor().pending_wrap = true;
                 return;
             }
-            let pen = self.cursor().pen;
+            let style = Style::new(self.cursor().pen);
             let line = self.grid().cursor_line();
-            line.put(cols - 1, ' ', pen, 1);
+            line.put(cols - 1, ' ', style, 1);
             line.pushed_wide = true;
             self.wrap();
         }
         let insert = self.modes.insert;
         let Cursor { col, pen, .. } = *self.cursor();
+        let style = Style::new(pen);
         let line = self.grid().cursor_line();
         if insert {
-            line.insert(col, width, pen);
+            line.insert(col, width, style);
         }
-        line.put(col, ch, pen, width);
+        line.put(col, ch, style, width);
         self.advance(width);
     }
 
@@ -742,12 +743,12 @@ impl Screen {
     /// Makes room for new links.
     fn sweep_links(&mut self) {
         let mut used = Used::none(&self.links);
-        for pen in self.main.pens().chain(self.alt.pens()) {
-            used.mark(pen.link);
+        for link in self.main.links().chain(self.alt.links()) {
+            used.mark(*link);
         }
         let moved = self.links.keep(&used);
-        for pen in self.main.pens().chain(self.alt.pens()) {
-            pen.link = moved.new_id(pen.link);
+        for link in self.main.links().chain(self.alt.links()) {
+            *link = moved.new_id(*link);
         }
     }
 
@@ -863,7 +864,9 @@ impl Actions for Screen {
             if plain {
                 let run = (text.len() - at).min(self.cols - col);
                 let part = &text[at..at + run];
-                self.grid().cursor_line().put_ascii(col, part, pen);
+                self.grid()
+                    .cursor_line()
+                    .put_ascii(col, part, Style::new(pen));
                 self.advance(run);
                 self.last_printed = Some(char::from(part[run - 1]));
                 at += run;

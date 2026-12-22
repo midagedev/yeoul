@@ -1,50 +1,71 @@
-//! One row of a grid.
+//! The rows of a grid.
 
-use crate::cell::{Cell, CellWidth, Pen};
+use crate::cell::{Cell, CellWidth, Style};
+use crate::packed::Packed;
 
-/// One row of a grid.
+/// In place of a character: the second half of the wide one before it.
+pub(crate) const CONTINUATION: char = '\0';
+
+/// The most marks that a cell keeps. The Unicode Standard Annex #15 has this number in its Stream-Safe Text Format, as
+/// more than any language needs.
+const MAX_MARKS: usize = 30;
+
+/// One row of a grid, on the screen or in the scrollback.
 ///
 /// The two halves of a wide character are always next to each other: whatever overwrites, erases or shifts one half
 /// away turns the other into a blank.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Row {
-    pub(crate) cells: Vec<Cell>,
-    pub(crate) wrapped: bool,
-    pub(crate) pushed_wide: bool,
+#[derive(Clone, Copy, Debug)]
+pub struct Row<'a>(Place<'a>);
+
+#[derive(Clone, Copy, Debug)]
+enum Place<'a> {
+    Screen(&'a Line),
+    /// With the number of columns.
+    Scrollback(&'a Packed, usize),
 }
 
-impl Row {
-    pub(crate) fn blank(cols: usize, pen: Pen) -> Row {
-        Row {
-            cells: vec![Cell::blank(pen); cols],
-            wrapped: false,
-            pushed_wide: false,
-        }
+impl<'a> Row<'a> {
+    pub(crate) fn on_screen(line: &'a Line) -> Row<'a> {
+        Row(Place::Screen(line))
     }
 
-    /// The cells, one per column.
+    pub(crate) fn in_scrollback(packed: &'a Packed, cols: usize) -> Row<'a> {
+        Row(Place::Scrollback(packed, cols))
+    }
+
+    /// The cells, one per column. The terminal keeps them in a smaller form, so this makes new ones each time.
     #[must_use]
-    pub fn cells(&self) -> &[Cell] {
-        &self.cells
+    pub fn cells(self) -> Vec<Cell> {
+        match self.0 {
+            Place::Screen(line) => line.cells(),
+            Place::Scrollback(packed, cols) => packed.unpack(cols).cells(),
+        }
     }
 
     /// Whether the text goes on in the next row because it reached the last column.
     #[must_use]
-    pub fn is_wrapped(&self) -> bool {
-        self.wrapped
+    pub fn is_wrapped(self) -> bool {
+        match self.0 {
+            Place::Screen(line) => line.wrapped,
+            Place::Scrollback(packed, _) => packed.wrapped,
+        }
     }
 
     /// Whether the last cell is only empty because the wide character that came next did not fit in it.
     #[must_use]
-    pub fn is_wide_pushed(&self) -> bool {
-        self.pushed_wide
+    pub fn is_wide_pushed(self) -> bool {
+        match self.0 {
+            Place::Screen(line) => line.pushed_wide,
+            Place::Scrollback(packed, _) => packed.pushed_wide,
+        }
     }
 
     /// The characters, without trailing spaces.
     #[must_use]
-    pub fn text(&self) -> String {
-        let mut text = String::with_capacity(self.cells.len());
-        for cell in &self.cells {
+    pub fn text(self) -> String {
+        let cells = self.cells();
+        let mut text = String::with_capacity(cells.len());
+        for cell in &cells {
             if cell.width != CellWidth::Continuation {
                 text.push(cell.ch);
                 text.push_str(cell.marks());
@@ -54,21 +75,100 @@ impl Row {
         text.truncate(kept);
         text
     }
+}
+
+/// A row that can change. What the cells hold is in one list for each kind, which is quicker to fill and to search than
+/// one list of cells.
+#[derive(Clone, Debug)]
+pub(crate) struct Line {
+    /// The base characters, or [`CONTINUATION`].
+    pub(crate) chars: Vec<char>,
+    pub(crate) styles: Vec<Style>,
+    /// The zero-width characters and the columns of the cells they are stacked on, in the order of the text.
+    pub(crate) marks: Vec<(usize, char)>,
+    /// Every cell from this one on is as in a new row. Most rows are short, so this saves looking at the rest.
+    pub(crate) used: usize,
+    pub(crate) wrapped: bool,
+    pub(crate) pushed_wide: bool,
+}
+
+impl Line {
+    pub(crate) fn blank(cols: usize, style: Style) -> Line {
+        Line {
+            chars: vec![' '; cols],
+            styles: vec![style; cols],
+            marks: Vec::new(),
+            used: if style == Style::default() { 0 } else { cols },
+            wrapped: false,
+            pushed_wide: false,
+        }
+    }
+
+    pub(crate) fn cols(&self) -> usize {
+        self.chars.len()
+    }
+
+    /// Whether the second half of a wide character is at `col`.
+    pub(crate) fn is_continuation(&self, col: usize) -> bool {
+        self.chars.get(col) == Some(&CONTINUATION)
+    }
+
+    fn cells(&self) -> Vec<Cell> {
+        let mut cells = Vec::with_capacity(self.cols());
+        for (col, (&ch, style)) in self.chars.iter().zip(&self.styles).enumerate() {
+            let (ch, width) = if ch == CONTINUATION {
+                (' ', CellWidth::Continuation)
+            } else if self.is_continuation(col + 1) {
+                (ch, CellWidth::Wide)
+            } else {
+                (ch, CellWidth::Single)
+            };
+            cells.push(Cell {
+                ch,
+                pen: style.pen(),
+                width,
+                marks: String::new(),
+            });
+        }
+        for &(col, mark) in &self.marks {
+            cells[col].marks.push(mark);
+        }
+        cells
+    }
+
+    /// The column after the last mark.
+    fn marked(&self) -> usize {
+        self.marks.last().map_or(0, |&(col, _)| col + 1)
+    }
+
+    /// The column after the last character that isn't a space without marks.
+    pub(crate) fn text_end(&self) -> usize {
+        let last = self.chars[..self.used].iter().rposition(|&ch| ch != ' ');
+        last.map_or(0, |last| last + 1).max(self.marked())
+    }
+
+    /// The column after the last cell with something to keep: other than a space whose rendition doesn't show.
+    pub(crate) fn content_end(&self) -> usize {
+        let last = (0..self.used).rfind(|&col| self.chars[col] != ' ' || self.styles[col].shows());
+        last.map_or(0, |last| last + 1).max(self.marked())
+    }
 
     /// Whether nothing is in the row, not even spaces that ran on into the next one.
     pub(crate) fn is_unused(&self) -> bool {
-        !self.wrapped && self.cells.iter().all(Cell::is_unused)
+        !self.wrapped && self.content_end() == 0
+    }
+
+    fn drop_marks(&mut self, start: usize, end: usize) {
+        if !self.marks.is_empty() {
+            self.marks.retain(|&(col, _)| col < start || col >= end);
+        }
     }
 
     /// If the edge before `col` runs through a wide character, blanks both halves.
     fn cut(&mut self, col: usize) {
-        if col == 0 || col >= self.cells.len() {
-            return;
-        }
-        if self.cells[col].width == CellWidth::Continuation {
-            for cell in &mut self.cells[col - 1..=col] {
-                *cell = Cell::blank(cell.pen);
-            }
+        if self.is_continuation(col) {
+            self.drop_marks(col - 1, col);
+            self.chars[col - 1..=col].fill(' ');
         }
     }
 
@@ -82,89 +182,129 @@ impl Row {
     fn open(&mut self, start: usize, end: usize) {
         self.cut(start);
         self.cut(end);
-        if end >= self.cells.len() {
+        self.drop_marks(start, end);
+        if end >= self.cols() {
             self.end_changed();
         }
+        self.used = self.used.max(end);
     }
 
     /// Blanks `start..end`.
-    pub(crate) fn erase(&mut self, start: usize, end: usize, pen: Pen) {
-        let end = end.min(self.cells.len());
-        if start < end {
-            self.open(start, end);
-            self.cells[start..end].fill(Cell::blank(pen));
+    pub(crate) fn erase(&mut self, start: usize, end: usize, style: Style) {
+        let mut end = end.min(self.cols());
+        if start >= end {
+            return;
         }
+        let used = self.used;
+        self.open(start, end);
+        if style == Style::default() && end >= used {
+            end = used.max(start);
+            self.used = used.min(start);
+        }
+        self.chars[start..end].fill(' ');
+        self.styles[start..end].fill(style);
     }
 
     /// Blanks the row.
-    pub(crate) fn clear(&mut self, pen: Pen) {
-        self.erase(0, self.cells.len(), pen);
+    pub(crate) fn clear(&mut self, style: Style) {
+        self.erase(0, self.cols(), style);
+    }
+
+    /// Puts a character of one column into every cell.
+    pub(crate) fn fill(&mut self, ch: char) {
+        let cols = self.cols();
+        self.open(0, cols);
+        self.chars.fill(ch);
+        self.styles.fill(Style::default());
     }
 
     /// Puts a character of `width` columns at `col`. It has to fit.
-    pub(crate) fn put(&mut self, col: usize, ch: char, pen: Pen, width: usize) {
+    pub(crate) fn put(&mut self, col: usize, ch: char, style: Style, width: usize) {
         self.open(col, col + width);
+        self.chars[col] = ch;
+        self.styles[col] = style;
         if width == 2 {
-            self.cells[col] = Cell::new(ch, pen, CellWidth::Wide);
-            self.cells[col + 1] = Cell::new(' ', pen, CellWidth::Continuation);
-        } else {
-            self.cells[col] = Cell::new(ch, pen, CellWidth::Single);
+            self.chars[col + 1] = CONTINUATION;
+            self.styles[col + 1] = style;
         }
     }
 
     /// Puts one-column characters at `col`. They have to fit.
-    pub(crate) fn put_ascii(&mut self, col: usize, text: &[u8], pen: Pen) {
+    pub(crate) fn put_ascii(&mut self, col: usize, text: &[u8], style: Style) {
         let end = col + text.len();
         self.open(col, end);
-        for (cell, &byte) in self.cells[col..end].iter_mut().zip(text) {
-            *cell = Cell::new(char::from(byte), pen, CellWidth::Single);
+        for (ch, &byte) in self.chars[col..end].iter_mut().zip(text) {
+            *ch = char::from(byte);
         }
+        self.styles[col..end].fill(style);
     }
 
     /// Shifts the cells from `col` on to the right by `count` and blanks the gap. What passes the end is lost.
-    pub(crate) fn insert(&mut self, col: usize, count: usize, pen: Pen) {
-        let cols = self.cells.len();
+    pub(crate) fn insert(&mut self, col: usize, count: usize, style: Style) {
+        let cols = self.cols();
         let count = count.min(cols - col);
         if count == 0 {
             return;
         }
         self.cut(col);
         self.cut(cols - count);
+        self.drop_marks(cols - count, cols);
         self.end_changed();
-        self.cells[col..].rotate_right(count);
-        self.cells[col..col + count].fill(Cell::blank(pen));
+        self.used = cols;
+        self.chars[col..].rotate_right(count);
+        self.chars[col..col + count].fill(' ');
+        self.styles[col..].rotate_right(count);
+        self.styles[col..col + count].fill(style);
+        for (at, _) in &mut self.marks {
+            if *at >= col {
+                *at += count;
+            }
+        }
     }
 
     /// Removes `count` cells at `col`; the rest moves left and blanks fill the end.
-    pub(crate) fn delete(&mut self, col: usize, count: usize, pen: Pen) {
-        let cols = self.cells.len();
+    pub(crate) fn delete(&mut self, col: usize, count: usize, style: Style) {
+        let cols = self.cols();
         let count = count.min(cols - col);
         if count == 0 {
             return;
         }
         self.cut(col);
         self.cut(col + count);
+        self.drop_marks(col, col + count);
         self.end_changed();
-        self.cells[col..].rotate_left(count);
-        self.cells[cols - count..].fill(Cell::blank(pen));
+        self.used = cols;
+        self.chars[col..].rotate_left(count);
+        self.chars[cols - count..].fill(' ');
+        self.styles[col..].rotate_left(count);
+        self.styles[cols - count..].fill(style);
+        for (at, _) in &mut self.marks {
+            if *at >= col {
+                *at -= count;
+            }
+        }
     }
 
     /// Stacks a zero-width character on the cell at `col`, or on the wide character that `col` is the end of.
     pub(crate) fn mark(&mut self, col: usize, mark: char) {
-        let col = if self.cells[col].width == CellWidth::Continuation {
-            col - 1
-        } else {
-            col
-        };
-        self.cells[col].push_mark(mark);
+        let col = col - usize::from(self.is_continuation(col));
+        let first = self.marks.partition_point(|&(at, _)| at < col);
+        let end = self.marks.partition_point(|&(at, _)| at <= col);
+        if end - first < MAX_MARKS {
+            self.marks.insert(end, (col, mark));
+        }
+        self.used = self.used.max(col + 1);
     }
 
     /// Cuts the row or fills it up with blanks.
     pub(crate) fn set_width(&mut self, cols: usize) {
-        if cols != self.cells.len() {
+        if cols != self.cols() {
             self.cut(cols);
+            self.drop_marks(cols, usize::MAX);
             self.end_changed();
-            self.cells.resize(cols, Cell::default());
+            self.chars.resize(cols, ' ');
+            self.styles.resize(cols, Style::default());
+            self.used = self.used.min(cols);
         }
     }
 }

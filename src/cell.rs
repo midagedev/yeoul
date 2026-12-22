@@ -146,11 +146,11 @@ impl Pen {
     }
 
     /// What an erased cell looks like: only the background colour stays.
-    pub(crate) fn erased(self) -> Pen {
-        Pen {
+    pub(crate) fn erased(self) -> Style {
+        Style::new(Pen {
             bg: self.bg,
             ..Pen::default()
-        }
+        })
     }
 }
 
@@ -166,14 +166,6 @@ pub enum CellWidth {
     Continuation,
 }
 
-/// The most marks that a cell keeps. The Unicode Standard Annex #15 has this number in its Stream-Safe Text Format, as
-/// more than any language needs.
-const MAX_MARKS: usize = 30;
-
-/// Boxed so that the many cells without marks stay small.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-struct Marks(String);
-
 /// One cell of the screen.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Cell {
@@ -183,68 +175,89 @@ pub struct Cell {
     pub pen: Pen,
     /// How many columns the character takes.
     pub width: CellWidth,
-    marks: Option<Box<Marks>>,
+    pub(crate) marks: String,
 }
 
 impl Default for Cell {
     fn default() -> Cell {
-        Cell::blank(Pen::default())
+        Cell {
+            ch: ' ',
+            pen: Pen::default(),
+            width: CellWidth::Single,
+            marks: String::new(),
+        }
     }
 }
 
 impl Cell {
-    /// A one-column cell without marks.
-    pub(crate) fn new(ch: char, pen: Pen, width: CellWidth) -> Cell {
-        Cell {
-            ch,
-            pen,
-            width,
-            marks: None,
-        }
-    }
-
-    pub(crate) fn blank(pen: Pen) -> Cell {
-        Cell::new(' ', pen, CellWidth::Single)
-    }
-
     /// Zero-width characters stacked on the base: combining marks, joiners, variation selectors. At most 30.
     #[must_use]
     pub fn marks(&self) -> &str {
-        match &self.marks {
-            Some(marks) => &marks.0,
-            None => "",
-        }
-    }
-
-    pub(crate) fn push_mark(&mut self, mark: char) {
-        match &mut self.marks {
-            Some(marks) => {
-                if marks.0.chars().count() < MAX_MARKS {
-                    marks.0.push(mark);
-                }
-            }
-            None => self.marks = Some(Box::new(Marks(String::from(mark)))),
-        }
+        &self.marks
     }
 
     /// Whether the cell looks like one that nothing was ever drawn in.
     #[must_use]
     pub fn is_blank(&self) -> bool {
         self.ch == ' '
-            && self.marks.is_none()
+            && self.marks.is_empty()
             && self.width == CellWidth::Single
             && self.pen == Pen::default()
     }
+}
 
-    /// Whether there is nothing to keep in the cell: a space whose rendition doesn't show.
-    pub(crate) fn is_unused(&self) -> bool {
+/// A [`Pen`] in a form that is quick to compare.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Style {
+    fg: u32,
+    bg: u32,
+    underline: u32,
+    attrs: Attrs,
+    pub(crate) link: LinkId,
+}
+
+/// A number for each colour: which kind it is, and its parts. 0 is the default colour.
+fn number(color: Color) -> u32 {
+    match color {
+        Color::Default => 0,
+        Color::Indexed(index) => u32::from_be_bytes([1, 0, 0, index]),
+        Color::Rgb(red, green, blue) => u32::from_be_bytes([2, red, green, blue]),
+    }
+}
+
+fn color(number: u32) -> Color {
+    match number.to_be_bytes() {
+        [0, ..] => Color::Default,
+        [1, _, _, index] => Color::Indexed(index),
+        [_, red, green, blue] => Color::Rgb(red, green, blue),
+    }
+}
+
+impl Style {
+    pub(crate) fn new(pen: Pen) -> Style {
+        Style {
+            fg: number(pen.fg),
+            bg: number(pen.bg),
+            underline: number(pen.underline),
+            attrs: pen.attrs,
+            link: pen.link,
+        }
+    }
+
+    /// Whether a space in this style can be seen.
+    pub(crate) fn shows(self) -> bool {
         const SHOWS: Attrs =
             Attrs(Attrs::INVERSE.0 | Attrs::STRIKETHROUGH.0 | Attrs::ANY_UNDERLINE.0);
-        self.ch == ' '
-            && self.marks.is_none()
-            && self.width == CellWidth::Single
-            && self.pen.fg == Color::Default
-            && self.pen.bg == Color::Default
-            && self.pen.attrs.0 & SHOWS.0 == 0
+        self.fg != 0 || self.bg != 0 || self.attrs.0 & SHOWS.0 != 0
+    }
+
+    pub(crate) fn pen(self) -> Pen {
+        Pen {
+            fg: color(self.fg),
+            bg: color(self.bg),
+            underline: color(self.underline),
+            attrs: self.attrs,
+            link: self.link,
+        }
     }
 }

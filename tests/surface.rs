@@ -61,7 +61,7 @@ fn pen(pen: rattle_vt::Pen) -> Pen {
     }
 }
 
-fn dump_row(row: &Row) -> RowDump {
+fn dump_row(row: Row) -> RowDump {
     let cell = |cell: &rattle_vt::Cell| Cell {
         ch: cell.ch,
         combining: cell.marks().to_owned(),

@@ -22,6 +22,7 @@ mod event;
 mod grid;
 mod link;
 mod modes;
+mod packed;
 mod parser;
 mod reflow;
 mod row;
