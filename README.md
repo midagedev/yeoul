@@ -83,8 +83,10 @@ web/tools/build-wasm.sh web/out/yeoul.wasm     # needs the target wasm32-unknown
 cd web && npm ci && node tools/build.mjs && node tools/serve.mjs
 ```
 
-The tests run in Chromium, Firefox and WebKit. Typing Korean with the system's input method was tried in a macOS web view;
-Windows, iOS and Japanese input methods haven't been tried. It lacks blinking text and the keypad's application mode.
+The tests run in Chromium, Firefox and WebKit. Real input methods were tried in a macOS web view (Korean) and on Linux with
+ibus (hangul and mozc, in Chromium and WebKit). On Linux, WebKit types a syllable twice if you click while it is being
+composed, as it does in any text field. Input methods in Firefox, on Windows and on iOS, and Japanese on a Mac, haven't
+been tried. It lacks blinking text and the keypad's application mode.
 
 ## Rattle and WebAssembly
 

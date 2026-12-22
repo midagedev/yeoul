@@ -196,24 +196,21 @@ test('a middle click is for the program or for the browser, not for both', async
   await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }))
   await page.goto('/?silent')
   await page.waitForFunction(() => window.demo)
+  // The view is done with an event by the time it gets to the window: its listeners there are older.
+  const kept = await page.evaluateHandle(() => {
+    const names: string[] = []
+    for (const name of ['mouseup', 'auxclick'])
+      window.addEventListener(name, (event) => names.push(event.defaultPrevented ? `no ${name}` : name))
+    return names
+  })
   const click = async () => {
-    const kept = page.evaluate(
-      () =>
-        new Promise<string[]>((done) => {
-          const names: string[] = []
-          const note = (event: Event) => {
-            if (event.defaultPrevented) names.push(event.type)
-            if (event.type === 'auxclick') done(names)
-          }
-          for (const name of ['mouseup', 'auxclick']) window.addEventListener(name, note, { once: true })
-        }),
-    )
     await page.mouse.click(300, 200, { button: 'middle' })
-    return kept
+    await expect.poll(() => kept.evaluate((names) => names.length)).toBe(2)
+    return kept.evaluate((names) => names.splice(0))
   }
-  expect(await click()).toEqual([])
-  await page.evaluate(() => window.demo.view.write('\x1b[?1000h'))
   expect(await click()).toEqual(['mouseup', 'auxclick'])
+  await page.evaluate(() => window.demo.view.write('\x1b[?1000h'))
+  expect(await click()).toEqual(['no mouseup', 'no auxclick'])
 })
 
 test('the text of a middle click in WebKit on Linux', async ({ page, browserName }) => {

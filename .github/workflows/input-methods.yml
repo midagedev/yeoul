@@ -1,0 +1,39 @@
+# Korean and Japanese typed through ibus in real browsers on X11. By hand, as its result is to be read: a browser's or an
+# input method's own mistakes show up here as well.
+name: input-methods
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  ime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+          web/tools/build-wasm.sh web/out/yeoul.wasm && cp web/out/yeoul.wasm web/out/yeoul-rustc.wasm
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - working-directory: web
+        run: |
+          npm ci && node tools/build.mjs
+          npx playwright install --with-deps chromium firefox webkit
+          sudo apt-get install -yq xdotool openbox xvfb dbus-x11 ibus ibus-hangul ibus-mozc ibus-gtk3 ibus-gtk4 dconf-cli fonts-noto-cjk
+      - working-directory: web
+        run: |
+          mkdir -p ~/.config/mozc
+          printf 'engines {\n  name : "mozc-jp"\n  longname : "Mozc"\n  layout : "default"\n  layout_variant : ""\n  layout_option : ""\n  rank : 80\n}\nactive_on_launch: True\n' > ~/.config/mozc/ibus_config.textproto
+          Xvfb :9 -screen 0 1280x900x24 & export DISPLAY=:9; sleep 2
+          export GTK_IM_MODULE=ibus XMODIFIERS=@im=ibus LANG=C.UTF-8
+          cat > /tmp/run.sh <<'S'
+          openbox & sleep 1
+          gsettings set org.freedesktop.ibus.engine.hangul initial-input-mode hangul
+          gsettings set org.freedesktop.ibus.general preload-engines "['xkb:us::eng','hangul','mozc-jp']"
+          ibus-daemon -drx; sleep 3; ibus list-engine | grep -E "hangul|mozc"
+          node tools/serve.mjs 8123 & sleep 1
+          node tools/input-methods.mjs
+          S
+          timeout 900 dbus-run-session -- bash /tmp/run.sh

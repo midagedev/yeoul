@@ -43,7 +43,9 @@ alacritty_terminal 0.26.0, libghostty-vt 1.1.0과 비교했습니다. 속도는 
 
 [데모](https://midagedev.github.io/yeoul/)에서 바로 써 볼 수 있습니다. `web/`에 WebAssembly 모듈과 화면이 있고,
 [gadak](https://github.com/midagedev/gadak)의 터미널이 이 화면을 씁니다. macOS 웹뷰에서 두벌식으로 친 한글이 제대로
-들어가는 것을 확인했습니다. Windows와 iOS의 입력기에서는 아직 써 보지 않았습니다.
+들어가는 것을 확인했습니다. Linux에서는 ibus-hangul로 Chromium과 WebKit에서 확인했습니다. 다만 Linux의 WebKit에서는
+조합 중에 화면을 클릭하면 그 글자가 두 번 들어갑니다. 일반 입력 칸에서도 똑같이 생기는 일입니다. Windows와 iOS의
+입력기, Firefox에서는 아직 써 보지 않았습니다.
 
 ## 한글
 
