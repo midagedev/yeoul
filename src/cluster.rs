@@ -1,6 +1,7 @@
 //! Which characters share a cell under mode 2027: the extended grapheme clusters of Unicode Standard Annex #29.
 
 use crate::break_table::{LEAVES, MIDDLE, ROOTS};
+use crate::utf8;
 use crate::width::char_width;
 
 /// What the rules know a character as: a value of the property Grapheme_Cluster_Break, or a part of one that has a rule
@@ -57,15 +58,19 @@ pub(crate) fn class(ch: char) -> Class {
     LEAVES[usize::from(MIDDLE[middle]) * 16 + point % 16]
 }
 
-/// The first characters that each start a cluster, whatever is before them among these.
-pub(crate) fn apart(text: &str) -> &str {
-    for (at, ch) in text.char_indices() {
-        // The two kinds of syllables don't differ in this.
-        if !matches!(ch, ..'\u{80}' | '\u{ac00}'..'\u{d7a4}') && !is_apart(class(ch)) {
-            return &text[..at];
+/// How many bytes the first characters take that each start a cluster, whatever is before them among these.
+pub(crate) fn apart(text: &[u8]) -> usize {
+    let mut at = 0;
+    loop {
+        at += utf8::ascii_run(&text[at..]);
+        while utf8::is_common(&text[at..]) {
+            at += 3;
+        }
+        match utf8::decode(&text[at..]) {
+            Some((ch, len)) if ch.is_ascii() || is_apart(class(ch)) => at += len,
+            _ => return at,
         }
     }
-    text
 }
 
 /// Whether a character starts a cluster after every one for which this holds too.

@@ -10,6 +10,7 @@ use crate::modes::{CursorShape, CursorStyle, Modes};
 use crate::parser::{Actions, Params, Parser};
 use crate::row::Row;
 use crate::sgr;
+use crate::utf8;
 use crate::width::char_width;
 
 /// A wide character has to fit in a row.
@@ -912,51 +913,32 @@ impl Screen {
         }
     }
 
-    /// Text without clusters. False if there is no room for the last character.
-    fn print_text(&mut self, text: &str) -> bool {
+    /// Prints the text that `bytes` starts with, without clusters. Returns its length, and false if there was no room for
+    /// the last character.
+    fn print_text(&mut self, bytes: &[u8]) -> (usize, bool) {
         let mut at = 0;
         let mut drawn = true;
-        while at < text.len() {
+        while at < bytes.len() {
             if self.is_plain() {
                 let limit = self.end();
                 let Cursor { col, pen, .. } = *self.cursor();
                 let line = self.grid().cursor_line();
-                let (len, end, last) = line.put_text(col, limit, &text[at..], Style::new(pen));
+                let (len, end) = line.put_text(col, limit, &bytes[at..], Style::new(pen));
                 if len > 0 {
                     self.advance(end - col, limit);
                     at += len;
-                    self.last_printed = Some(last);
+                    self.last_printed = utf8::last(&bytes[at - len..at]);
                     drawn = true;
                     continue;
                 }
             }
-            let ch = text[at..].chars().next().unwrap_or(' ');
+            let Some((ch, len)) = utf8::decode(&bytes[at..]) else {
+                break;
+            };
             drawn = self.print_one(ch);
-            at += ch.len_utf8();
+            at += len;
         }
-        drawn
-    }
-
-    #[inline]
-    fn print_ascii_text(&mut self, text: &str) {
-        let mut at = 0;
-        while at < text.len() {
-            if self.is_plain() {
-                let end = self.end();
-                let Cursor { col, pen, .. } = *self.cursor();
-                let run = (text.len() - at).min(end - col);
-                let part = &text[at..at + run];
-                self.grid()
-                    .cursor_line()
-                    .put_ascii(col, part, Style::new(pen));
-                self.advance(run, end);
-                self.last_printed = Some(char::from(part.as_bytes()[run - 1]));
-                at += run;
-            } else {
-                self.print_one(char::from(text.as_bytes()[at]));
-                at += 1;
-            }
-        }
+        (at, drawn)
     }
 
     // Clusters, for mode 2027.
@@ -974,22 +956,23 @@ impl Screen {
         joins
     }
 
-    fn print_clusters(&mut self, text: &str) {
+    /// Like [`Screen::print_text`], with clusters.
+    fn print_clusters(&mut self, bytes: &[u8]) -> usize {
         let mut at = 0;
-        while let Some(ch) = text[at..].chars().next() {
+        while let Some((ch, len)) = utf8::decode(&bytes[at..]) {
             let mut class = cluster::class(ch);
             if self.join_next(ch, class) {
-                at += ch.len_utf8();
+                at += len;
                 continue;
             }
             // Most text has no clusters of several characters, so it can go the short way.
-            let run = cluster::apart(&text[at..]);
-            let drawn = if let Some(last) = run.chars().next_back() {
+            let run = &bytes[at..at + cluster::apart(&bytes[at..])];
+            let drawn = if let Some(last) = utf8::last(run) {
                 at += run.len();
                 class = cluster::class(last);
-                self.print_text(run)
+                self.print_text(run).1
             } else {
-                at += ch.len_utf8();
+                at += len;
                 if ('\u{80}'..'\u{a0}').contains(&ch) {
                     self.cluster = None;
                     continue;
@@ -998,6 +981,7 @@ impl Screen {
             };
             self.start_cluster(class, drawn);
         }
+        at
     }
 
     /// The last character that was printed, which is of the class `class`, starts a cluster.
@@ -1625,26 +1609,12 @@ impl Screen {
 }
 
 impl Actions for Screen {
-    fn print_ascii(&mut self, text: &str) {
-        if !self.modes.grapheme_clusters {
-            self.print_ascii_text(text);
-            return;
-        }
-        // Only the first character can belong to a cluster, one that starts with a Prepend.
-        let first = char::from(text.as_bytes()[0]);
-        let class = cluster::class(first);
-        let joined = usize::from(self.join_next(first, class));
-        if joined < text.len() {
-            self.print_ascii_text(&text[joined..]);
-            self.start_cluster(class, true);
-        }
-    }
-
-    fn print(&mut self, text: &str) {
+    #[inline]
+    fn print(&mut self, bytes: &[u8]) -> usize {
         if self.modes.grapheme_clusters {
-            self.print_clusters(text);
+            self.print_clusters(bytes)
         } else {
-            self.print_text(text);
+            self.print_text(bytes).0
         }
     }
 

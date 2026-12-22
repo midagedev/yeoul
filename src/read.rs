@@ -3,6 +3,7 @@
 use crate::cell::{Cell, CellWidth, Kept, Marks, NO_MARKS, Pen, Style};
 use crate::packed::{Run, first_cell};
 use crate::row::{CONTINUATION, Place};
+use crate::utf8;
 use std::ops::Range;
 
 /// The styles of a row. The columns after them have the default one.
@@ -91,7 +92,10 @@ impl<'a> Cells<'a> {
                 let styles = &line.styles[..line.used];
                 (Left::Listed(&line.chars, styles, &line.marks), line.cols())
             }
-            Place::Packed(packed, cols) => (Left::Packed(packed.text, packed.runs, false), cols),
+            Place::Packed(packed, cols) => {
+                let text = utf8::checked(packed.text);
+                (Left::Packed(text, packed.runs, false), cols)
+            }
         };
         Cells {
             left,

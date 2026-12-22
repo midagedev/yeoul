@@ -7,6 +7,7 @@
 use crate::cell::Style;
 use crate::link::LinkId;
 use crate::row::{CONTINUATION, Line};
+use crate::utf8;
 use crate::width::char_width;
 use std::collections::VecDeque;
 use std::fmt;
@@ -26,7 +27,9 @@ pub(crate) const END: char = '\u{82}';
 pub(crate) struct Packed<'a> {
     /// The characters, each with its marks. The columns after them have spaces. How many columns a character has is
     /// not kept, as [`char_width`] knows it, other than for the cells between [`ONE`] or [`TWO`] and [`END`].
-    pub(crate) text: &'a str,
+    ///
+    /// Checked UTF-8.
+    pub(crate) text: &'a [u8],
     pub(crate) runs: &'a [Run],
     pub(crate) wrapped: bool,
     pub(crate) pushed_wide: bool,
@@ -56,7 +59,7 @@ struct Entry {
 /// [`ROWS`] rows.
 #[derive(Clone)]
 struct Block {
-    text: Box<str>,
+    text: Box<[u8]>,
     runs: Box<[Run]>,
     rows: Box<[Entry]>,
 }
@@ -67,7 +70,7 @@ pub(crate) struct History {
     /// Oldest first.
     full: VecDeque<Block>,
     /// The block that isn't full yet. It keeps its memory for the next one.
-    text: String,
+    text: Vec<u8>,
     runs: Vec<Run>,
     rows: Vec<Entry>,
     /// How many of the oldest rows in the first block are gone.
@@ -96,7 +99,7 @@ impl History {
         let (text, runs, rows) = match self.full.get(index / ROWS) {
             Some(block) => (&*block.text, &*block.runs, &*block.rows),
             None if index / ROWS == self.full.len() => {
-                (self.text.as_str(), &self.runs[..], &self.rows[..])
+                (&self.text[..], &self.runs[..], &self.rows[..])
             }
             None => return None,
         };
@@ -115,7 +118,7 @@ impl History {
     pub(crate) fn push(&mut self, line: &Line) {
         let mut clusters = false;
         if let Some(packed) = line.packed() {
-            self.text.push_str(packed.text);
+            self.text.extend_from_slice(packed.text);
             let runs = match packed.runs {
                 [runs @ .., last] if last.style == Style::default() => runs,
                 runs => runs,
@@ -129,7 +132,7 @@ impl History {
             if line.clusters {
                 clusters = push_marked(line, &mut self.text);
             } else {
-                line.push_text(&mut self.text);
+                line.push_bytes(&mut self.text);
             }
         }
         self.rows.push(Entry {
@@ -142,7 +145,7 @@ impl History {
         if self.rows.len() == ROWS {
             // Copies, as cutting off what is left over would leave holes that nothing fits in.
             self.full.push_back(Block {
-                text: Box::from(self.text.as_str()),
+                text: Box::from(&self.text[..]),
                 runs: Box::from(&self.runs[..]),
                 rows: Box::from(&self.rows[..]),
             });
@@ -200,7 +203,7 @@ impl History {
         if self.rows.is_empty()
             && let Some(block) = self.full.pop_back()
         {
-            self.text.push_str(&block.text);
+            self.text.extend_from_slice(&block.text);
             self.runs.extend_from_slice(&block.runs);
             self.rows.extend_from_slice(&block.rows);
         }
@@ -250,7 +253,7 @@ impl Packed<'_> {
         let mut line = Line::blank(cols);
         line.has_clusters();
         let mut col = 0;
-        let mut text = self.text;
+        let mut text = utf8::checked(self.text);
         while !text.is_empty() {
             let (ch, width, marks, rest) = first_cell(text);
             line.put(col, ch, Style::default(), width);
@@ -278,31 +281,32 @@ impl Packed<'_> {
         if self.clusters {
             self.push_unmarked(out);
         } else {
-            out.push_str(self.text);
+            out.push_str(utf8::checked(self.text));
         }
     }
 
     /// The same without the controls that mark cells, which are two bytes each.
     #[cold]
     fn push_unmarked(&self, out: &mut String) {
-        let bytes = self.text.as_bytes();
+        let text = utf8::checked(self.text);
+        let bytes = text.as_bytes();
         let mut start = 0;
         let mut at = 0;
         while at < bytes.len() {
             if bytes[at] == 0xc2 && at + 1 < bytes.len() && matches!(bytes[at + 1], 0x80..=0x82) {
-                out.push_str(&self.text[start..at]);
+                out.push_str(&text[start..at]);
                 at += 2;
                 start = at;
             } else {
                 at += 1;
             }
         }
-        out.push_str(&self.text[start..]);
+        out.push_str(&text[start..]);
     }
 }
 
 /// Adds the text of a row that may have such cells to `out`. Returns whether it has.
-fn push_marked(line: &Line, out: &mut String) -> bool {
+fn push_marked(line: &Line, out: &mut Vec<u8>) -> bool {
     let mut marks = &line.marks[..];
     let mut found = false;
     for (col, &ch) in line.chars[..line.text_end()].iter().enumerate() {
@@ -319,17 +323,17 @@ fn push_marked(line: &Line, out: &mut String) -> bool {
             count += 1;
         }
         if marked {
-            out.push(if width == 2 { TWO } else { ONE });
+            utf8::push(out, if width == 2 { TWO } else { ONE });
             found = true;
         }
-        out.push(ch);
+        utf8::push(out, ch);
         let (here, rest) = marks.split_at(count);
         marks = rest;
         for &(_, mark) in here {
-            out.push(mark);
+            utf8::push(out, mark);
         }
         if marked {
-            out.push(END);
+            utf8::push(out, END);
         }
     }
     found
@@ -369,7 +373,7 @@ mod tests {
 
     fn line(number: usize) -> Line {
         let mut line = Line::blank(8);
-        line.put_ascii(0, &number.to_string(), Style::default());
+        line.put_text(0, 8, number.to_string().as_bytes(), Style::default());
         line.wrapped = number.is_multiple_of(3);
         line
     }
@@ -407,12 +411,15 @@ mod tests {
                 let line = history.take_last(8).unwrap();
                 let number = expected.pop_back().unwrap();
                 assert_eq!(line.wrapped, number.is_multiple_of(3));
-                assert_eq!(line.text(), number.to_string());
+                assert_eq!(line.packed().unwrap().text, number.to_string().as_bytes());
             }
             assert_eq!(history.len(), expected.len());
             assert!(history.gone < ROWS && history.full.len() <= expected.len() / ROWS + 1);
             for (index, number) in expected.iter().enumerate() {
-                assert_eq!(history.get(index).unwrap().text, number.to_string());
+                assert_eq!(
+                    history.get(index).unwrap().text,
+                    number.to_string().as_bytes()
+                );
             }
             assert!(history.get(expected.len()).is_none());
         }
@@ -425,7 +432,7 @@ mod tests {
         style.attrs.insert(crate::cell::Attrs::BOLD);
         for _ in 0..100 {
             let mut line = Line::blank(8);
-            line.put_ascii(0, "ab", style);
+            line.put_text(0, 8, b"ab", style);
             history.push(&line);
         }
         assert_eq!(history.links().count(), 100);

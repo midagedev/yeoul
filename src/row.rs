@@ -4,6 +4,7 @@ use crate::cell::{Attrs, Style};
 use crate::link::LinkId;
 use crate::packed::{Packed, Run};
 use crate::read::{Cells, Runs, Styles};
+use crate::utf8;
 use crate::width::char_width;
 
 /// In place of a character: the second half of the wide one before it.
@@ -89,7 +90,11 @@ impl<'a> Row<'a> {
     /// Adds what [`Row::text`] gives to the end of `out`.
     pub fn push_text(self, out: &mut String) {
         match self.0 {
-            Place::Spread(line) => line.push_text(out),
+            Place::Spread(line) => {
+                let mut text = Vec::new();
+                line.push_bytes(&mut text);
+                out.push_str(utf8::checked(&text));
+            }
             Place::Packed(packed, _) => packed.push_text(out),
         }
     }
@@ -112,9 +117,9 @@ pub(crate) struct Part {
 #[derive(Clone, Debug)]
 pub(crate) struct Line {
     cols: usize,
-    /// The characters of the first `used` columns, each with its marks. [`char_width`] tells the columns of each. Empty
-    /// if the row is spread out.
-    text: String,
+    /// The characters of the first `used` columns, each with its marks. [`char_width`] tells the columns of each. Checked
+    /// UTF-8, and empty if the row is spread out.
+    text: Vec<u8>,
     /// Up to column `used`. No two that touch have the same style.
     runs: Vec<Run>,
     /// How many marks the last character of `text` has.
@@ -139,7 +144,7 @@ impl Line {
     pub(crate) fn blank(cols: usize) -> Line {
         Line {
             cols,
-            text: String::new(),
+            text: Vec::new(),
             runs: Vec::new(),
             stacked: 0,
             spread: false,
@@ -162,9 +167,8 @@ impl Line {
         if self.spread {
             return None;
         }
-        let bytes = self.text.as_bytes();
-        let mut end = bytes.len();
-        while end > 0 && bytes[end - 1] == b' ' {
+        let mut end = self.text.len();
+        while end > 0 && self.text[end - 1] == b' ' {
             end -= 1;
         }
         Some(Packed {
@@ -190,7 +194,7 @@ impl Line {
         self.styles.resize(self.cols, Style::default());
         let mut col = 0;
         let mut base = 0;
-        for ch in self.text.chars() {
+        for ch in utf8::checked(&self.text).chars() {
             let width = char_width(ch);
             if width == 0 {
                 self.marks.push((base, ch));
@@ -225,7 +229,7 @@ impl Line {
     fn pad(&mut self, col: usize) {
         if col > self.used {
             for _ in self.used..col {
-                self.text.push(' ');
+                self.text.push(b' ');
             }
             self.end_run(col, Style::default());
         }
@@ -260,11 +264,11 @@ impl Line {
     /// The row as the scrollback had it. Without any cells of mode 2027.
     pub(crate) fn from_packed(packed: &Packed, cols: usize) -> Line {
         let mut line = Line::blank(cols);
-        line.text.push_str(packed.text);
+        line.text.extend_from_slice(packed.text);
         line.runs.extend_from_slice(packed.runs);
         let mut stacked = 0;
         let mut width = 0;
-        for ch in packed.text.chars() {
+        for ch in utf8::checked(packed.text).chars() {
             match char_width(ch) {
                 0 => stacked += 1,
                 more => {
@@ -281,7 +285,7 @@ impl Line {
             line.used = styled;
             line.stacked = 0;
             for _ in width..styled {
-                line.text.push(' ');
+                line.text.push(b' ');
             }
         } else if width > styled {
             line.runs.push(Run {
@@ -305,33 +309,21 @@ impl Line {
         self.clusters = true;
     }
 
-    /// Adds the characters to `out`, each with its marks, up to the last one that isn't a space without marks.
-    pub(crate) fn push_text(&self, out: &mut String) {
-        if let Some(packed) = self.packed() {
-            out.push_str(packed.text);
-            return;
-        }
-        let chars = &self.chars[..self.text_end()];
+    /// Adds the characters of a row that is spread out to `out`, each with its marks, up to the last one that isn't a
+    /// space without marks.
+    pub(crate) fn push_bytes(&self, out: &mut Vec<u8>) {
         let mut marks = &self.marks[..];
-        out.reserve(chars.len());
-        for (col, &ch) in chars.iter().enumerate() {
+        for (col, &ch) in self.chars[..self.text_end()].iter().enumerate() {
             if ch != CONTINUATION {
-                out.push(ch);
+                utf8::push(out, ch);
                 while let [(at, mark), rest @ ..] = marks
                     && *at == col
                 {
-                    out.push(*mark);
+                    utf8::push(out, *mark);
                     marks = rest;
                 }
             }
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn text(&self) -> String {
-        let mut text = String::new();
-        self.push_text(&mut text);
-        text
     }
 
     /// The column after the last mark. This and what follows is for a row that is spread out.
@@ -474,7 +466,7 @@ impl Line {
     pub(crate) fn put(&mut self, col: usize, ch: char, style: Style, width: usize) {
         if self.takes_text(col) && char_width(ch) == width {
             self.pad(col);
-            self.text.push(ch);
+            utf8::push(&mut self.text, ch);
             self.end_run(col + width, style);
             return;
         }
@@ -488,78 +480,50 @@ impl Line {
         }
     }
 
-    /// Puts one-column characters at `col`. They have to fit.
-    pub(crate) fn put_ascii(&mut self, col: usize, text: &str, style: Style) {
-        let end = col + text.len();
-        if self.takes_text(col) {
-            self.pad(col);
-            self.text.push_str(text);
-            self.end_run(end, style);
-            return;
-        }
-        self.spread();
-        self.open(col, end);
-        for (ch, &byte) in self.chars[col..end].iter_mut().zip(text.as_bytes()) {
-            *ch = byte as char;
-        }
-        self.styles[col..end].fill(style);
-    }
-
-    /// Puts characters at `col` for as long as they end before `limit` and take a column. Returns their length in bytes,
-    /// the column after them and the last one of them.
+    /// Puts the characters that `text` starts with at `col`, for as long as they end before `limit` and take a column.
+    /// Returns their length in bytes and the column after them.
+    #[inline]
     pub(crate) fn put_text(
         &mut self,
         col: usize,
         limit: usize,
-        text: &str,
+        text: &[u8],
         style: Style,
-    ) -> (usize, usize, char) {
-        let mut end = col;
-        let mut len = 0;
-        let mut last = ' ';
+    ) -> (usize, usize) {
+        let (len, cols) = utf8::fit(text, limit - col);
+        if len == 0 {
+            return (0, col);
+        }
+        let text = &text[..len];
+        let end = col + cols;
         if self.takes_text(col) {
-            for ch in text.chars() {
-                let width = char_width(ch);
-                if width == 0 || end + width > limit {
-                    break;
-                }
-                end += width;
-                len += ch.len_utf8();
-                last = ch;
-            }
-            if len > 0 {
-                self.pad(col);
-                self.text.push_str(&text[..len]);
-                self.end_run(end, style);
-            }
-            return (len, end, last);
+            self.pad(col);
+            self.text.extend_from_slice(text);
+            self.end_run(end, style);
+            return (len, end);
         }
         self.spread();
-        for ch in text.chars() {
-            let width = char_width(ch);
-            if width == 0 || end + width > limit {
-                break;
+        self.open(col, end);
+        let cells = &mut self.chars[col..end];
+        if len == cols {
+            for (ch, &byte) in cells.iter_mut().zip(text) {
+                *ch = byte as char;
             }
-            if len == 0 {
-                self.cut(col);
+        } else {
+            let mut at = 0;
+            let mut cell = 0;
+            while let Some((ch, size)) = utf8::decode(&text[at..]) {
+                cells[cell] = ch;
+                cell += 1;
+                if char_width(ch) == 2 {
+                    cells[cell] = CONTINUATION;
+                    cell += 1;
+                }
+                at += size;
             }
-            self.chars[end] = ch;
-            if width == 2 {
-                self.chars[end + 1] = CONTINUATION;
-            }
-            end += width;
-            len += ch.len_utf8();
-            last = ch;
         }
-        if len > 0 {
-            // The first half of a wide character here has been replaced.
-            if self.is_continuation(end) {
-                self.chars[end] = ' ';
-            }
-            self.styles[col..end].fill(style);
-            self.open(col, end);
-        }
-        (len, end, last)
+        self.styles[col..end].fill(style);
+        (len, end)
     }
 
     /// Makes `col..end` ready to be shifted.
@@ -682,7 +646,7 @@ impl Line {
         // The last cell of the text, which has at least one then.
         if !self.spread && col + 1 == self.used && char_width(mark) == 0 {
             if self.stacked < MAX_MARKS {
-                self.text.push(mark);
+                utf8::push(&mut self.text, mark);
                 self.stacked += 1;
             }
             return;

@@ -139,10 +139,9 @@ impl Intermediates {
 
 /// What the parser finds.
 pub(crate) trait Actions {
-    /// A run of printable ASCII, never empty.
-    fn print_ascii(&mut self, text: &str);
-    /// A run of any characters but C0 controls and DEL, never empty.
-    fn print(&mut self, text: &str);
+    /// Prints the text that `bytes` starts with, or some of it, and returns its length. That is 0 if they start with a
+    /// C0 control, DEL or what isn't a whole well-formed character.
+    fn print(&mut self, bytes: &[u8]) -> usize;
     /// A C0 control.
     fn control(&mut self, byte: u8);
     /// An escape sequence.
@@ -218,21 +217,12 @@ impl Parser {
 
     pub(crate) fn feed<A: Actions>(&mut self, actions: &mut A, bytes: &[u8]) {
         let mut at = 0;
-        // Well-formed UTF-8 up to `checked`. Checking it for each run of text took longer than the rest of the parser.
-        let mut text = "";
-        let mut checked = 0;
         while at < bytes.len() {
             if self.state == State::Ground && self.partial.missing == 0 {
                 let rest = &bytes[at..];
                 let used = match rest[0] {
                     0x1b => self.whole_csi(actions, rest),
-                    0x20..=0x7e | 0x80.. => {
-                        if at >= checked {
-                            text = well_formed(rest);
-                            checked = at + text.len();
-                        }
-                        print_run(actions, &text[text.len() - checked.saturating_sub(at)..])
-                    }
+                    0x20.. => actions.print(rest),
                     _ => 0,
                 };
                 if used > 0 {
@@ -473,108 +463,25 @@ impl Parser {
 /// Prints `ch`, or U+FFFD in place of what is none.
 fn print_char<A: Actions>(actions: &mut A, ch: Option<char>) {
     let ch = ch.unwrap_or(char::REPLACEMENT_CHARACTER);
-    actions.print(ch.encode_utf8(&mut [0; 4]));
-}
-
-/// The text that `bytes` starts with, up to what is ill-formed or not complete. That is left to [`Parser::ground`].
-fn well_formed(bytes: &[u8]) -> &str {
-    // Input is often cut inside of a character, and an error would have all before it checked again.
-    let mut end = bytes.len();
-    for back in 1..=bytes.len().min(3) {
-        let missing = match bytes[bytes.len() - back] {
-            0x80..=0xbf => continue,
-            0xc0..=0xdf => back < 2,
-            0xe0..=0xef => back < 3,
-            0xf0.. => true,
-            _ => false,
-        };
-        if missing {
-            end -= back;
-        }
-        break;
-    }
-    match str::from_utf8(&bytes[..end]) {
-        Ok(text) => text,
-        Err(error) => str::from_utf8(&bytes[..error.valid_up_to()]).unwrap_or(""),
-    }
-}
-
-/// Prints `text` up to the first control and returns the length of that.
-fn print_run<A: Actions>(actions: &mut A, text: &str) -> usize {
-    let bytes = text.as_bytes();
-    let ascii = ascii_run(bytes);
-    if ascii == bytes.len() || bytes[ascii] < 0x80 {
-        if ascii > 0 {
-            actions.print_ascii(&text[..ascii]);
-        }
-        return ascii;
-    }
-    let run = ascii + text_run(&bytes[ascii..]);
-    actions.print(&text[..run]);
-    run
-}
-
-const ONES: u64 = 0x0101_0101_0101_0101;
-const HIGH: u64 = 0x80 * ONES;
-
-/// The highest bit of each byte tells whether it is a C0 control or DEL. The others are 0.
-#[inline]
-fn controls(word: u64) -> u64 {
-    // Without the highest bits nothing carries into the next byte. 1 more sets that bit in 0x7f only, and 0x60 more in
-    // all but C0.
-    let low = word & !HIGH;
-    ((low + ONES) | !(low + 0x60 * ONES)) & !word & HIGH
-}
-
-/// How many of the first bytes are printable ASCII.
-fn ascii_run(bytes: &[u8]) -> usize {
-    let mut run = 0;
-    while let [a, b, c, d, e, f, g, h, ..] = bytes[run..] {
-        let word = u64::from_le_bytes([a, b, c, d, e, f, g, h]);
-        let others = controls(word) | word & HIGH;
-        if others != 0 {
-            return run + others.trailing_zeros() as usize / 8;
-        }
-        run += 8;
-    }
-    while run < bytes.len() && matches!(bytes[run], 0x20..=0x7e) {
-        run += 1;
-    }
-    run
-}
-
-/// How many of the first bytes are neither C0 controls nor DEL.
-fn text_run(bytes: &[u8]) -> usize {
-    let mut run = 0;
-    while let [a, b, c, d, e, f, g, h, ..] = bytes[run..] {
-        let controls = controls(u64::from_le_bytes([a, b, c, d, e, f, g, h]));
-        if controls != 0 {
-            return run + controls.trailing_zeros() as usize / 8;
-        }
-        run += 8;
-    }
-    while run < bytes.len() && !matches!(bytes[run], 0..0x20 | 0x7f) {
-        run += 1;
-    }
-    run
+    actions.print(ch.encode_utf8(&mut [0; 4]).as_bytes());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::utf8;
 
     #[derive(Default)]
     struct Log(String);
 
     impl Actions for Log {
-        fn print_ascii(&mut self, text: &str) {
-            assert!(text.is_ascii());
-            self.print(text);
-        }
-
-        fn print(&mut self, text: &str) {
-            assert!(!text.is_empty());
-            self.0.push_str(text);
+        fn print(&mut self, bytes: &[u8]) -> usize {
+            let mut at = 0;
+            while let Some((ch, len)) = utf8::decode(&bytes[at..]) {
+                self.0.push(ch);
+                at += len;
+            }
+            at
         }
 
         fn control(&mut self, byte: u8) {
@@ -646,20 +553,6 @@ mod tests {
         assert_eq!(log(b"\xed\xa0\x80"), "\u{fffd}\u{fffd}\u{fffd}");
         assert_eq!(log(b"\xe2\x82\x1b[m"), "\u{fffd}<CSI 0  [] m>");
         assert_eq!(log(b"\xe2\x82\n"), "\u{fffd}<0a>");
-    }
-
-    #[test]
-    fn runs_of_ascii() {
-        for byte in 0..=u8::MAX {
-            for at in 0..20 {
-                let mut bytes = [b' ', b'~', b'a', 0x7d, b'@'].repeat(4);
-                bytes[at] = byte;
-                let run = if matches!(byte, 0x20..=0x7e) { 20 } else { at };
-                assert_eq!(ascii_run(&bytes), run, "{byte:x} at {at}");
-                let run = if byte >= 0x80 { 20 } else { run };
-                assert_eq!(text_run(&bytes), run, "{byte:x} at {at}");
-            }
-        }
     }
 
     #[test]

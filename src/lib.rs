@@ -32,6 +32,7 @@ mod reflow;
 mod row;
 mod sgr;
 mod term;
+mod utf8;
 mod width;
 mod width_table;
 
