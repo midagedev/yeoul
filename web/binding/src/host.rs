@@ -268,11 +268,14 @@ impl Host {
         let count = self.term.rows();
         if self.rows.len() != count {
             self.rows.clear();
-            self.rows.resize_with(count, || (Shown::default(), true));
+            for _ in 0..count {
+                self.rows.push((Shown::default(), true));
+            }
         }
-        for (at, (shown, changed)) in self.rows.iter_mut().enumerate() {
+        for at in 0..count {
             if let Some(row) = self.term.row(at as isize - offset as isize) {
                 self.scratch.read(row);
+                let (shown, changed) = &mut self.rows[at];
                 if self.scratch != *shown {
                     std::mem::swap(&mut self.scratch, shown);
                     *changed = true;
@@ -415,12 +418,13 @@ impl Host {
 /// Where the last `CSI ? 2026 h` starts, or the end.
 fn last_start_of_update(bytes: &[u8]) -> usize {
     const START: &[u8] = b"\x1b[?2026h";
-    let mut end = bytes.len();
-    while let Some(at) = bytes[..end].iter().rposition(|&byte| byte == 0x1b) {
-        if bytes[at..].starts_with(START) {
+    // A plain loop, as it can see every byte.
+    let mut at = bytes.len();
+    while at > 0 {
+        at -= 1;
+        if bytes[at] == 0x1b && bytes[at..].starts_with(START) {
             return at;
         }
-        end = at;
     }
     bytes.len()
 }

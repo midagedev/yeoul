@@ -158,8 +158,8 @@ test('a screen reader gets the text', async ({ page }) => {
   await open(page)
   await page.check('#reader')
   await draw(page, 'first line\r\n한글 줄\r\n')
-  await expect(page.locator('.rvt-rows [role=listitem]').nth(1)).toHaveText('한글 줄')
-  await expect(page.locator('.rvt-live')).toContainText('first line')
+  await expect(page.locator('.yeoul-rows [role=listitem]').nth(1)).toHaveText('한글 줄')
+  await expect(page.locator('.yeoul-live')).toContainText('first line')
 })
 
 test('a broken engine is replaced', async ({ page }) => {

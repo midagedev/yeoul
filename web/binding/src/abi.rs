@@ -1,6 +1,6 @@
-//! The functions that a page calls.
+//! The functions that a page calls. `web/binding/ABI.md` lists them, for any other compiler of this source.
 //!
-//! A terminal is a pointer that [`rvt_new`] gives and [`rvt_free`] takes. The other functions answer with numbers, or
+//! A terminal is a pointer that [`yeoul_new`] gives and [`yeoul_free`] takes. The other functions answer with numbers, or
 //! with pointers to lists in this module's memory. Such a list is only valid until the next call, because any call can
 //! move it or let the memory grow. `web/view/src/engine.ts` is the only caller, and copies what it keeps.
 
@@ -10,14 +10,14 @@ use crate::host::{COLORS, Host, INPUT, Shown};
 pub struct Handle {
     host: Host,
     input: Vec<u8>,
-    /// See [`rvt_info`] and [`rvt_row`].
+    /// See [`yeoul_info`] and [`yeoul_row`].
     info: [u32; 16],
     row: [u32; 8],
 }
 
-/// The terminal behind a pointer from [`rvt_new`].
+/// The terminal behind a pointer from [`yeoul_new`].
 fn get<'a>(handle: *mut Handle) -> &'a mut Handle {
-    // SAFETY: the only caller passes what `rvt_new` gave and doesn't use it after `rvt_free`. WebAssembly runs one call
+    // SAFETY: the only caller passes what `yeoul_new` gave and doesn't use it after `yeoul_free`. WebAssembly runs one call
     // at a time and none of these functions calls back, so there is no second reference.
     unsafe { &mut *handle }
 }
@@ -29,7 +29,7 @@ fn address<T>(list: &[T]) -> u32 {
 
 /// A new terminal.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_new(cols: u32, rows: u32, scrollback: u32) -> *mut Handle {
+pub extern "C" fn yeoul_new(cols: u32, rows: u32, scrollback: u32) -> *mut Handle {
     Box::into_raw(Box::new(Handle {
         host: Host::new(cols as usize, rows as usize, scrollback as usize),
         input: vec![0; INPUT],
@@ -42,29 +42,29 @@ pub extern "C" fn rvt_new(cols: u32, rows: u32, scrollback: u32) -> *mut Handle 
 ///
 /// # Safety
 ///
-/// `handle` comes from [`rvt_new`] and is not used again.
+/// `handle` comes from [`yeoul_new`] and is not used again.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn rvt_free(handle: *mut Handle) {
-    // SAFETY: `rvt_new` made it from a box, and the caller sees to the rest.
+pub unsafe extern "C" fn yeoul_free(handle: *mut Handle) {
+    // SAFETY: `yeoul_new` made it from a box, and the caller sees to the rest.
     drop(unsafe { Box::from_raw(handle) });
 }
 
-/// Where the page writes what `rvt_feed`, `rvt_set_name` and `rvt_set_colors` take. It has room for 65536 bytes.
+/// Where the page writes what `yeoul_feed`, `yeoul_set_name` and `yeoul_set_colors` take. It has room for 65536 bytes.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_input(handle: *mut Handle) -> u32 {
+pub extern "C" fn yeoul_input(handle: *mut Handle) -> u32 {
     address(&get(handle).input)
 }
 
 /// Gives the first `len` bytes of the input to the terminal.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_feed(handle: *mut Handle, len: u32) {
+pub extern "C" fn yeoul_feed(handle: *mut Handle, len: u32) {
     let Handle { host, input, .. } = get(handle);
     host.feed(&input[..(len as usize).min(INPUT)]);
 }
 
 /// Takes the first `len` bytes of the input as the name that programs are told.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_set_name(handle: *mut Handle, len: u32) {
+pub extern "C" fn yeoul_set_name(handle: *mut Handle, len: u32) {
     let Handle { host, input, .. } = get(handle);
     host.set_name(&String::from_utf8_lossy(
         &input[..(len as usize).min(INPUT)],
@@ -73,7 +73,7 @@ pub extern "C" fn rvt_set_name(handle: *mut Handle, len: u32) {
 
 /// Takes 19 colours of 3 bytes from the input: 16 of the palette, foreground, background and cursor.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_set_colors(handle: *mut Handle) {
+pub extern "C" fn yeoul_set_colors(handle: *mut Handle) {
     let Handle { host, input, .. } = get(handle);
     let mut colors = [(0, 0, 0); 19];
     for (color, &[red, green, blue]) in colors.iter_mut().zip(input.as_chunks().0) {
@@ -84,43 +84,43 @@ pub extern "C" fn rvt_set_colors(handle: *mut Handle) {
 
 /// Changes how many rows of scrollback are kept.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_set_scrollback(handle: *mut Handle, rows: u32) {
+pub extern "C" fn yeoul_set_scrollback(handle: *mut Handle, rows: u32) {
     get(handle).host.set_scrollback(rows as usize);
 }
 
 /// Changes the size.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_resize(handle: *mut Handle, cols: u32, rows: u32) {
+pub extern "C" fn yeoul_resize(handle: *mut Handle, cols: u32, rows: u32) {
     get(handle).host.resize(cols as usize, rows as usize);
 }
 
 /// Back to a new terminal.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_reset(handle: *mut Handle) {
+pub extern "C" fn yeoul_reset(handle: *mut Handle) {
     get(handle).host.reset();
 }
 
 /// Moves the view up into the scrollback by `offset` rows from the bottom.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_scroll_to(handle: *mut Handle, offset: u32) {
+pub extern "C" fn yeoul_scroll_to(handle: *mut Handle, offset: u32) {
     get(handle).host.scroll_to(offset as usize);
 }
 
 /// Takes a new frame. 0 if a program is in the middle of drawing one, and the page doesn't `insist`.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_look(handle: *mut Handle, insist: u32) -> u32 {
+pub extern "C" fn yeoul_look(handle: *mut Handle, insist: u32) -> u32 {
     u32::from(get(handle).host.look(insist != 0))
 }
 
 /// The page has drawn the frame.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_drawn(handle: *mut Handle) {
+pub extern "C" fn yeoul_drawn(handle: *mut Handle) {
     get(handle).host.drawn();
 }
 
 /// Numbers about the terminal as it is now, and from 8 on about the frame.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_info(handle: *mut Handle) -> u32 {
+pub extern "C" fn yeoul_info(handle: *mut Handle) -> u32 {
     let Handle { host, info, .. } = get(handle);
     let (term, frame) = (host.term(), &host.frame);
     *info = [
@@ -146,15 +146,20 @@ pub extern "C" fn rvt_info(handle: *mut Handle) -> u32 {
     info
 }
 
-/// The number of the oldest row that is kept; see `Grid::dropped_rows`.
+/// The number of the oldest row that is kept; see `Grid::dropped_rows`. Its low 32 bits, or the others if `high` isn't 0.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_first_row(handle: *mut Handle) -> f64 {
-    get(handle).host.term().grid().dropped_rows() as f64
+pub extern "C" fn yeoul_first_row(handle: *mut Handle, high: u32) -> u32 {
+    let row = get(handle).host.term().grid().dropped_rows();
+    if high == 0 {
+        (row & 0xffff_ffff) as u32
+    } else {
+        (row >> 32) as u32
+    }
 }
 
 /// The colours of the frame, as 259 numbers 0xRRGGBB.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_palette(handle: *mut Handle) -> u32 {
+pub extern "C" fn yeoul_palette(handle: *mut Handle) -> u32 {
     let palette: &[u32; COLORS] = &get(handle).host.palette;
     address(palette)
 }
@@ -176,7 +181,7 @@ fn describe(row: &mut [u32; 8], shown: &Shown, changed: bool) -> u32 {
 /// A row of the frame: address and length of its cells, runs and clusters, its flags, and whether it changed. 0 if there
 /// is none.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_row(handle: *mut Handle, at: u32) -> u32 {
+pub extern "C" fn yeoul_row(handle: *mut Handle, at: u32) -> u32 {
     let Handle { host, row, .. } = get(handle);
     match host.rows.get(at as usize) {
         Some((shown, changed)) => describe(row, shown, *changed),
@@ -186,7 +191,7 @@ pub extern "C" fn rvt_row(handle: *mut Handle, at: u32) -> u32 {
 
 /// The same for any row as it is now: `0..rows` are the screen, `-1` is the newest one in the scrollback.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_read(handle: *mut Handle, line: i32) -> u32 {
+pub extern "C" fn yeoul_read(handle: *mut Handle, line: i32) -> u32 {
     let Handle { host, row, .. } = get(handle);
     if host.read(line as isize) {
         describe(row, &host.probe, false)
@@ -195,9 +200,9 @@ pub extern "C" fn rvt_read(handle: *mut Handle, line: i32) -> u32 {
     }
 }
 
-/// The text of a part of the screen, for `rvt_text`. Returns its length.
+/// The text of a part of the screen, for `yeoul_text`. Returns its length.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_copy(
+pub extern "C" fn yeoul_copy(
     handle: *mut Handle,
     from_line: i32,
     from_col: u32,
@@ -212,17 +217,17 @@ pub extern "C" fn rvt_copy(
     host.text.len() as u32
 }
 
-/// The target of the hyperlink at a cell, for `rvt_text`. Returns its length.
+/// The target of the hyperlink at a cell, for `yeoul_text`. Returns its length.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_link(handle: *mut Handle, line: i32, col: u32) -> u32 {
+pub extern "C" fn yeoul_link(handle: *mut Handle, line: i32, col: u32) -> u32 {
     let host = &mut get(handle).host;
     host.link(line as isize, col as usize);
     host.text.len() as u32
 }
 
-/// Takes the new title, for `rvt_text`. Returns its length, or -1 if it is still the same.
+/// Takes the new title, for `yeoul_text`. Returns its length, or -1 if it is still the same.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_take_title(handle: *mut Handle) -> i32 {
+pub extern "C" fn yeoul_take_title(handle: *mut Handle) -> i32 {
     let host = &mut get(handle).host;
     match host.title.take() {
         Some(title) => {
@@ -233,9 +238,9 @@ pub extern "C" fn rvt_take_title(handle: *mut Handle) -> i32 {
     }
 }
 
-/// Takes the bytes that go to the program, for `rvt_text`. Returns their length.
+/// Takes the bytes that go to the program, for `yeoul_text`. Returns their length.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_take_replies(handle: *mut Handle) -> u32 {
+pub extern "C" fn yeoul_take_replies(handle: *mut Handle) -> u32 {
     let host = &mut get(handle).host;
     host.text.clear();
     host.text.push_str(&String::from_utf8_lossy(&host.replies));
@@ -245,6 +250,6 @@ pub extern "C" fn rvt_take_replies(handle: *mut Handle) -> u32 {
 
 /// Where the text of the last call is.
 #[unsafe(no_mangle)]
-pub extern "C" fn rvt_text(handle: *mut Handle) -> u32 {
+pub extern "C" fn yeoul_text(handle: *mut Handle) -> u32 {
     address(get(handle).host.text.as_bytes())
 }

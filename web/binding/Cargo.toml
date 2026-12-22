@@ -2,16 +2,17 @@
 [workspace]
 
 [package]
-name = "rattle-vt-web"
+name = "yeoul-wasm"
 version = "0.1.0"
 edition = "2024"
-description = "rattle-vt for a browser: a hand-written C-like interface for WebAssembly."
+description = "The yeoul terminal engine for a browser: a hand-written C-like interface for WebAssembly."
 publish = false
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+# The engine. Its crate gets the name yeoul too, and then only this line and the `use` in src/host.rs change.
 rattle-vt = { path = "../.." }
 
 [profile.release]

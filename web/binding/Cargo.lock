@@ -7,7 +7,7 @@ name = "rattle-vt"
 version = "0.1.0"
 
 [[package]]
-name = "rattle-vt-web"
+name = "yeoul-wasm"
 version = "0.1.0"
 dependencies = [
  "rattle-vt",

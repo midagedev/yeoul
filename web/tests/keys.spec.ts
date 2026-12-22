@@ -157,7 +157,7 @@ test('selecting with a drag, two clicks and three, and copying', async ({ page }
   expect(await text()).toBe('two/three four\nlong')
   const copied = await page.evaluate(() => {
     const event = new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })
-    document.querySelector('.rvt-input')!.dispatchEvent(event)
+    document.querySelector('.yeoul-input')!.dispatchEvent(event)
     return event.clipboardData?.getData('text/plain')
   })
   expect(copied).toBe('two/three four\nlong')
@@ -216,7 +216,7 @@ test('links, also over the end of a row', async ({ page }) => {
   const click = async (col: number, row: number) => {
     const at = await cell(page, col, row)
     await page.mouse.move(at.x, at.y)
-    const cursor = await page.locator('.rvt').evaluate((root) => (root as HTMLElement).style.cursor)
+    const cursor = await page.locator('.yeoul').evaluate((root) => (root as HTMLElement).style.cursor)
     await page.mouse.click(at.x, at.y)
     return cursor
   }
@@ -228,11 +228,11 @@ test('links, also over the end of a row', async ({ page }) => {
   expect(await sent(page)).toBe('open https://example.com/')
   // A link that comes to a pointer that rests.
   await write(page, '\x1b[2J\x1b[3;1Hhttp://a.example/')
-  await expect(page.locator('.rvt')).toHaveCSS('cursor', 'pointer')
+  await expect(page.locator('.yeoul')).toHaveCSS('cursor', 'pointer')
 })
 
 test('answers go to the program', async ({ page }) => {
   await open(page)
   await write(page, '\x1b[6n\x1b[>q\x1b]11;?\x07')
-  expect(await sent(page)).toBe('\x1b[1;1R\x1bP>|rattle-vt\x1b\\\x1b]11;rgb:1010/1212/1414\x07')
+  expect(await sent(page)).toBe('\x1b[1;1R\x1bP>|yeoul\x1b\\\x1b]11;rgb:1010/1212/1414\x07')
 })

@@ -146,7 +146,7 @@ test.describe('composing in Chromium', () => {
     await page.goto('/')
     await page.waitForFunction(() => window.demo)
     await page.waitForTimeout(200)
-    const place = () => page.locator('.rvt-input').evaluate((field: HTMLElement) => [field.offsetLeft, field.offsetTop])
+    const place = () => page.locator('.yeoul-input').evaluate((field: HTMLElement) => [field.offsetLeft, field.offsetTop])
     await page.keyboard.type('ab')
     await compose('한')
     await page.waitForTimeout(80)
@@ -172,7 +172,7 @@ type Step =
 
 async function play(page: Page, steps: Step[]) {
   await page.evaluate((steps) => {
-    const field = document.querySelector<HTMLTextAreaElement>('.rvt-input')!
+    const field = document.querySelector<HTMLTextAreaElement>('.yeoul-input')!
     // The field may have text from before, which an input method doesn't touch.
     const kept = field.value
     for (const step of steps) {

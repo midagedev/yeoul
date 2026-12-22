@@ -8,7 +8,7 @@ target=${CARGO_TARGET_DIR:-$PWD/target}
 # No path of the machine it was built on.
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$(realpath ../..)=. --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"
 cargo build --release --locked --target wasm32-unknown-unknown
-built=$target/wasm32-unknown-unknown/release/rattle_vt_web.wasm
+built=$target/wasm32-unknown-unknown/release/yeoul_wasm.wasm
 if command -v wasm-opt >/dev/null; then
     wasm-opt "${WASM_OPT:--O3}" --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
         --enable-mutable-globals --enable-multivalue --enable-reference-types --strip-debug --strip-producers \
