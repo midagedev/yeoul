@@ -1,0 +1,61 @@
+# The same source with rustc and with Rattle (docs/rattle.md), and the speed of both against the code that this branch started from.
+name: rattle
+on:
+  push:
+    branches: [speed]
+permissions:
+  contents: read
+concurrency:
+  group: rattle-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rattle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: default, options: ""}
+          - {name: O3, options: "-O3"}
+    name: rattle ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ab9827e82b1afab20be2642052f0da7a959fb7bd
+          path: target/before
+      # Rattle at 3237c1496bb7566637d2bacf51c67d8c984d4e56, checked against this hash before it is unpacked.
+      - uses: mikamika06/rattleup@42b966a2ca8f69924090d3b66606c5a963564931
+        with:
+          version: 3237c1496
+          sha256: 71fce15c5c67b74e81a5236d9e5d1a3018adb6ad7244cd82bafa6cd810b3d78f
+          cache: "true"
+      - run: rustup show active-toolchain || rustup toolchain install
+      - name: Compile with Rattle
+        run: |
+          mkdir -p bin
+          bash tools/rattle-build.sh bin/screen ${{ matrix.options }}
+          EXAMPLE=speed bash tools/rattle-build.sh bin/speed ${{ matrix.options }}
+          ENGINE=$PWD/target/before EXAMPLE=speed bash tools/rattle-build.sh bin/speed-before ${{ matrix.options }}
+      - name: Compile with rustc
+        run: |
+          cargo build --locked --release --examples
+          cargo build --locked --release -p differential --bin inputs --bin bench
+          cp examples/speed.rs target/before/examples/speed.rs
+          cargo build --release --manifest-path target/before/Cargo.toml --target-dir target/old -p yeoul --example speed
+      - name: The same output for 300 inputs
+        run: |
+          target/release/inputs target/states 300
+          bash tools/screen-states.sh target/states target/release/examples/screen > rustc.txt
+          bash tools/screen-states.sh target/states bin/screen > rattle.txt
+          wc rustc.txt
+          cmp rustc.txt rattle.txt
+      - name: Speed
+        run: |
+          target/release/bench inputs target/kinds
+          bash tools/speed.sh target/kinds 5 rustc-before=target/old/release/examples/speed rustc=target/release/examples/speed \
+            rattle-before=bin/speed-before rattle=bin/speed

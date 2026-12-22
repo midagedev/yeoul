@@ -1,4 +1,4 @@
-//! usage: bench [OTHER]
+//! usage: bench [OTHER] | bench inputs DIR
 //!
 //! Throughput, the memory of a full scrollback and the time to read it, here and in `alacritty_terminal`, on made-up
 //! output of a few kinds.
@@ -6,6 +6,8 @@
 //! different speeds, keep it on one of them (`taskset`).
 //!
 //! OTHER is this same program built with another version of the library, which then takes part as `before`.
+//!
+//! With `inputs` it only writes the input of each kind into DIR, for `tools/speed.sh`.
 //!
 //! Each run is a process of its own (`bench MEASURE SIDE KIND`), so that no run finds memory that another one
 //! left behind. The sides take turns.
@@ -268,6 +270,15 @@ fn spread(mut runs: Vec<f64>) -> [f64; 3] {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [what, dir] = args.as_slice()
+        && what == "inputs"
+    {
+        std::fs::create_dir_all(dir).expect("the folder");
+        for (kind, _) in KINDS {
+            std::fs::write(Path::new(dir).join(kind), input(kind)).expect("a file");
+        }
+        return;
+    }
     if let [what, side, kind] = args.as_slice() {
         println!("{}", run(what, side, kind));
         return;
