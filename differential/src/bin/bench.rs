@@ -1,15 +1,19 @@
-//! usage: bench
+//! usage: bench [OTHER]
 //!
 //! Throughput and the memory of a full scrollback, here and in `alacritty_terminal`, on made-up output of a few kinds.
-//! Takes about a minute on a machine that does nothing else. Build it with `--release`.
+//! Takes about a minute on a machine that does nothing else. Build it with `--release`. On a machine with cores of
+//! different speeds, keep it on one of them (`taskset`).
+//!
+//! OTHER is this same program built with another version of the library, which then takes part as `before`.
 //!
 //! Each run is a process of its own (`bench speed|memory SIDE KIND`), so that no run finds memory that another one
-//! left behind. The two sides take turns.
+//! left behind. The sides take turns.
 
 use differential::reference::Reference;
 use rattle_vt::Term;
 use std::fmt::Write;
 use std::hint::black_box;
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -21,9 +25,21 @@ const INPUT: usize = 8 << 20;
 const CHUNK: usize = 64 << 10;
 const RUNS: usize = 5;
 /// How long one run feeds the input again and again.
-const TIME: Duration = Duration::from_millis(1200);
+const TIME: Duration = Duration::from_millis(400);
 
-const KINDS: [&str; 4] = ["plain", "sgr", "cjk", "redraw"];
+type Add = fn(&mut String, usize);
+
+/// Each writes one line, or one screen, of its kind.
+const KINDS: [(&str, Add); 8] = [
+    ("plain", plain),
+    ("short", short),
+    ("sgr", sgr),
+    ("cjk", cjk),
+    ("mixed", mixed),
+    ("emoji", emoji),
+    ("marks", marks),
+    ("redraw", redraw),
+];
 const SIDES: [&str; 2] = ["rattle-vt", "alacritty_terminal"];
 
 /// Lines of different lengths, some longer than the screen is wide.
@@ -31,6 +47,26 @@ fn plain(out: &mut String, round: usize) {
     let words = "the quick brown fox jumps over the lazy dog and runs away from it all ";
     let len = 20 + round * 37 % 130;
     out.extend(words.chars().cycle().skip(round % words.len()).take(len));
+    out.push_str("\r\n");
+}
+
+/// What a build or a listing prints: short lines, some empty, with a coloured word here and there.
+fn short(out: &mut String, round: usize) {
+    let _ = match round % 5 {
+        0 => write!(
+            out,
+            "\x1b[1;32m   Compiling\x1b[0m crate-{round} v0.{}.1",
+            round % 40
+        ),
+        1 => write!(
+            out,
+            "-rw-r--r-- 1 user {:>6} file{round}.rs",
+            round * 37 % 99_999
+        ),
+        2 => write!(out, "\x1b[34mdir-{round}\x1b[0m"),
+        3 => Ok(()),
+        _ => write!(out, "test case_{round} ... \x1b[32mok\x1b[m"),
+    };
     out.push_str("\r\n");
 }
 
@@ -47,16 +83,35 @@ fn sgr(out: &mut String, round: usize) {
     out.push_str("\r\n");
 }
 
+/// 20 to 69 characters of `words`, from a different one each time.
+fn some_of(out: &mut String, words: &str, round: usize) {
+    let len = 20 + round * 13 % 50;
+    out.extend(words.chars().cycle().skip(round % 20).take(len));
+    out.push_str("\r\n");
+}
+
 fn cjk(out: &mut String, round: usize) {
     let words = "한글 텍스트와 漢字 그리고 かな 가 섞인 줄입니다. ";
-    out.extend(
-        words
-            .chars()
-            .cycle()
-            .skip(round % 20)
-            .take(20 + round * 13 % 50),
-    );
-    out.push_str("\r\n");
+    some_of(out, words, round);
+}
+
+/// Korean with about as much ASCII.
+fn mixed(out: &mut String, round: usize) {
+    let words =
+        "error: src/main.rs 파일의 42번째 줄에서 값을 찾지 못했습니다 (code 7), retry 하세요. ";
+    some_of(out, words, round);
+}
+
+/// With joiners, variation selectors and skin tones, as they come in real text.
+fn emoji(out: &mut String, round: usize) {
+    let words = "✅ done 🚀 😀👍🏽 ok ❤️ 👩‍💻 build 🎉🎉 ⚠️ ";
+    some_of(out, words, round);
+}
+
+/// Decomposed Latin and Korean, and a script that is written with marks.
+fn marks(out: &mut String, round: usize) {
+    let words = "cafe\u{301} re\u{301}sume\u{301} nai\u{308}ve \u{1112}\u{1161}\u{11ab}\u{1100}\u{1173}\u{11af} नमस्ते a\u{302}\u{323} ";
+    some_of(out, words, round);
 }
 
 /// The whole alternate screen, row by row, as a full-screen program draws it.
@@ -80,13 +135,10 @@ fn redraw(out: &mut String, round: usize) {
 }
 
 fn input(kind: &str) -> Vec<u8> {
-    let add = match kind {
-        "plain" => plain,
-        "sgr" => sgr,
-        "cjk" => cjk,
-        "redraw" => redraw,
-        _ => panic!("unknown kind {kind}"),
-    };
+    let (_, add) = KINDS
+        .iter()
+        .find(|(name, _)| *name == kind)
+        .expect("a kind");
     let mut out = String::with_capacity(INPUT + (64 << 10));
     let mut round = 0;
     while out.len() < INPUT {
@@ -163,8 +215,8 @@ fn main() {
         return;
     }
     let me = std::env::current_exe().expect("this program");
-    let child = |what: &str, side: &str, kind: &str| -> f64 {
-        let output = Command::new(&me)
+    let child = |program: &Path, what: &str, side: &str, kind: &str| -> f64 {
+        let output = Command::new(program)
             .args([what, side, kind])
             .output()
             .expect("a run");
@@ -174,6 +226,13 @@ fn main() {
             .parse()
             .expect("a number")
     };
+    let mut sides: Vec<(&str, &Path, &str)> = SIDES
+        .iter()
+        .map(|side| (*side, me.as_path(), *side))
+        .collect();
+    if let [other] = args.as_slice() {
+        sides.insert(0, ("before", Path::new(other), SIDES[0]));
+    }
     println!(
         "{} {}, {COLS}x{ROWS}, {SCROLLBACK} rows of scrollback, chunks of {} KiB, {RUNS} runs: median (lowest to highest)",
         std::env::consts::ARCH,
@@ -181,17 +240,17 @@ fn main() {
         CHUNK >> 10
     );
     for (what, unit, scale) in [("speed", "MiB/s", 1.0), ("memory", "MiB", 1024.0)] {
-        for kind in KINDS {
-            let mut runs = [const { Vec::new() }; 2];
+        for (kind, _) in KINDS {
+            let mut runs = vec![Vec::new(); sides.len()];
             for _ in 0..RUNS {
-                for (side, runs) in SIDES.iter().zip(&mut runs) {
-                    runs.push(child(what, side, kind) / scale);
+                for ((_, program, side), runs) in sides.iter().zip(&mut runs) {
+                    runs.push(child(program, what, side, kind) / scale);
                 }
             }
-            for (side, runs) in SIDES.iter().zip(runs) {
+            for ((name, ..), runs) in sides.iter().zip(runs) {
                 let [low, median, high] = spread(runs);
                 println!(
-                    "{what:<6} {kind:<6} {side:<18} {median:>7.1} {unit} ({low:.1} to {high:.1})"
+                    "{what:<6} {kind:<6} {name:<18} {median:>7.1} {unit} ({low:.1} to {high:.1})"
                 );
             }
         }
