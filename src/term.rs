@@ -120,6 +120,11 @@ impl Term {
         self.screen.resize(cols.max(MIN_COLS), rows.max(1));
     }
 
+    /// Changes how many rows of scrollback are kept. If there are more, the oldest go.
+    pub fn set_scrollback(&mut self, scrollback: usize) {
+        self.screen.main.set_max_history(scrollback);
+    }
+
     /// Sets the name and version that the terminal gives a program that asks for them (XTVERSION), such as
     /// `Example(1.2)`. Without a name there is no answer. Control characters are left out, and at most 256 bytes count.
     pub fn set_host_name(&mut self, name: &str) {
@@ -1216,12 +1221,24 @@ impl Screen {
         }
     }
 
+    /// XTMODKEYS, of which only the resource 4 is here. Without any parameter all go back to how they were, and so does
+    /// one without a value.
+    fn modify_keys(&mut self, params: &Params) {
+        if matches!(params.get(0), 0 | 4) {
+            let value = if params.get(0) == 4 { params.get(1) } else { 0 };
+            if value <= 2 {
+                self.modes.modify_other_keys = value as u8;
+            }
+        }
+    }
+
     /// RIS.
     fn reset(&mut self) {
         let fresh = Term::new(self.cols, self.rows, self.main.max_history());
         let old = std::mem::replace(self, fresh.screen);
         self.events = old.events;
         self.host = old.host;
+        self.main.follow(&old.main);
         if !old.title.is_empty() {
             self.events.push(Event::Title(String::new()));
         }
@@ -1236,6 +1253,7 @@ impl Screen {
         self.modes.autowrap = true;
         self.modes.application_keypad = false;
         self.modes.application_cursor = false;
+        self.modes.modify_other_keys = 0;
         // Its specification says so.
         self.modes.grapheme_clusters = false;
         // Or nothing would be shown any more.
@@ -1736,6 +1754,12 @@ impl Actions for Screen {
             (b'?', b'u') => {
                 let flags = self.grid().kitty_keyboard();
                 self.reply(format!("\x1b[?{flags}u"));
+            }
+            (b'>', b'm') => self.modify_keys(params),
+            (b'>', b'n') if params.get(0) == 4 => self.modes.modify_other_keys = 0,
+            (b'?', b'm') if params.get(0) == 4 => {
+                let value = self.modes.modify_other_keys;
+                self.reply(format!("\x1b[>4;{value}m"));
             }
             (b'?', b'W') if params.get(0) == 5 => {
                 for (col, stop) in self.tabs.iter_mut().enumerate() {

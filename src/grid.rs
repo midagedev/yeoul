@@ -51,6 +51,8 @@ pub struct Grid {
     /// The visible rows.
     screen: VecDeque<Line>,
     max_history: usize,
+    /// How many rows have left the scrollback for good.
+    dropped: u64,
     pub(crate) cursor: Cursor,
     pub(crate) saved: Cursor,
     /// DECOM as DECSC saved it.
@@ -71,6 +73,7 @@ impl Grid {
             history: VecDeque::new(),
             screen,
             max_history,
+            dropped: 0,
             cursor: Cursor::default(),
             saved: Cursor::default(),
             saved_origin: false,
@@ -82,6 +85,19 @@ impl Grid {
     #[must_use]
     pub fn history_len(&self) -> usize {
         self.history.len()
+    }
+
+    /// How many rows the scrollback no longer has: those that were pushed out at its limit or cleared. A row that is
+    /// `n` rows from the oldest one kept therefore stays number `dropped_rows() + n` while others come and go, until a
+    /// change of the width wraps the text anew.
+    #[must_use]
+    pub fn dropped_rows(&self) -> u64 {
+        self.dropped
+    }
+
+    /// Goes on with the count of a grid that this one takes the place of.
+    pub(crate) fn follow(&mut self, old: &Grid) {
+        self.dropped = old.dropped + old.history.len() as u64;
     }
 
     /// A row: `0..rows` are visible, `-1` is the newest one in the scrollback.
@@ -170,6 +186,7 @@ impl Grid {
     fn trim_history(&mut self) {
         while self.history.len() > self.max_history {
             self.history.pop_front();
+            self.dropped += 1;
         }
     }
 
@@ -177,7 +194,13 @@ impl Grid {
         self.max_history
     }
 
+    pub(crate) fn set_max_history(&mut self, max_history: usize) {
+        self.max_history = max_history;
+        self.trim_history();
+    }
+
     pub(crate) fn clear_history(&mut self) {
+        self.dropped += self.history.len() as u64;
         self.history.clear();
     }
 
@@ -198,6 +221,7 @@ impl Grid {
             if let Some(mut line) = self.screen.pop_front() {
                 if self.history.len() == self.max_history {
                     self.history.pop_front();
+                    self.dropped += 1;
                 }
                 self.history.push_back(Packed::new(&line));
                 line.clear(style);

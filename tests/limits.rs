@@ -82,7 +82,8 @@ fn what_a_program_can_repeat() {
     stays_the_same(300, |_| "\x1b[>5u".to_owned());
     stays_the_same(300, |_| "\x1b[?1049h\x1b[>5u\x1b[?1049l\x1b[>5u".to_owned());
     stays_the_same(100, |round| format!("\x1b]2;{round}\x07\x1b[22t"));
-    stays_the_same(100, |_| "line\r\n".to_owned());
+    // As many as it takes for the count of dropped rows to be of one length too.
+    stays_the_same(5000, |_| "line\r\n".to_owned());
     // Queries that nobody waits for.
     stays_the_same(100, |_| "\x1b[c\x1b[6n\x07".to_owned());
 }

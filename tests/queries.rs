@@ -381,3 +381,22 @@ fn a_string_full_of_questions() {
     let all: String = (0..256).map(|index| format!(";{index};?")).collect();
     assert_eq!(term.feed(format!("\x1b]4{all}\x07").as_bytes()).len(), 256);
 }
+
+#[test]
+fn modify_other_keys() {
+    let mut term = Term::new(20, 2, 0);
+    let mut ask = |input: &str| {
+        let events = term.feed(format!("{input}\x1b[?4m").as_bytes());
+        (term.modes().modify_other_keys, events)
+    };
+    let answer = |value| (value, vec![Event::Reply(format!("\x1b[>4;{value}m"))]);
+    assert_eq!(ask(""), answer(0));
+    assert_eq!(ask("\x1b[>4;2m"), answer(2));
+    // Another resource, and a value that there isn't.
+    assert_eq!(ask("\x1b[>1;1m\x1b[>4;9m"), answer(2));
+    assert_eq!(ask("\x1b[>4m"), answer(0));
+    assert_eq!(ask("\x1b[>4;1m"), answer(1));
+    assert_eq!(ask("\x1b[>4n"), answer(0));
+    assert_eq!(ask("\x1b[>4;1m\x1b[>m"), answer(0));
+    assert_eq!(ask("\x1b[>4;1m\x1b[!p"), answer(0));
+}

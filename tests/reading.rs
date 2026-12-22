@@ -129,3 +129,39 @@ fn cells_know_how_many_are_left() {
         assert!(cells.next().is_none() && cells.next().is_none());
     });
 }
+
+#[test]
+fn dropped_rows_number_the_scrollback() {
+    let mut term = Term::new(10, 2, 3);
+    term.feed(b"a\r\nb\r\nc\r\nd\r\ne");
+    // Three rows went up, and all have room.
+    assert_eq!(
+        (term.grid().dropped_rows(), term.grid().history_len()),
+        (0, 3)
+    );
+    term.feed(b"\r\nf\r\ng");
+    assert_eq!(
+        (term.grid().dropped_rows(), term.grid().history_len()),
+        (2, 3)
+    );
+    assert_eq!(term.row(-3).unwrap().text(), "c");
+    term.set_scrollback(1);
+    assert_eq!(
+        (term.grid().dropped_rows(), term.grid().history_len()),
+        (4, 1)
+    );
+    assert_eq!(term.row(-1).unwrap().text(), "e");
+    term.feed(b"\x1b[3J");
+    assert_eq!(
+        (term.grid().dropped_rows(), term.grid().history_len()),
+        (5, 0)
+    );
+    // The count goes on after a full reset.
+    term.feed(b"\r\nh\x1bc");
+    assert_eq!(
+        (term.grid().dropped_rows(), term.grid().history_len()),
+        (6, 0)
+    );
+    term.feed(b"1\r\n2\r\n3");
+    assert_eq!(term.grid().history_len(), 1);
+}
