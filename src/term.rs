@@ -1047,8 +1047,57 @@ impl Screen {
         }
     }
 
-    /// REP, once: `ch` comes again, but isn't translated again.
-    fn repeat(&mut self, ch: char) {
+    /// REP: `ch` comes `count` more times, but isn't translated again.
+    fn repeat(&mut self, ch: char, count: usize) {
+        self.repeat_once(ch);
+        // A few bytes ask for as many as 65,535, so what they come to matters.
+        let clusters = self.modes.grapheme_clusters;
+        let bytes = ch.len_utf8();
+        let mut text = [0; 256];
+        let text = &mut text[..256 / bytes * bytes];
+        for copy in text.chunks_exact_mut(bytes) {
+            ch.encode_utf8(copy);
+        }
+        if char_width(ch) == 0 || clusters && cluster::apart(text) < text.len() {
+            for _ in 1..count {
+                self.repeat_once(ch);
+            }
+            return;
+        }
+        let mut left = count - 1;
+        let mut drawn = true;
+        while left > 0 {
+            let limit = self.end();
+            let Cursor {
+                col,
+                pen,
+                pending_wrap,
+                ..
+            } = *self.cursor();
+            if !pending_wrap && !self.modes.insert {
+                let text = &text[..text.len().min(left * bytes)];
+                let line = self.grid().cursor_line();
+                let (len, end) = line.put_text(col, limit, text, Style::new(pen));
+                if len > 0 {
+                    self.advance(end - col, limit);
+                    left -= len / bytes;
+                    drawn = true;
+                    continue;
+                }
+            }
+            drawn = self.put_or_stack(ch);
+            left -= 1;
+            if pending_wrap && !self.modes.autowrap {
+                // The rest only does the same to the last column again.
+                break;
+            }
+        }
+        if clusters && count > 1 {
+            self.start_cluster(cluster::class(ch), drawn);
+        }
+    }
+
+    fn repeat_once(&mut self, ch: char) {
         if !self.modes.grapheme_clusters {
             self.put_or_stack(ch);
             return;
@@ -1542,9 +1591,7 @@ impl Screen {
             b'Z' => self.tab_back(count),
             b'b' => {
                 if let Some(ch) = self.last_printed {
-                    for _ in 0..count {
-                        self.repeat(ch);
-                    }
+                    self.repeat(ch, count);
                 }
             }
             b'c' if params.get(0) == 0 => {
