@@ -643,4 +643,11 @@ pub const CASES: &[Case] = &[
                  alone. That is what xterm.js 6.0.0 does, and what programs that run in it are used to. The other \
                  library does it for EL and not for ED.",
     },
+    Case {
+        number: 56,
+        title: "A program can ask for modifyOtherKeys",
+        size: (4, 1),
+        steps: &[Feed("\x1b[>4;2m\x1b[?4m")],
+        reason: "ctlseqs, XTMODKEYS and XTQMODKEYS. The other library keeps the setting for its host and doesn't answer.",
+    },
 ];

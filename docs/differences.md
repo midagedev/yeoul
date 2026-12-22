@@ -1049,6 +1049,24 @@ alacritty_terminal:
      cursor (1, 1, false)
 ```
 
+## 56. A program can ask for modifyOtherKeys
+
+ctlseqs, XTMODKEYS and XTQMODKEYS. The other library keeps the setting for its host and doesn't answer.
+
+```text
+input: 4x1 "\x1b[>4;2m\x1b[?4m"
+
+here:
+   0 |    |
+     cursor (0, 0, false)
+     events: reply "\u{1b}[>4;2m"
+
+alacritty_terminal:
+   0 |    |
+     cursor (0, 0, false)
+     events: 
+```
+
 ## The same in both, without a reference
 
 A comparison can't question what both do. In these cases no document was found that asks for it, and the behaviour here
