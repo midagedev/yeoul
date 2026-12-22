@@ -43,3 +43,31 @@ Rattle refused nothing that the library uses. These rules come from its descript
   saturate at 65535, and sums of them are made as `usize`.
 - **Edition 2024**, which is the dialect's default.
 - **Lints and tests are for `cargo` only.** Rattle ignores `allow` and the like. The test suites weren't built with it.
+
+## WebAssembly
+
+Rattle itself makes no WebAssembly. [rattle-wasm](https://github.com/mikamika06/rattle-wasm) is an unofficial backend by
+someone else that reads the compiler's MIR. Nothing proves its output, nor what `wasm-opt` makes of it: the comparison
+below is all there is. With its v0.1.0:
+
+```text
+export RATTLE_HOME=/opt/rattle RATTLE_WASM=rattle-wasm-v0.1.0-x86_64-linux
+bash tools/wasm-build.sh screen.wasm
+bash tools/wasm-optimise.sh screen.wasm screen.opt.wasm
+bash tools/screen-states.sh inputs bash tools/wasm-screen.sh screen.opt.wasm > wasm.txt
+cmp rustc.txt wasm.txt
+```
+
+The first script needs x86-64 Linux, the second one Binaryen's `wasm-opt` (132 here), the third one Node (24 here). For
+300 inputs both modules gave the same bytes as `rustc`.
+
+They are a lot slower than a native build, by about 8 to 10 times after `wasm-opt`. The backend compiles MIR as it is, as
+Rattle's own `--baseline` does, without the passes that a native build has:
+
+- Each `next` of an iterator, closure and comparison through a trait is a call, and iterators live in memory. `wasm-opt`
+  inlines many of the calls.
+- Each checked index first writes where it is in the source, 16 bytes, to the stack in memory, in case it panics.
+  `wasm-opt` leaves these writes, a third of the time of a small loop over bytes.
+
+So the loops that see every byte are plain ones over slices, with patterns in place of `contains` and closures. A native
+build is slightly faster for it.
