@@ -238,7 +238,7 @@ export class TerminalView {
     thumb.style.cssText = 'position:absolute;top:0;right:2px;width:6px;border-radius:3px;opacity:0;transition:opacity .2s;z-index:2;cursor:default'
     root.append(canvas)
     if (this.settings.interactive) root.append(field, thumb)
-    else root.style.cursor = ''
+    else root.style.cursor = root.style.touchAction = ''
 
     this.#ratio = devicePixelRatio || 1
     this.#painter = new Painter(this.#context, this.#measure(), readTheme(this.settings.theme))

@@ -318,24 +318,25 @@ test('a view that isn\'t interactive draws, and leaves keys, pointer and focus t
     host.append(quiet.element)
     field.focus()
     quiet.write('\x1b[?1003;1006h' + 'line\r\n'.repeat(30))
-    Object.assign(window, { quiet, log })
+    Object.assign(window, { quiet, log, field })
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
     return { fields: quiet.element.querySelectorAll('textarea').length, history: quiet.info.history }
   })
   expect(made).toEqual({ fields: 0, history: 21 })
+  await page.keyboard.type('a')
   await page.mouse.move(60, 60)
   await page.mouse.down()
   await page.mouse.move(90, 90)
   await page.mouse.up()
   await page.mouse.wheel(0, -300)
-  await page.keyboard.type('a')
+  await page.keyboard.type('b')
   const after = await page.evaluate(() => {
-    const { quiet, log } = window as unknown as { quiet: typeof window.demo.view; log: string[] }
+    const { quiet, log, field } = window as unknown as { quiet: typeof window.demo.view; log: string[]; field: HTMLInputElement }
     const offset = quiet.info.offset
     quiet.scrollBy(-5)
-    const result = { offset, moved: quiet.info.offset, log, active: document.activeElement?.tagName, selected: quiet.hasSelection }
+    const result = { offset, moved: quiet.info.offset, log, typed: field.value, focused: quiet.element.contains(document.activeElement), selected: quiet.hasSelection }
     quiet.dispose()
     return result
   })
-  expect(after).toEqual({ offset: 0, moved: 5, log: [], active: 'INPUT', selected: false })
+  expect(after).toEqual({ offset: 0, moved: 5, log: [], typed: 'a', focused: false, selected: false })
 })
