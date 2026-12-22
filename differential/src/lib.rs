@@ -58,6 +58,7 @@ pub fn compare_counting(program: &Program, all: bool, stats: &mut Stats) -> Opti
         };
         // What a resize has to keep: the text that is there once the number of rows has changed.
         let mut kept = None;
+        let mut events = Vec::new();
         if let Op::Resize(_, rows) = op {
             let mut before = ours.clone();
             before.resize(ours.cols(), *rows);
@@ -73,7 +74,7 @@ pub fn compare_counting(program: &Program, all: bool, stats: &mut Stats) -> Opti
                 }
                 Avoid::After(_, bytes) => bytes,
             };
-            ours.feed(&before);
+            events.extend(ours.feed(&before));
             theirs.feed(&before);
             stats.compared += 1;
             if let Op::Resize(cols, rows) = op {
@@ -82,11 +83,13 @@ pub fn compare_counting(program: &Program, all: bool, stats: &mut Stats) -> Opti
                 theirs.resize(cols, rows);
             } else {
                 let bytes = op.bytes();
-                ours.feed(&bytes);
+                events.extend(ours.feed(&bytes));
                 theirs.feed(&bytes);
             }
         }
-        let (now, theirs_now) = (Snapshot::of(&ours), theirs.snapshot());
+        let now = Snapshot::of(&ours).with(events);
+        let their_events = theirs.events();
+        let theirs_now = theirs.snapshot().with(their_events);
         if program.scrollback == LARGE
             && kept.is_some_and(|kept| kept != Snapshot::of_main(&ours).lines())
         {

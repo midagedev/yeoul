@@ -28,14 +28,15 @@ impl Case {
         let (cols, rows) = self.size;
         let mut ours = Term::new(cols, rows, 100);
         let mut theirs = Reference::new(cols, rows, 100);
+        let mut events = Vec::new();
         for step in self.steps {
             match step {
                 Feed(text) => {
-                    ours.feed(text.as_bytes());
+                    events.extend(ours.feed(text.as_bytes()));
                     theirs.feed(text.as_bytes());
                 }
                 Raw(bytes) => {
-                    ours.feed(bytes);
+                    events.extend(ours.feed(bytes));
                     theirs.feed(bytes);
                 }
                 Resize(cols, rows) => {
@@ -44,7 +45,11 @@ impl Case {
                 }
             }
         }
-        (Snapshot::of(&ours), theirs.snapshot())
+        let their_events = theirs.events();
+        (
+            Snapshot::of(&ours).with(events),
+            theirs.snapshot().with(their_events),
+        )
     }
 
     fn input(&self) -> String {
@@ -80,6 +85,8 @@ the reference. The references are:
 - **DEC parser**: <https://vt100.net/emu/dec_ansi_parser>.
 - **kitty**: <https://sw.kovidgoyal.net/kitty/keyboard-protocol/>.
 - **Unicode**: the Unicode Standard, section 3.9.
+- **VT100**: the VT100 User Guide, chapter 3, at <https://vt100.net/docs/vt100-ug/chapter3.html>.
+- **OSC 8**: <https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda>.
 
 Entries that say **no reference** are choices: no document says which result is right, and the other library's isn't
 called wrong.
@@ -115,6 +122,26 @@ was chosen or changed to be the same as in the other library:
 - An unknown underline style (`4:9`) is a plain underline.
 - Of a semicolon colour (`38;5;n`), each parameter's first subparameter counts, and an unknown kind of colour skips only
   the number of the kind.
+- DECSCUSR 0 leaves the cursor to the host. ctlseqs has the blinking block for it, as for 1, and calls that the default.
+- An ESC that starts another sequence than ST also ends an OSC string, which then counts.
+- DECSC saves the open hyperlink and DECRC opens it again. SGR 0 leaves it open.
+- An OSC 8 without its second semicolon is ignored.
+
+## Limits
+
+A program can't make this library's memory grow past these. The other library has limits of its own for some, which the
+tests don't reach.
+
+- 30 marks on a character, more are dropped. The Stream-Safe Text Format of Unicode Standard Annex #15 has the number.
+- 32 parameters of up to 65535 and 2 intermediate characters for a sequence.
+- 4096 bytes of an OSC string. The rest is read and dropped.
+- 1024 bytes of a title, and 64 titles on the stack. The oldest goes first.
+- 2083 bytes of a hyperlink's target and 250 of its `id`, the limits that OSC 8 gives for VTE. Text gets no link if one
+  of them is longer.
+- 4096 hyperlinks. Then those that no cell has are dropped, and if fewer than 1024 were, the oldest go until 3072 are
+  left. Their text stays.
+- 256 entries on each screen's stack of kitty keyboard flags. The oldest goes first, as kitty asks.
+- The scrollback is limited in rows by whoever makes the terminal.
 ",
     );
     text
@@ -460,5 +487,76 @@ pub const CASES: &[Case] = &[
                  uses the `unicode-width` crate, with more exceptions. Both use Unicode 18.0.0, and a test compares every \
                  character. Besides U+00AD, the others are U+0605, 070F, 0890, 0891, 08E2, 0D4E, 17A4, 17D8, 2D7F, A8FA, \
                  111C2, 111C3, 113D1, 1193F, 11941, 11A84 to 11A89, 11D46 and 11F02.",
+    },
+    Case {
+        number: 38,
+        title: "The answer to DA",
+        size: (4, 1),
+        steps: &[Feed("\x1b[c\x1b[>c")],
+        reason: "**No reference**: each terminal names itself. Here it is a VT220 with colour: ctlseqs has 62 for the \
+                 VT220 with 22 for \"ANSI color\", and 1 for the VT220 in the secondary answer.",
+    },
+    Case {
+        number: 39,
+        title: "The cursor report counts rows as origin mode does",
+        size: (4, 4),
+        steps: &[Feed("\x1b[2;4r\x1b[?6h\x1b[2H\x1b[6n")],
+        reason: "VT100, CPR: \"The numbering of lines depends on the state of the Origin Mode (DECOM).\" So the report is \
+                 what CUP takes to come back to this row.",
+    },
+    Case {
+        number: 40,
+        title: "The extended cursor report",
+        size: (4, 1),
+        steps: &[Feed("ab\x1b[?6n")],
+        reason: "ctlseqs, DECXCPR: \"The response [row;column] is returned as CSI ? r ; c R\". The other library doesn't \
+                 answer.",
+    },
+    Case {
+        number: 41,
+        title: "RIS resets the title",
+        size: (4, 1),
+        steps: &[Feed("\x1b]2;a\x07\x1bc")],
+        reason: "ctlseqs, RIS, is a \"full reset\". It doesn't speak of the title, so **no reference** for that.",
+    },
+    Case {
+        number: 42,
+        title: "The keyboard query answers with flags that were set without a push",
+        size: (4, 1),
+        steps: &[Feed("\x1b[=5u\x1b[?u")],
+        reason: "kitty: the query is for \"the current values of the flags\".",
+    },
+    Case {
+        number: 43,
+        title: "DECRQM knows modes 47 and 1047",
+        size: (4, 1),
+        steps: &[Feed("\x1b[?47$p")],
+        reason: "VT510, DECRPM: 0 is \"Mode not recognized\" and 2 is \"Reset\", and this library has the modes. Mode 2026 \
+                 (synchronized output) is the reverse: the other library has it and this one doesn't.",
+    },
+    Case {
+        number: 44,
+        title: "What a title is made of",
+        size: (4, 1),
+        steps: &[Raw(b"\x1b]2; a\x7f\xc2\x9b\xff\x07")],
+        reason: "ctlseqs: a text parameter is \"composed of printable characters\", so control characters are left out, and \
+                 the space stays. Ill-formed UTF-8 is U+FFFD, as on the screen. The other library leaves out the space at \
+                 the ends, keeps control characters, and drops a title with ill-formed text or a part of it.",
+    },
+    Case {
+        number: 45,
+        title: "CAN and SUB drop an OSC string",
+        size: (4, 1),
+        steps: &[Feed("\x1b]2;a\x18")],
+        reason: "VT100, CAN: \"If sent during a control sequence, the sequence is immediately terminated and not executed.\"",
+    },
+    Case {
+        number: 46,
+        title: "DECSTR has an effect",
+        size: (4, 2),
+        steps: &[Feed("\x1b[1m\x1b[4h\x1b[!pa\ra")],
+        reason: "VT510, DECSTR, lists what it resets. Two choices: autowrap goes on, which is how this terminal starts, \
+                 while the list has it off, as a VT510 starts; and an open hyperlink is closed, which the list is too old \
+                 for.",
     },
 ];

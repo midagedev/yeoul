@@ -1,13 +1,17 @@
 //! `alacritty_terminal` behind the same interface.
 
 use crate::snapshot::{CellShot, RowShot, Snapshot};
-use alacritty_terminal::event::VoidListener;
+use alacritty_terminal::event::{Event as TheirEvent, EventListener};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Config, Term, TermMode};
-use alacritty_terminal::vte::ansi::{Color as TheirColor, Processor, Timeout};
-use rattle_vt::{Attrs, CellWidth, Color, Modes, Pen};
+use alacritty_terminal::vte::ansi::{
+    Color as TheirColor, CursorShape as TheirShape, CursorStyle as TheirStyle, Processor, Timeout,
+};
+use rattle_vt::{Attrs, CellWidth, Color, CursorShape, CursorStyle, Event, Modes, Pen};
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 
 /// The parser holds back a synchronized update (mode 2026) until a timeout. With none pending it never does.
@@ -43,9 +47,65 @@ impl Dimensions for Size {
     }
 }
 
+#[derive(Default)]
+struct Heard {
+    title: String,
+    events: Vec<Event>,
+}
+
+#[derive(Clone, Default)]
+struct Listener(Rc<RefCell<Heard>>);
+
+impl EventListener for Listener {
+    fn send_event(&self, event: TheirEvent) {
+        let mut heard = self.0.borrow_mut();
+        let title = match event {
+            TheirEvent::Title(title) => title,
+            TheirEvent::ResetTitle => String::new(),
+            TheirEvent::Bell => return heard.events.push(Event::Bell),
+            TheirEvent::PtyWrite(text) => return heard.events.push(Event::Reply(text)),
+            _ => return,
+        };
+        // It also tells of a title that stays the same.
+        if title != heard.title {
+            heard.title.clone_from(&title);
+            heard.events.push(Event::Title(title));
+        }
+    }
+}
+
 pub struct Reference {
-    term: Term<VoidListener>,
+    term: Term<Listener>,
     parser: Processor<NoTimeout>,
+    heard: Listener,
+}
+
+/// Its number for links without an `id` ends like this.
+const NO_ID: &str = "_alacritty";
+
+/// The `id`, if the program gave one, and the target.
+fn link(cell: &Cell) -> Option<(String, String)> {
+    let link = cell.hyperlink()?;
+    let id = if link.id().ends_with(NO_ID) {
+        String::new()
+    } else {
+        link.id().to_owned()
+    };
+    Some((id, link.uri().to_owned()))
+}
+
+fn style(style: TheirStyle) -> Option<CursorStyle> {
+    let shape = match style.shape {
+        TheirShape::Block => CursorShape::Block,
+        TheirShape::Underline => CursorShape::Underline,
+        TheirShape::Beam => CursorShape::Bar,
+        // The default, set below.
+        _ => return None,
+    };
+    Some(CursorStyle {
+        shape,
+        blinking: style.blinking,
+    })
 }
 
 fn color(color: TheirColor) -> Color {
@@ -83,6 +143,7 @@ fn pen(cell: &Cell) -> Pen {
         bg: color(cell.bg),
         underline: cell.underline_color().map_or(Color::Default, color),
         attrs,
+        ..Pen::default()
     }
 }
 
@@ -92,6 +153,7 @@ fn cell(cell: &Cell) -> CellShot {
         ch: if cell.c == '\t' { ' ' } else { cell.c },
         marks: cell.zerowidth().unwrap_or_default().iter().collect(),
         pen: pen(cell),
+        link: link(cell),
         width: if cell.flags.contains(Flags::WIDE_CHAR) {
             CellWidth::Wide
         } else if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
@@ -108,11 +170,18 @@ impl Reference {
         let config = Config {
             scrolling_history: scrollback,
             kitty_keyboard: true,
+            // No program can set this shape, so it stands for the host's own.
+            default_cursor_style: TheirStyle {
+                shape: TheirShape::HollowBlock,
+                blinking: false,
+            },
             ..Config::default()
         };
+        let heard = Listener::default();
         Reference {
-            term: Term::new(config, &Size { cols, rows }, VoidListener),
+            term: Term::new(config, &Size { cols, rows }, heard.clone()),
             parser: Processor::new(),
+            heard,
         }
     }
 
@@ -122,6 +191,11 @@ impl Reference {
 
     pub fn resize(&mut self, cols: usize, rows: usize) {
         self.term.resize(Size { cols, rows });
+    }
+
+    /// The events since the last call.
+    pub fn events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.heard.0.borrow_mut().events)
     }
 
     #[must_use]
@@ -164,6 +238,10 @@ impl Reference {
                 grid.cursor.input_needs_wrap,
             ),
             pen: pen(&grid.cursor.template),
+            link: link(&grid.cursor.template),
+            title: self.heard.0.borrow().title.clone(),
+            style: style(self.term.cursor_style()),
+            events: Vec::new(),
             kitty,
             modes: Modes {
                 bracketed_paste: mode.contains(TermMode::BRACKETED_PASTE),

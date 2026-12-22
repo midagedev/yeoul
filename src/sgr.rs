@@ -6,7 +6,7 @@ use crate::parser::Params;
 /// Applies `CSI ... m` to `pen`.
 pub(crate) fn apply(pen: &mut Pen, params: &Params) {
     if params.len() == 0 {
-        *pen = Pen::default();
+        *pen = pen.plain();
         return;
     }
     let mut at = 0;
@@ -111,7 +111,7 @@ fn simple(pen: &mut Pen, code: u16) {
     // The codes of a palette colour are at most 107, so the difference fits.
     let from = |first: u16, index: u16| Color::Indexed((code - first + index) as u8);
     match code {
-        0 => *pen = Pen::default(),
+        0 => *pen = pen.plain(),
         1 => pen.attrs.insert(Attrs::BOLD),
         2 => pen.attrs.insert(Attrs::DIM),
         3 => pen.attrs.insert(Attrs::ITALIC),

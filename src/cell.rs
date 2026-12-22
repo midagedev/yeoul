@@ -1,5 +1,6 @@
 //! What one screen cell holds.
 
+use crate::link::LinkId;
 use std::fmt;
 use std::ops::BitOr;
 
@@ -120,7 +121,7 @@ impl fmt::Debug for Attrs {
     }
 }
 
-/// Colours and rendition: what SGR sets, for a cell or for the text printed next.
+/// Colours, rendition and hyperlink of a cell or of the text printed next.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Pen {
     /// Foreground.
@@ -131,9 +132,19 @@ pub struct Pen {
     pub underline: Color,
     /// Rendition flags.
     pub attrs: Attrs,
+    /// The hyperlink, which OSC 8 sets and SGR leaves alone.
+    pub link: LinkId,
 }
 
 impl Pen {
+    /// The pen after SGR 0.
+    pub(crate) fn plain(self) -> Pen {
+        Pen {
+            link: self.link,
+            ..Pen::default()
+        }
+    }
+
     /// What an erased cell looks like: only the background colour stays.
     pub(crate) fn erased(self) -> Pen {
         Pen {
@@ -154,6 +165,10 @@ pub enum CellWidth {
     /// The second column of a two-column character. The cell before is always its [`CellWidth::Wide`].
     Continuation,
 }
+
+/// The most marks that a cell keeps. The Unicode Standard Annex #15 has this number in its Stream-Safe Text Format, as
+/// more than any language needs.
+const MAX_MARKS: usize = 30;
 
 /// Boxed so that the many cells without marks stay small.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -192,7 +207,7 @@ impl Cell {
         Cell::new(' ', pen, CellWidth::Single)
     }
 
-    /// Zero-width characters stacked on the base: combining marks, joiners, variation selectors.
+    /// Zero-width characters stacked on the base: combining marks, joiners, variation selectors. At most 30.
     #[must_use]
     pub fn marks(&self) -> &str {
         match &self.marks {
@@ -203,7 +218,11 @@ impl Cell {
 
     pub(crate) fn push_mark(&mut self, mark: char) {
         match &mut self.marks {
-            Some(marks) => marks.0.push(mark),
+            Some(marks) => {
+                if marks.0.chars().count() < MAX_MARKS {
+                    marks.0.push(mark);
+                }
+            }
             None => self.marks = Some(Box::new(Marks(String::from(mark)))),
         }
     }

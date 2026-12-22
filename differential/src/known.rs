@@ -126,6 +126,16 @@ impl Known {
         }
         match op {
             Op::Csi {
+                private: "?",
+                last: 'u',
+                ..
+            } if self.kitty_set => Avoid::Skip(42),
+            Op::Csi {
+                private: "",
+                params,
+                last: 'n',
+            } if params == "6" && shifted_origin => Avoid::Skip(39),
+            Op::Csi {
                 private: "=",
                 last: 'u',
                 ..
@@ -168,6 +178,10 @@ impl Known {
             Op::Escape("D" | "E" | "M") => settle(1),
             Op::Escape("#8") => Avoid::After(4, b"\x1b[r\x1b[H".to_vec()),
             Op::Escape("8") if restores => Avoid::Skip(5),
+            Op::Escape("c") if !term.title().is_empty() => {
+                self.stale = true;
+                Avoid::After(41, b"\x1b]2;\x07".to_vec())
+            }
             Op::Escape("c" | "8" | "(0" | "(B" | ")0" | ")B") => {
                 self.stale = true;
                 Avoid::No

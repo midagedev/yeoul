@@ -75,9 +75,14 @@ fn random_bytes() {
 fn same(cols: usize, rows: usize, input: &str, screen: &[&str]) {
     let mut ours = Term::new(cols, rows, 100);
     let mut theirs = Reference::new(cols, rows, 100);
-    ours.feed(input.as_bytes());
+    let events = ours.feed(input.as_bytes());
     theirs.feed(input.as_bytes());
-    if let Some(what) = Snapshot::of(&ours).difference(&theirs.snapshot()) {
+    if let Some(what) = {
+        let their_events = theirs.events();
+        Snapshot::of(&ours)
+            .with(events)
+            .difference(&theirs.snapshot().with(their_events))
+    } {
         panic!("{input:?}\n{what}");
     }
     let text = ours.text();

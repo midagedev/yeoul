@@ -1,8 +1,10 @@
 //! What the text, controls and sequences do.
 
 use crate::cell::Pen;
+use crate::event::Event;
 use crate::grid::{Charset, Cursor, Grid};
-use crate::modes::Modes;
+use crate::link::{self, Hyperlink, LinkId, Links, Request, Used};
+use crate::modes::{CursorShape, CursorStyle, Modes};
 use crate::parser::{Actions, Params, Parser};
 use crate::row::Row;
 use crate::sgr;
@@ -11,6 +13,10 @@ use crate::width::char_width;
 /// A wide character has to fit in a row.
 const MIN_COLS: usize = 2;
 const TAB: usize = 8;
+/// Longest title in bytes. The rest is cut off.
+const MAX_TITLE: usize = 1024;
+/// How many titles CSI 22 t can put aside. The oldest goes when there are more.
+const MAX_TITLE_STACK: usize = 64;
 
 /// A terminal: feed it bytes, read the screen.
 #[derive(Clone, Debug)]
@@ -34,6 +40,12 @@ struct Screen {
     tabs: Vec<bool>,
     /// The character that REP repeats.
     last_printed: Option<char>,
+    cursor_style: Option<CursorStyle>,
+    title: String,
+    title_stack: Vec<String>,
+    links: Links,
+    /// What this call of `feed` has to return.
+    events: Vec<Event>,
 }
 
 impl Term {
@@ -54,13 +66,22 @@ impl Term {
                 bottom: rows,
                 tabs: (0..cols).map(is_default_tab).collect(),
                 last_printed: None,
+                cursor_style: None,
+                title: String::new(),
+                title_stack: Vec::new(),
+                links: Links::default(),
+                events: Vec::new(),
             },
         }
     }
 
-    /// Applies `bytes`. The result is the same however the input is cut into calls.
-    pub fn feed(&mut self, bytes: &[u8]) {
+    /// Applies `bytes`, and returns what they ask of the host. The screen and the events, taken together, are the same
+    /// however the input is cut into calls.
+    ///
+    /// Nothing is kept for a later call. There is at most one event for each byte, and a title is at most 1024 bytes.
+    pub fn feed(&mut self, bytes: &[u8]) -> Vec<Event> {
         self.parser.feed(&mut self.screen, bytes);
+        std::mem::take(&mut self.screen.events)
     }
 
     /// Changes the size. Long lines of the main screen wrap anew, and the scroll region becomes the whole screen.
@@ -84,6 +105,24 @@ impl Term {
     #[must_use]
     pub fn modes(&self) -> &Modes {
         &self.screen.modes
+    }
+
+    /// The window title that the program set, or an empty string.
+    #[must_use]
+    pub fn title(&self) -> &str {
+        &self.screen.title
+    }
+
+    /// How the cursor should look, or `None` if that is up to the host.
+    #[must_use]
+    pub fn cursor_style(&self) -> Option<CursorStyle> {
+        self.screen.cursor_style
+    }
+
+    /// The hyperlink of a cell or a cursor's pen, as it is now.
+    #[must_use]
+    pub fn hyperlink(&self, link: LinkId) -> Option<&Hyperlink> {
+        self.screen.links.get(link)
     }
 
     /// The scroll region: its first row, and the row after its last one.
@@ -555,7 +594,155 @@ impl Screen {
     /// RIS.
     fn reset(&mut self) {
         let fresh = Term::new(self.cols, self.rows, self.main.max_history());
-        *self = fresh.screen;
+        let old = std::mem::replace(self, fresh.screen);
+        self.events = old.events;
+        if !old.title.is_empty() {
+            self.events.push(Event::Title(String::new()));
+        }
+    }
+
+    /// DECSTR: what VT510, table 5-9, lists. The cursor stays where it is.
+    fn soft_reset(&mut self) {
+        self.modes.cursor_visible = true;
+        self.modes.insert = false;
+        self.modes.origin = false;
+        // The table has autowrap off, as a VT510 starts. Here it goes back to how this terminal starts.
+        self.modes.autowrap = true;
+        self.modes.application_keypad = false;
+        self.modes.application_cursor = false;
+        self.top = 0;
+        self.bottom = self.rows;
+        let grid = self.grid();
+        grid.cursor = Cursor {
+            row: grid.cursor.row,
+            col: grid.cursor.col,
+            pending_wrap: grid.cursor.pending_wrap,
+            ..Cursor::default()
+        };
+        grid.saved = Cursor::default();
+        grid.saved_origin = false;
+    }
+
+    /// DECSCUSR.
+    fn set_cursor_style(&mut self, style: u16) {
+        let shape = match style {
+            0 | 7 => {
+                self.cursor_style = None;
+                return;
+            }
+            1 | 2 => CursorShape::Block,
+            3 | 4 => CursorShape::Underline,
+            5 | 6 => CursorShape::Bar,
+            _ => return,
+        };
+        self.cursor_style = Some(CursorStyle {
+            shape,
+            blinking: style % 2 == 1,
+        });
+    }
+
+    // The host.
+
+    fn reply(&mut self, text: String) {
+        self.events.push(Event::Reply(text));
+    }
+
+    /// CPR and DECXCPR. The rows count from the top margin in origin mode, as they do for CUP.
+    fn report_cursor(&mut self, private: &str) {
+        let Cursor { row, col, .. } = *self.cursor();
+        let first = if self.modes.origin { self.top } else { 0 };
+        self.reply(format!(
+            "\x1b[{private}{};{}R",
+            row.saturating_sub(first) + 1,
+            col + 1
+        ));
+    }
+
+    /// DECRQM.
+    fn report_mode(&mut self, private: bool, mode: u16) {
+        let modes = &self.modes;
+        let set = match (private, mode) {
+            (false, 4) => Some(modes.insert),
+            (false, 20) => Some(modes.linefeed_newline),
+            (true, 1) => Some(modes.application_cursor),
+            (true, 6) => Some(modes.origin),
+            (true, 7) => Some(modes.autowrap),
+            (true, 25) => Some(modes.cursor_visible),
+            (true, 47 | 1047 | 1049) => Some(modes.alt_screen),
+            (true, 1000) => Some(modes.mouse_click),
+            (true, 1002) => Some(modes.mouse_drag),
+            (true, 1003) => Some(modes.mouse_motion),
+            (true, 1004) => Some(modes.focus_reporting),
+            (true, 1005) => Some(modes.mouse_utf8),
+            (true, 1006) => Some(modes.mouse_sgr),
+            (true, 1007) => Some(modes.alternate_scroll),
+            (true, 2004) => Some(modes.bracketed_paste),
+            _ => None,
+        };
+        let value = match set {
+            Some(true) => 1,
+            Some(false) => 2,
+            None => 0,
+        };
+        let mark = if private { "?" } else { "" };
+        self.reply(format!("\x1b[{mark}{mode};{value}$y"));
+    }
+
+    /// The window operations that need no window.
+    fn window(&mut self, params: &Params) {
+        // 1 is the icon's title, which isn't kept.
+        let title = matches!(params.get(1), 0 | 2);
+        match params.get(0) {
+            18 => self.reply(format!("\x1b[8;{};{}t", self.rows, self.cols)),
+            22 if title => {
+                if self.title_stack.len() == MAX_TITLE_STACK {
+                    self.title_stack.remove(0);
+                }
+                self.title_stack.push(self.title.clone());
+            }
+            23 if title => {
+                if let Some(title) = self.title_stack.pop() {
+                    self.set_title(title);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn set_title(&mut self, title: String) {
+        if title != self.title {
+            self.title.clone_from(&title);
+            self.events.push(Event::Title(title));
+        }
+    }
+
+    fn set_link(&mut self, request: Request) {
+        let link = match request {
+            Request::Malformed => return,
+            Request::Close => LinkId::default(),
+            Request::Open(link) => match self.links.find(&link) {
+                Some(id) => id,
+                None => {
+                    if self.links.is_full() {
+                        self.sweep_links();
+                    }
+                    self.links.add(link)
+                }
+            },
+        };
+        self.cursor().pen.link = link;
+    }
+
+    /// Makes room for new links.
+    fn sweep_links(&mut self) {
+        let mut used = Used::none(&self.links);
+        for pen in self.main.pens().chain(self.alt.pens()) {
+            used.mark(pen.link);
+        }
+        let moved = self.links.keep(&used);
+        for pen in self.main.pens().chain(self.alt.pens()) {
+            pen.link = moved.new_id(pen.link);
+        }
     }
 
     /// DECALN.
@@ -601,6 +788,10 @@ impl Screen {
                     }
                 }
             }
+            b'c' if params.get(0) == 0 => {
+                // A VT220 with colour.
+                self.reply(String::from("\x1b[?62;22c"));
+            }
             b'd' => self.address(count - 1, col),
             b'e' => {
                 // Origin mode keeps the cursor between the margins.
@@ -626,6 +817,11 @@ impl Screen {
                 }
             }
             b'm' => sgr::apply(&mut self.cursor().pen, params),
+            b'n' => match params.get(0) {
+                5 => self.reply(String::from("\x1b[0n")),
+                6 => self.report_cursor(""),
+                _ => {}
+            },
             b'r' => {
                 let bottom = match params.get(1) {
                     0 => self.rows,
@@ -634,6 +830,7 @@ impl Screen {
                 self.margins(count, bottom);
             }
             b's' => self.save_cursor(),
+            b't' => self.window(params),
             b'u' => self.restore_cursor(),
             _ => {}
         }
@@ -685,6 +882,7 @@ impl Actions for Screen {
 
     fn control(&mut self, byte: u8) {
         match byte {
+            0x07 => self.events.push(Event::Bell),
             0x08 => {
                 let Cursor { row, col, .. } = *self.cursor();
                 self.move_to(row, col.saturating_sub(1));
@@ -733,8 +931,12 @@ impl Actions for Screen {
     }
 
     fn csi(&mut self, private: u8, params: &Params, intermediates: &[u8], last: u8) {
-        if !intermediates.is_empty() {
-            return;
+        match (private, intermediates, last) {
+            (_, [], _) => {}
+            (0, [b'!'], b'p') => return self.soft_reset(),
+            (0 | b'?', [b'$'], b'p') => return self.report_mode(private != 0, params.get(0)),
+            (0, [b' '], b'q') => return self.set_cursor_style(params.get(0)),
+            _ => return,
         }
         match (private, last) {
             (0, _) => self.plain_csi(params, last),
@@ -742,6 +944,12 @@ impl Actions for Screen {
                 for index in 0..params.len() {
                     self.private_mode(params.get(index), last == b'h');
                 }
+            }
+            (b'>', b'c') if params.get(0) == 0 => self.reply(String::from("\x1b[>1;0;0c")),
+            (b'?', b'n') if params.get(0) == 6 => self.report_cursor("?"),
+            (b'?', b'u') => {
+                let flags = self.grid().kitty_keyboard();
+                self.reply(format!("\x1b[?{flags}u"));
             }
             (b'?', b'W') if params.get(0) == 5 => {
                 for (col, stop) in self.tabs.iter_mut().enumerate() {
@@ -752,4 +960,28 @@ impl Actions for Screen {
             _ => {}
         }
     }
+
+    fn osc(&mut self, text: &[u8], cut: bool) {
+        match text {
+            [b'0' | b'2', b';', title @ ..] => self.set_title(clean_title(title)),
+            // Without its end, the target would be another one.
+            [b'8', b';', ..] if cut => self.set_link(Request::Close),
+            [b'8', b';', rest @ ..] => self.set_link(link::request(rest)),
+            _ => {}
+        }
+    }
+}
+
+/// A title as far as it is kept, without control characters: a host may write it into a sequence of its own.
+fn clean_title(bytes: &[u8]) -> String {
+    let mut title = String::new();
+    for ch in String::from_utf8_lossy(bytes).chars() {
+        if title.len() + ch.len_utf8() > MAX_TITLE {
+            break;
+        }
+        if !ch.is_control() {
+            title.push(ch);
+        }
+    }
+    title
 }

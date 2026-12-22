@@ -44,17 +44,20 @@ fn main() {
     let scrollback = args[1].parse().expect("the scrollback");
     let mut ours = Term::new(cols, rows, scrollback);
     let mut theirs = Reference::new(cols, rows, scrollback);
+    let mut events = Vec::new();
     for step in &args[2..] {
         if let Some((cols, rows)) = size(step) {
             ours.resize(cols, rows);
             theirs.resize(cols, rows);
         } else {
             let bytes = unescape(step);
-            ours.feed(&bytes);
+            events.extend(ours.feed(&bytes));
             theirs.feed(&bytes);
         }
     }
-    let (ours, theirs) = (Snapshot::of(&ours), theirs.snapshot());
+    let their_events = theirs.events();
+    let ours = Snapshot::of(&ours).with(events);
+    let theirs = theirs.snapshot().with(their_events);
     match ours.difference(&theirs) {
         Some(what) => println!("{what}"),
         None => println!("the same\n{}", ours.picture()),

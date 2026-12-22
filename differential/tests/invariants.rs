@@ -2,17 +2,19 @@
 
 use differential::program::{self, Kinds, Op, Random};
 use differential::raw;
-use rattle_vt::{CellWidth, Grid, Term};
+use rattle_vt::{CellWidth, Event, Grid, Term};
 
 const PROGRAMS: u64 = 4_000;
 
 /// Feeds `bytes` in chunks of random sizes, empty ones included.
-fn feed_in_chunks(term: &mut Term, mut bytes: &[u8], random: &mut Random) {
+fn feed_in_chunks(term: &mut Term, mut bytes: &[u8], random: &mut Random) -> Vec<Event> {
+    let mut events = Vec::new();
     while !bytes.is_empty() {
         let (chunk, rest) = bytes.split_at(random.below(6).min(bytes.len()));
-        term.feed(chunk);
+        events.extend(term.feed(chunk));
         bytes = rest;
     }
+    events
 }
 
 fn check_grid(grid: &Grid, cols: usize, rows: usize, scrollback: usize) {
@@ -50,6 +52,16 @@ fn check(term: &Term, scrollback: usize) {
     }
     let (top, bottom) = term.scroll_region();
     assert!(top < bottom && bottom <= rows);
+    for grid in [term.main_grid(), term.grid()] {
+        for line in -(grid.history_len() as isize)..rows as isize {
+            for cell in grid.row(line).expect("a row").cells() {
+                assert_eq!(
+                    cell.pen.link.is_none(),
+                    term.hyperlink(cell.pen.link).is_none()
+                );
+            }
+        }
+    }
 }
 
 /// `Debug` shows every field, also those that the API doesn't.
@@ -65,22 +77,26 @@ fn the_screen_stays_whole_and_cuts_do_not_matter() {
         let (mut term, mut whole, mut cut) = (new(), new(), new());
         let mut random = Random::new(seed);
         let mut pending = Vec::new();
+        // What each of the three told the host.
+        let mut told = [const { Vec::new() }; 3];
         for op in &program.ops {
             if let Op::Resize(cols, rows) = *op {
-                whole.feed(&pending);
-                feed_in_chunks(&mut cut, &pending, &mut random);
+                told[1].extend(whole.feed(&pending));
+                told[2].extend(feed_in_chunks(&mut cut, &pending, &mut random));
                 pending.clear();
                 for term in [&mut term, &mut whole, &mut cut] {
                     term.resize(cols, rows);
                 }
             } else {
-                term.feed(&op.bytes());
+                told[0].extend(term.feed(&op.bytes()));
                 pending.extend(op.bytes());
             }
             check(&term, program.scrollback);
         }
-        whole.feed(&pending);
-        feed_in_chunks(&mut cut, &pending, &mut random);
+        told[1].extend(whole.feed(&pending));
+        told[2].extend(feed_in_chunks(&mut cut, &pending, &mut random));
+        assert_eq!(told[0], told[1], "seed {seed}: {program:?}");
+        assert_eq!(told[0], told[2], "seed {seed}: {program:?}");
         assert_eq!(state(&whole), state(&term), "seed {seed}: {program:?}");
         assert_eq!(state(&cut), state(&term), "seed {seed}: {program:?}");
     }
@@ -91,12 +107,18 @@ fn cuts_do_not_matter_in_random_bytes() {
     for seed in 0..20_000 {
         let bytes = raw::random(seed).concat();
         let mut whole = Term::new(7, 3, 5);
-        whole.feed(&bytes);
+        let events = whole.feed(&bytes);
         check(&whole, 5);
         for at in 0..=bytes.len() {
             let mut cut = Term::new(7, 3, 5);
-            cut.feed(&bytes[..at]);
-            cut.feed(&bytes[at..]);
+            let mut cut_events = cut.feed(&bytes[..at]);
+            cut_events.extend(cut.feed(&bytes[at..]));
+            assert_eq!(
+                cut_events,
+                events,
+                "{:?} at {at}",
+                bytes.escape_ascii().to_string()
+            );
             assert_eq!(
                 state(&cut),
                 state(&whole),

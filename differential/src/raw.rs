@@ -1,12 +1,13 @@
 //! Random bytes, for the parser: malformed sequences, strings, cut and ill-formed UTF-8.
 //!
 //! The bytes are drawn so that the only complete sequence that does anything is SGR. The screen is large enough for
-//! no line to end, so the differences of `known.rs` can't show. The byte 0x9C is left out, as it is difference 29.
+//! no line to end, so the differences of `known.rs` can't show. The byte 0x9C is left out, as it is difference 29. Titles
+//! are compared without what difference 44 is about.
 
 use crate::program::Random;
 use crate::reference::Reference;
 use crate::snapshot::Snapshot;
-use rattle_vt::{Attrs, Term};
+use rattle_vt::{Attrs, Event, Term};
 
 const PIECES: [&[u8]; 58] = [
     b"\x1b",
@@ -86,15 +87,34 @@ fn printed_replacement(before: &Term, after: &Term) -> bool {
             .is_some_and(|row| row.cells()[col - 1].ch == char::REPLACEMENT_CHARACTER)
 }
 
+/// Titles without control characters and without space around them, and only if they still change.
+fn plain_titles(events: Vec<Event>) -> (Vec<Event>, String) {
+    let mut last = String::new();
+    let mut out = Vec::new();
+    for event in events {
+        if let Event::Title(title) = event {
+            let kept: String = title.chars().filter(|ch| !ch.is_control()).collect();
+            if kept.trim() != last {
+                last = kept.trim().to_owned();
+                out.push(Event::Title(last.clone()));
+            }
+        } else {
+            out.push(event);
+        }
+    }
+    (out, last)
+}
+
 /// What differs, if anything, on an empty screen of 400 by 2.
 #[must_use]
 pub fn compare(bytes: &[u8]) -> Option<String> {
     let mut ours = Term::new(400, 2, 0);
     let mut theirs = Reference::new(400, 2, 0);
+    let (mut events, mut their_events) = (Vec::new(), Vec::new());
     // The last two show whether a sequence is still open.
     for &byte in bytes.iter().chain(b"mx") {
         let before = ours.clone();
-        ours.feed(&[byte]);
+        let new = ours.feed(&[byte]);
         // 27: a byte that could be a C1 control where no character goes on.
         if (0x80..0xa0).contains(&byte) && printed_replacement(&before, &ours) {
             ours = before;
@@ -105,13 +125,28 @@ pub fn compare(bytes: &[u8]) -> Option<String> {
         if double(&ours) && !double(&before) {
             return None;
         }
+        events.extend(new);
         theirs.feed(&[byte]);
+        their_events.extend(theirs.events());
+        // 45: a title that CAN or SUB interrupts.
+        if matches!(byte, 0x18 | 0x1a) && events.len() != their_events.len() {
+            return None;
+        }
     }
     // 30: a colour component over 255.
     if bytes.windows(4).any(|part| part == b"8;2;") {
         return None;
     }
-    Snapshot::of(&ours).difference(&theirs.snapshot())
+    // 44: a title with ill-formed text.
+    let ill_formed = |event: &Event| matches!(event, Event::Title(title) if title.contains(char::REPLACEMENT_CHARACTER));
+    if events.iter().any(ill_formed) {
+        return None;
+    }
+    let shot = |snapshot: Snapshot, events| {
+        let (events, title) = plain_titles(events);
+        Snapshot { title, ..snapshot }.with(events)
+    };
+    shot(Snapshot::of(&ours), events).difference(&shot(theirs.snapshot(), their_events))
 }
 
 /// Removes pieces for as long as `differs` holds.

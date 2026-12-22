@@ -1,12 +1,17 @@
 //! Everything both terminals keep, in one form.
 
-use rattle_vt::{Attrs, CellWidth, Color, Grid, Pen, Term};
+use rattle_vt::{Attrs, CellWidth, Color, CursorStyle, Event, Grid, LinkId, Pen, Term};
+
+/// The `id`, which may be empty, and the target.
+pub type Link = Option<(String, String)>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CellShot {
     pub ch: char,
     pub marks: String,
+    /// Without the link, which each side numbers in its own way.
     pub pen: Pen,
+    pub link: Link,
     pub width: CellWidth,
 }
 
@@ -25,6 +30,11 @@ pub struct Snapshot {
     /// Row, column, pending wrap.
     pub cursor: (usize, usize, bool),
     pub pen: Pen,
+    pub link: Link,
+    pub title: String,
+    pub style: Option<CursorStyle>,
+    /// Those that [`Snapshot::with`] added.
+    pub events: Vec<Event>,
     pub kitty: u8,
     pub modes: rattle_vt::Modes,
 }
@@ -35,6 +45,27 @@ fn color(color: Color) -> String {
         Color::Indexed(index) => format!("{index}"),
         Color::Rgb(red, green, blue) => format!("#{red:02x}{green:02x}{blue:02x}"),
     }
+}
+
+fn unlinked(pen: Pen) -> Pen {
+    Pen {
+        link: LinkId::default(),
+        ..pen
+    }
+}
+
+fn link(term: &Term, pen: Pen) -> Link {
+    let link = term.hyperlink(pen.link)?;
+    Some((link.id.clone(), link.uri.clone()))
+}
+
+fn events(events: &[Event]) -> String {
+    let one = |event: &Event| match event {
+        Event::Title(title) => format!("title {title:?}"),
+        Event::Bell => String::from("bell"),
+        Event::Reply(reply) => format!("reply \"{}\"", reply.escape_debug()),
+    };
+    events.iter().map(one).collect::<Vec<_>>().join(", ")
 }
 
 fn pen(pen: Pen) -> String {
@@ -138,7 +169,8 @@ impl Snapshot {
                     .map(|cell| CellShot {
                         ch: cell.ch,
                         marks: cell.marks().to_owned(),
-                        pen: cell.pen,
+                        pen: unlinked(cell.pen),
+                        link: link(term, cell.pen),
                         width: cell.width,
                     })
                     .collect(),
@@ -151,10 +183,32 @@ impl Snapshot {
             rows,
             history,
             cursor: (cursor.row, cursor.col, cursor.pending_wrap),
-            pen: cursor.pen,
+            pen: unlinked(cursor.pen),
+            link: link(term, cursor.pen),
+            title: term.title().to_owned(),
+            style: term.cursor_style(),
+            events: Vec::new(),
             kitty: grid.kitty_keyboard(),
             modes: *term.modes(),
         }
+    }
+
+    /// The same with what happened on the way.
+    #[must_use]
+    pub fn with(self, events: Vec<Event>) -> Snapshot {
+        Snapshot { events, ..self }
+    }
+
+    /// The links of the cells, in order, each once in a row.
+    fn links(&self) -> Vec<&str> {
+        let mut links: Vec<&str> = self
+            .rows
+            .iter()
+            .flat_map(|row| &row.cells)
+            .map(|cell| cell.link.as_ref().map_or("-", |(_, uri)| uri))
+            .collect();
+        links.dedup();
+        links
     }
 
     /// The rows as pictures: `<` is the second half of a wide character, `_` a coloured blank.
@@ -185,6 +239,15 @@ impl Snapshot {
         if self.pen != other.pen {
             text.push_str(&format!("     pen: {}\n", pen(self.pen)));
         }
+        if self.style != other.style {
+            text.push_str(&format!("     cursor style: {:?}\n", self.style));
+        }
+        if self.links() != other.links() {
+            text.push_str(&format!("     links: {}\n", self.links().join(" ")));
+        }
+        if self.events != other.events {
+            text.push_str(&format!("     events: {}\n", events(&self.events)));
+        }
         text
     }
 
@@ -201,6 +264,19 @@ impl Snapshot {
                 self.modes, theirs.modes
             ));
         }
+        if self.events != theirs.events {
+            what.push_str(&format!(
+                "events\n ours   {}\n theirs {}\n",
+                events(&self.events),
+                events(&theirs.events)
+            ));
+        }
+        if (&self.title, self.style, &self.link) != (&theirs.title, theirs.style, &theirs.link) {
+            what.push_str(&format!(
+                "title, style, link\n ours   {:?} {:?} {:?}\n theirs {:?} {:?} {:?}\n",
+                self.title, self.style, self.link, theirs.title, theirs.style, theirs.link
+            ));
+        }
         if self.kitty != theirs.kitty {
             what.push_str(&format!("kitty {} / {}\n", self.kitty, theirs.kitty));
         }
@@ -215,16 +291,18 @@ impl Snapshot {
                 for (col, (a, b)) in a.cells.iter().zip(&b.cells).enumerate() {
                     if a != b {
                         what.push_str(&format!(
-                            "cell {},{col}: {:?}+{:?} {:?} {} / {:?}+{:?} {:?} {}\n",
+                            "cell {},{col}: {:?}+{:?} {:?} {} {:?} / {:?}+{:?} {:?} {} {:?}\n",
                             index as isize - self.history as isize,
                             a.ch,
                             a.marks,
                             a.width,
                             pen(a.pen),
+                            a.link,
                             b.ch,
                             b.marks,
                             b.width,
-                            pen(b.pen)
+                            pen(b.pen),
+                            b.link
                         ));
                     }
                 }

@@ -1,14 +1,16 @@
 //! Bytes to text, controls and sequences.
 //!
 //! The state machine is the one of DEC's terminals as described at <https://vt100.net/emu/dec_ansi_parser>, with
-//! these changes: text is UTF-8, so C1 controls exist only in their 7-bit form; a colon separates subparameters; and
-//! strings (OSC, DCS, SOS, PM, APC) are skipped, as nothing in them changes the screen.
+//! these changes: text is UTF-8, so C1 controls exist only in their 7-bit form; a colon separates subparameters; CAN and
+//! SUB drop an OSC string; and the other strings (DCS, SOS, PM, APC) are skipped.
 //!
 //! All state between bytes is in [`Parser`], so it makes no difference how the input is cut into chunks.
 
 /// How many parameters of a sequence are kept. The rest are dropped, and the sequence still runs.
 pub(crate) const MAX_PARAMS: usize = 32;
 const MAX_INTERMEDIATES: usize = 2;
+/// How many bytes of an OSC string are kept.
+pub(crate) const MAX_OSC: usize = 4096;
 
 /// The parameters of a control sequence. A missing one is 0.
 #[derive(Clone, Copy, Debug)]
@@ -129,6 +131,8 @@ pub(crate) trait Actions {
     fn escape(&mut self, intermediates: &[u8], last: u8);
     /// A control sequence. `private` is one of `<=>?`, or 0.
     fn csi(&mut self, private: u8, params: &Params, intermediates: &[u8], last: u8);
+    /// An OSC string without its controls. `cut` says that more came than was kept.
+    fn osc(&mut self, text: &[u8], cut: bool);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,6 +175,8 @@ pub(crate) struct Parser {
     private: u8,
     params: Params,
     intermediates: Intermediates,
+    osc: Vec<u8>,
+    osc_cut: bool,
 }
 
 impl Parser {
@@ -181,6 +187,8 @@ impl Parser {
             private: 0,
             params: Params::new(),
             intermediates: Intermediates::new(),
+            osc: Vec::new(),
+            osc_cut: false,
         }
     }
 
@@ -206,7 +214,13 @@ impl Parser {
             return;
         }
         match byte {
-            0x1b => self.enter_escape(),
+            0x1b => {
+                // It starts ST, and any other sequence ends the string too.
+                if self.state == State::Osc {
+                    self.end_osc(actions);
+                }
+                self.enter_escape();
+            }
             // CAN and SUB end any sequence.
             0x18 | 0x1a => {
                 self.state = State::Ground;
@@ -270,11 +284,15 @@ impl Parser {
     fn in_sequence<A: Actions>(&mut self, actions: &mut A, byte: u8) {
         match self.state {
             State::Ground => {}
-            State::Osc => {
-                if byte == 0x07 {
+            State::Osc => match byte {
+                0x07 => {
+                    self.end_osc(actions);
                     self.state = State::Ground;
                 }
-            }
+                0x00..=0x1f => {}
+                _ if self.osc.len() < MAX_OSC => self.osc.push(byte),
+                _ => self.osc_cut = true,
+            },
             State::OtherString => {}
             _ if byte < 0x20 => actions.control(byte),
             // DEL and what isn't ASCII have no meaning inside a sequence.
@@ -285,7 +303,11 @@ impl Parser {
                     self.state = State::EscapeIntermediate;
                 }
                 b'[' => self.state = State::CsiEntry,
-                b']' => self.state = State::Osc,
+                b']' => {
+                    self.osc.clear();
+                    self.osc_cut = false;
+                    self.state = State::Osc;
+                }
                 b'P' | b'X' | b'^' | b'_' => self.state = State::OtherString,
                 _ => self.end_escape(actions, byte),
             },
@@ -331,6 +353,12 @@ impl Parser {
         if !self.intermediates.overflow {
             actions.escape(self.intermediates.as_slice(), last);
         }
+    }
+
+    fn end_osc<A: Actions>(&mut self, actions: &mut A) {
+        actions.osc(&self.osc, self.osc_cut);
+        self.osc.clear();
+        self.osc_cut = false;
     }
 
     fn end_csi<A: Actions>(&mut self, actions: &mut A, last: u8) {
@@ -398,6 +426,12 @@ mod tests {
                 char::from(last)
             ));
         }
+
+        fn osc(&mut self, text: &[u8], cut: bool) {
+            let text = String::from_utf8_lossy(text);
+            self.0
+                .push_str(&format!("<OSC {text}{}>", if cut { " cut" } else { "" }));
+        }
     }
 
     /// The log, checked to be the same for every way to cut the input in two and for single bytes.
@@ -449,11 +483,31 @@ mod tests {
     }
 
     #[test]
-    fn strings_are_skipped() {
-        assert_eq!(log(b"\x1b]0;title\x07x"), "x");
-        assert_eq!(log("\x1b]0;제목\x1b\\x".as_bytes()), "<ESC [] \\>x");
+    fn strings() {
+        assert_eq!(log(b"\x1b]0;title\x07x"), "<OSC 0;title>x");
+        assert_eq!(
+            log("\x1b]0;제\n목\x1b\\x".as_bytes()),
+            "<OSC 0;제목><ESC [] \\>x"
+        );
+        // Another sequence ends it, and CAN drops it.
+        assert_eq!(log(b"\x1b]0;a\x1b[mx"), "<OSC 0;a><CSI 0  [] m>x");
+        assert_eq!(log(b"\x1b]0;a\x18x\x1b]b\x07"), "<18>x<OSC b>");
         assert_eq!(log("\x1bPq\x07한\n\x1b\\x".as_bytes()), "<ESC [] \\>x");
         assert_eq!(log(b"\x1b_Gi=1\x18x"), "<18>x");
+    }
+
+    #[test]
+    fn long_osc_strings_are_cut() {
+        let kept = "a".repeat(MAX_OSC);
+        for more in ["", "b", "bcd"] {
+            let mut parser = Parser::new();
+            let mut log = Log::default();
+            parser.feed(&mut log, format!("\x1b]{kept}{more}").as_bytes());
+            assert_eq!(parser.osc.len(), MAX_OSC);
+            parser.feed(&mut log, b"\x07\x1b]e\x07");
+            let cut = if more.is_empty() { "" } else { " cut" };
+            assert_eq!(log.0, format!("<OSC {kept}{cut}><OSC e>"));
+        }
     }
 
     #[test]

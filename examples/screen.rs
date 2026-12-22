@@ -5,7 +5,7 @@
 //! With several sizes, the input is cut into equal parts and the terminal is resized before each. `--state` prints
 //! everything the library keeps in place of the text, to compare two builds of it.
 
-use rattle_vt::{Attrs, CellWidth, Charset, Color, Cursor, Grid, Term};
+use rattle_vt::{Attrs, CellWidth, Charset, Color, Cursor, Event, Grid, LinkId, Term};
 use std::process::ExitCode;
 
 fn size(text: &str) -> Option<(usize, usize)> {
@@ -21,7 +21,22 @@ fn color(color: Color) -> String {
     }
 }
 
-fn print_cursor(name: &str, cursor: &Cursor) {
+fn link(term: &Term, link: LinkId) -> String {
+    match term.hyperlink(link) {
+        Some(link) => format!(" link {:?} {:?}", link.id, link.uri),
+        None => String::new(),
+    }
+}
+
+fn print_event(event: &Event) {
+    match event {
+        Event::Title(title) => println!("title {title:?}"),
+        Event::Bell => println!("bell"),
+        Event::Reply(reply) => println!("reply {reply:?}"),
+    }
+}
+
+fn print_cursor(term: &Term, name: &str, cursor: &Cursor) {
     let mut sets = String::new();
     for set in cursor.charsets {
         sets.push(if set == Charset::LineDrawing {
@@ -31,7 +46,7 @@ fn print_cursor(name: &str, cursor: &Cursor) {
         });
     }
     println!(
-        "{name} {} {} {} pen {} {} {} {:?} sets {sets} {} {:?}",
+        "{name} {} {} {} pen {} {} {} {:?} sets {sets} {} {:?}{}",
         cursor.row,
         cursor.col,
         cursor.pending_wrap,
@@ -41,20 +56,21 @@ fn print_cursor(name: &str, cursor: &Cursor) {
         cursor.pen.attrs,
         cursor.active_charset,
         cursor.single_shift,
+        link(term, cursor.pen.link),
     );
 }
 
-fn print_grid(name: &str, grid: &Grid, rows: usize) {
+fn print_grid(term: &Term, name: &str, grid: &Grid) {
     println!(
-        "{name} history {} kitty {} saved origin {}",
+        "{name} history {} kitty {:?} saved origin {}",
         grid.history_len(),
-        grid.kitty_keyboard(),
+        grid.kitty_stack(),
         grid.saved_origin()
     );
-    print_cursor("cursor", grid.cursor());
-    print_cursor("saved", grid.saved_cursor());
+    print_cursor(term, "cursor", grid.cursor());
+    print_cursor(term, "saved", grid.saved_cursor());
     let first = -(grid.history_len() as isize);
-    for line in first..rows as isize {
+    for line in first..term.rows() as isize {
         let Some(row) = grid.row(line) else {
             println!("no row {line}");
             continue;
@@ -82,10 +98,11 @@ fn print_grid(name: &str, grid: &Grid, rows: usize) {
                 print!(" {:x}", cell.pen.attrs.bits());
             }
             println!(
-                " {} {} {}",
+                " {} {} {}{}",
                 color(cell.pen.fg),
                 color(cell.pen.bg),
-                color(cell.pen.underline)
+                color(cell.pen.underline),
+                link(term, cell.pen.link)
             );
         }
     }
@@ -128,19 +145,24 @@ fn main() -> ExitCode {
     for &(cols, rows) in &sizes {
         term.resize(cols, rows);
         if let Some(part) = parts.next() {
-            term.feed(part);
+            for event in term.feed(part) {
+                if state {
+                    print_event(&event);
+                }
+            }
         }
     }
     if state {
         println!("{} {} {:?}", term.cols(), term.rows(), term.scroll_region());
         println!("{:?}", term.modes());
+        println!("title {:?} cursor {:?}", term.title(), term.cursor_style());
         let stops: Vec<usize> = (0..term.cols())
             .filter(|&col| term.is_tab_stop(col))
             .collect();
         println!("tab stops {stops:?}");
-        print_grid("main", term.main_grid(), term.rows());
+        print_grid(&term, "main", term.main_grid());
         if term.modes().alt_screen {
-            print_grid("alt", term.grid(), term.rows());
+            print_grid(&term, "alt", term.grid());
         }
     } else {
         print!("{}", term.text());

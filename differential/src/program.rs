@@ -15,6 +15,11 @@ pub enum Op {
         params: String,
         last: char,
     },
+    /// OSC, ended by BEL or by ST.
+    Osc {
+        text: String,
+        bell: bool,
+    },
     Resize(usize, usize),
 }
 
@@ -31,6 +36,9 @@ impl Op {
                 params,
                 last,
             } => format!("\x1b[{private}{params}{last}").into_bytes(),
+            Op::Osc { text, bell } => {
+                format!("\x1b]{text}{}", if *bell { "\x07" } else { "\x1b\\" }).into_bytes()
+            }
             Op::Resize(..) => Vec::new(),
         }
     }
@@ -209,6 +217,58 @@ fn mode(random: &mut Random, private: &'static str, all: &[&'static str]) -> Op 
     }
 }
 
+/// What the host hears of, and links.
+fn host(random: &mut Random) -> Op {
+    let (private, params, last) = match random.below(12) {
+        0..=2 => {
+            let text = random.pick(&["0;one", "2;two", "2;", "2;a;b", "0;제목", "1;icon", "2;x"]);
+            return Op::Osc {
+                text: text.to_owned(),
+                bell: random.below(2) == 0,
+            };
+        }
+        3..=6 => {
+            let text = random.pick(&[
+                "8;;",
+                "8;;http://a",
+                "8;;http://b;c",
+                "8;id=1;http://a",
+                "8;id=1;http://b",
+                "8;x=y:id=2;http://a",
+            ]);
+            return Op::Osc {
+                text: text.to_owned(),
+                bell: random.below(2) == 0,
+            };
+        }
+        7 => ("", *random.pick(&[&"5", &"6"]), "n"),
+        8 => {
+            let mode = random.pick(&[
+                "1", "6", "7", "25", "1000", "1002", "1003", "1004", "1005", "1006", "1007",
+                "1049", "2004", "9999",
+            ]);
+            ("?", mode, "$p")
+        }
+        9 => ("", random.pick(&["4", "20", "99"]), "$p"),
+        10 if random.below(2) == 0 => ("?", "", "u"),
+        10 => (
+            "",
+            random.pick(&["18", "22;0", "22;2", "23;0", "23;0"]),
+            "t",
+        ),
+        _ => (
+            "",
+            random.pick(&["", "0", "1", "2", "3", "4", "5", "6"]),
+            " q",
+        ),
+    };
+    Op::Csi {
+        private,
+        params: params.to_owned() + &last[..last.len() - 1],
+        last: char::from(last.as_bytes()[last.len() - 1]),
+    }
+}
+
 fn step(random: &mut Random, kinds: Kinds, cols: usize, rows: usize) -> Op {
     let count = |random: &mut Random, most: usize| match random.below(5) {
         0 => String::new(),
@@ -217,7 +277,8 @@ fn step(random: &mut Random, kinds: Kinds, cols: usize, rows: usize) -> Op {
         _ => (1 + random.below(most + 2)).to_string(),
     };
     match random.below(100) {
-        0..=29 => Op::Text(text(random, kinds)),
+        0..=5 => host(random),
+        6..=29 => Op::Text(text(random, kinds)),
         30..=39 => Op::Control(*random.pick(&[
             &b'\n', &b'\n', &b'\r', &b'\r', &0x08, &b'\t', &0x0b, &0x0e, &0x0f, &0x07,
         ])),

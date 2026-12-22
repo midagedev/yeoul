@@ -14,6 +14,8 @@ the reference. The references are:
 - **DEC parser**: <https://vt100.net/emu/dec_ansi_parser>.
 - **kitty**: <https://sw.kovidgoyal.net/kitty/keyboard-protocol/>.
 - **Unicode**: the Unicode Standard, section 3.9.
+- **VT100**: the VT100 User Guide, chapter 3, at <https://vt100.net/docs/vt100-ug/chapter3.html>.
+- **OSC 8**: <https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda>.
 
 Entries that say **no reference** are choices: no document says which result is right, and the other library's isn't
 called wrong.
@@ -713,6 +715,176 @@ alacritty_terminal:
      cursor (0, 2, false)
 ```
 
+## 38. The answer to DA
+
+**No reference**: each terminal names itself. Here it is a VT220 with colour: ctlseqs has 62 for the VT220 with 22 for "ANSI color", and 1 for the VT220 in the secondary answer.
+
+```text
+input: 4x1 "\x1b[c\x1b[>c"
+
+here:
+   0 |    |
+     cursor (0, 0, false)
+     events: reply "\u{1b}[?62;22c", reply "\u{1b}[>1;0;0c"
+
+alacritty_terminal:
+   0 |    |
+     cursor (0, 0, false)
+     events: reply "\u{1b}[?6c", reply "\u{1b}[>0;2600;1c"
+```
+
+## 39. The cursor report counts rows as origin mode does
+
+VT100, CPR: "The numbering of lines depends on the state of the Origin Mode (DECOM)." So the report is what CUP takes to come back to this row.
+
+```text
+input: 4x4 "\x1b[2;4r\x1b[?6h\x1b[2H\x1b[6n"
+
+here:
+   0 |    |
+   1 |    |
+   2 |    |
+   3 |    |
+     cursor (2, 0, false)
+     events: reply "\u{1b}[2;1R"
+
+alacritty_terminal:
+   0 |    |
+   1 |    |
+   2 |    |
+   3 |    |
+     cursor (2, 0, false)
+     events: reply "\u{1b}[3;1R"
+```
+
+## 40. The extended cursor report
+
+ctlseqs, DECXCPR: "The response [row;column] is returned as CSI ? r ; c R". The other library doesn't answer.
+
+```text
+input: 4x1 "ab\x1b[?6n"
+
+here:
+   0 |ab  |
+     cursor (0, 2, false)
+     events: reply "\u{1b}[?1;3R"
+
+alacritty_terminal:
+   0 |ab  |
+     cursor (0, 2, false)
+     events: 
+```
+
+## 41. RIS resets the title
+
+ctlseqs, RIS, is a "full reset". It doesn't speak of the title, so **no reference** for that.
+
+```text
+input: 4x1 "\x1b]2;a\x07\x1bc"
+
+here:
+   0 |    |
+     cursor (0, 0, false)
+     events: title "a", title ""
+
+alacritty_terminal:
+   0 |    |
+     cursor (0, 0, false)
+     events: title "a"
+```
+
+## 42. The keyboard query answers with flags that were set without a push
+
+kitty: the query is for "the current values of the flags".
+
+```text
+input: 4x1 "\x1b[=5u\x1b[?u"
+
+here:
+   0 |    |
+     cursor (0, 0, false)
+     events: reply "\u{1b}[?5u"
+
+alacritty_terminal:
+   0 |    |
+     cursor (0, 0, false)
+     events: reply "\u{1b}[?0u"
+```
+
+## 43. DECRQM knows modes 47 and 1047
+
+VT510, DECRPM: 0 is "Mode not recognized" and 2 is "Reset", and this library has the modes. Mode 2026 (synchronized output) is the reverse: the other library has it and this one doesn't.
+
+```text
+input: 4x1 "\x1b[?47$p"
+
+here:
+   0 |    |
+     cursor (0, 0, false)
+     events: reply "\u{1b}[?47;2$y"
+
+alacritty_terminal:
+   0 |    |
+     cursor (0, 0, false)
+     events: reply "\u{1b}[?47;0$y"
+```
+
+## 44. What a title is made of
+
+ctlseqs: a text parameter is "composed of printable characters", so control characters are left out, and the space stays. Ill-formed UTF-8 is U+FFFD, as on the screen. The other library leaves out the space at the ends, keeps control characters, and drops a title with ill-formed text or a part of it.
+
+```text
+input: 4x1 "\x1b]2; a\x7f\xc2\x9b\xff\x07"
+
+here:
+   0 |    |
+     cursor (0, 0, false)
+     events: title " a�"
+
+alacritty_terminal:
+   0 |    |
+     cursor (0, 0, false)
+     events: 
+```
+
+## 45. CAN and SUB drop an OSC string
+
+VT100, CAN: "If sent during a control sequence, the sequence is immediately terminated and not executed."
+
+```text
+input: 4x1 "\x1b]2;a\x18"
+
+here:
+   0 |    |
+     cursor (0, 0, false)
+     events: 
+
+alacritty_terminal:
+   0 |    |
+     cursor (0, 0, false)
+     events: title "a"
+```
+
+## 46. DECSTR has an effect
+
+VT510, DECSTR, lists what it resets. Two choices: autowrap goes on, which is how this terminal starts, while the list has it off, as a VT510 starts; and an open hyperlink is closed, which the list is too old for.
+
+```text
+input: 4x2 "\x1b[1m\x1b[4h\x1b[!pa\ra"
+
+here:
+   0 |a   |
+   1 |    |
+     cursor (0, 1, false)
+     pen: fg: bg: ul: {}
+
+alacritty_terminal:
+   0 |aa  |
+   1 |    |
+     cursor (0, 1, false)
+     pen: fg: bg: ul: {"bold"}
+```
+
 ## The same in both, without a reference
 
 A comparison can't question what both do. In these cases no document was found that asks for it, and the behaviour here
@@ -725,3 +897,23 @@ was chosen or changed to be the same as in the other library:
 - An unknown underline style (`4:9`) is a plain underline.
 - Of a semicolon colour (`38;5;n`), each parameter's first subparameter counts, and an unknown kind of colour skips only
   the number of the kind.
+- DECSCUSR 0 leaves the cursor to the host. ctlseqs has the blinking block for it, as for 1, and calls that the default.
+- An ESC that starts another sequence than ST also ends an OSC string, which then counts.
+- DECSC saves the open hyperlink and DECRC opens it again. SGR 0 leaves it open.
+- An OSC 8 without its second semicolon is ignored.
+
+## Limits
+
+A program can't make this library's memory grow past these. The other library has limits of its own for some, which the
+tests don't reach.
+
+- 30 marks on a character, more are dropped. The Stream-Safe Text Format of Unicode Standard Annex #15 has the number.
+- 32 parameters of up to 65535 and 2 intermediate characters for a sequence.
+- 4096 bytes of an OSC string. The rest is read and dropped.
+- 1024 bytes of a title, and 64 titles on the stack. The oldest goes first.
+- 2083 bytes of a hyperlink's target and 250 of its `id`, the limits that OSC 8 gives for VTE. Text gets no link if one
+  of them is longer.
+- 4096 hyperlinks. Then those that no cell has are dropped, and if fewer than 1024 were, the oldest go until 3072 are
+  left. Their text stays.
+- 256 entries on each screen's stack of kitty keyboard flags. The oldest goes first, as kitty asks.
+- The scrollback is limited in rows by whoever makes the terminal.

@@ -5,12 +5,15 @@ a working title.
 
 ```rust
 let mut term = rattle_vt::Term::new(80, 24, 1000);
-term.feed(b"\x1b[1mhello\x1b[0m");
+let events = term.feed(b"\x1b[1mhello\x1b[0m\x1b[6n");
 assert_eq!(term.row(0).unwrap().text(), "hello");
+assert_eq!(events, [rattle_vt::Event::Reply("\x1b[1;6R".into())]);
 ```
 
 `Term` gives you the cells of the main and the alternate screen with colours and attributes, the scrollback, which rows
-wrapped, cursors and modes. The result doesn't depend on how the input is cut into calls of `feed`.
+wrapped, cursors, modes, hyperlinks, the title and the cursor's style. `feed` returns what the host has to do: show a new
+title, ring the bell, and send a reply to the program. The result doesn't depend on how the input is cut into calls of
+`feed`.
 
 The same source compiles with a stable `rustc` and with Rattle; see [docs/rattle.md](docs/rattle.md).
 
@@ -19,14 +22,21 @@ The same source compiles with a stable `rustc` and with Rattle; see [docs/rattle
 UTF-8 text with wide characters and combining marks (Unicode 18.0.0), cursor movement, margins, origin, insert and
 autowrap modes, inserting, deleting and erasing, tab stops, SGR with 256 and 24-bit colours and underline styles, G0 to G3
 with line drawing, DECSC and DECRC, the alternate screen (47, 1047, 1048, 1049), repeat, resizing with reflow, and
-the flags for mouse, focus, paste and keyboard modes, including kitty's.
+the flags for mouse, focus, paste and keyboard modes, including kitty's. Hyperlinks (OSC 8), the cursor's style (DECSCUSR)
+and the soft reset (DECSTR).
+
+It answers DA1, DA2, the status and cursor reports (DSR), DECRQM for the modes it has, the query for kitty's keyboard
+flags and the one for the size in characters (`CSI 18 t`).
+
+Whatever a program writes, the memory in use has a limit; [docs/differences.md](docs/differences.md#limits) has the list.
 
 ## What it doesn't do yet
 
-- Hyperlinks (OSC 8), titles, the bell, and any reply to the program, such as cursor reports.
-- Blinking text, DECSTR, DECSCUSR, selective erase, left and right margins, double-size lines.
+- Answers that depend on the host: its name and version (XTVERSION), colours (OSC 4 and 10 to 12), sizes in pixels, the
+  clipboard (OSC 52).
+- Synchronized output (mode 2026).
+- Blinking text, selective erase, left and right margins, double-size lines.
 - Sixel and other images. Such strings are skipped.
-- A limit on the combining marks of one cell: a program can pile up as many as it likes.
 
 No speed was measured.
 

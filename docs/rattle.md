@@ -21,8 +21,8 @@ bash tools/screen-states.sh inputs ./screen.rattle > rattle.txt
 cmp rustc.txt rattle.txt
 ```
 
-Each input runs at one size and with resizes, once as text and once with `--state`, which prints every cell, both cursors
-of each screen, modes, margins, tab stops and scrollback. The result was the same, byte for byte, with Rattle at commit
+Each input runs at one size and with resizes, once as text and once with `--state`, which prints every event, every cell
+with its hyperlink, both cursors of each screen, modes, margins, tab stops, the title, the cursor's style and scrollback. The result was the same, byte for byte, with Rattle at commit
 `3237c1496bb7566637d2bacf51c67d8c984d4e56`, for its default build and for `-O3`.
 
 That comparison matters because of how the dialect finds methods. A call takes the first method that fits by Rattle's

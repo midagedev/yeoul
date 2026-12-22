@@ -34,7 +34,7 @@ pub struct Cursor {
     pub single_shift: Option<usize>,
 }
 
-/// A stack this deep is a program that pushes in a loop.
+/// A stack this deep is a program that pushes in a loop. The protocol has the oldest entry go then.
 const MAX_KITTY_STACK: usize = 256;
 
 /// A screen, main or alternate.
@@ -104,6 +104,13 @@ impl Grid {
         self.saved_origin
     }
 
+    /// The kitty keyboard flags of this screen that a pop brings back, oldest first, and the ones in force last.
+    /// Empty if none were set.
+    #[must_use]
+    pub fn kitty_stack(&self) -> &[u8] {
+        &self.kitty
+    }
+
     /// The kitty keyboard flags in force on this screen.
     #[must_use]
     pub fn kitty_keyboard(&self) -> u8 {
@@ -138,6 +145,15 @@ impl Grid {
     /// The row the cursor is on.
     pub(crate) fn cursor_line(&mut self) -> &mut Row {
         self.line(self.cursor.row)
+    }
+
+    /// Every pen there is: of the cells and of both cursors.
+    pub(crate) fn pens(&mut self) -> impl Iterator<Item = &mut Pen> {
+        self.lines
+            .iter_mut()
+            .flat_map(|row| row.cells.iter_mut())
+            .map(|cell| &mut cell.pen)
+            .chain([&mut self.cursor.pen, &mut self.saved.pen])
     }
 
     fn trim_history(&mut self) {

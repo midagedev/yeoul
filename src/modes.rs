@@ -59,3 +59,23 @@ impl Default for Modes {
         }
     }
 }
+
+/// The shape of the cursor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CursorShape {
+    /// The whole cell.
+    Block,
+    /// A line below the character.
+    Underline,
+    /// A line before the character.
+    Bar,
+}
+
+/// How the program wants the cursor to look: DECSCUSR, `CSI Ps SP q`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CursorStyle {
+    /// The shape.
+    pub shape: CursorShape,
+    /// Whether it blinks.
+    pub blinking: bool,
+}
