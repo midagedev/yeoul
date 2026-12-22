@@ -147,9 +147,7 @@ fn last_of_any(text: &[u8]) -> Option<char> {
 /// Text that has been checked before, as a `str`.
 #[inline]
 pub(crate) fn checked(text: &[u8]) -> &str {
-    let text = str::from_utf8(text);
-    debug_assert!(text.is_ok());
-    text.unwrap_or("")
+    str::from_utf8(text).unwrap_or("")
 }
 
 /// Adds `ch` to the end of `text`.

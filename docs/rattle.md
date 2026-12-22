@@ -41,6 +41,8 @@ Rattle refused nothing that the library uses. These rules come from its descript
   there; impls for them only partly work. The parser's one generic trait is only implemented for a struct.
 - **No reliance on wrapping.** A release build of `rustc` wraps on overflow and Rattle aborts, so numbers in the input
   saturate at 65535, and sums of them are made as `usize`.
+- **No `assert!` or `panic!` in the library.** Rattle keeps debug assertions, and their message goes to standard error, which
+  in the browser's module becomes an import that the page doesn't have. `check-abi.mjs` fails on it.
 - **Edition 2024**, which is the dialect's default.
 - **Lints and tests are for `cargo` only.** Rattle ignores `allow` and the like. The test suites weren't built with it.
 
