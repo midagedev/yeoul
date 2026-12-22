@@ -11,7 +11,7 @@
 set -euo pipefail
 stage=$1 work=$2
 upstream=3237c1496bb7566637d2bacf51c67d8c984d4e56 # anthropics/rattle, which the compiler is built from too
-tool=${TOOL_COMMIT:-fbd6a476c34b96eca12a7334b738b04f1b3d0196}                    # midagedev/rattle-macos, branch wasm/llvm: rattle/tools/wasm-llvm
+tool=${TOOL_COMMIT:-173552ccf4bcfa7159174c306454c3948ec0145a} # midagedev/rattle-wasm-llvm
 crates=(core os access heap global alloc std)
 names=core,os,access,heap,global,alloc,std
 mkdir -p "$work"
@@ -20,7 +20,7 @@ case $stage in
   sources)
     git clone -q https://github.com/anthropics/rattle "$work/upstream"
     git -C "$work/upstream" checkout -q "$upstream"
-    git clone -q --filter=blob:none -b wasm/llvm "${TOOL_REPO:-https://github.com/midagedev/rattle-macos}" "$work/tool"
+    git clone -q "${TOOL_REPO:-https://github.com/midagedev/rattle-wasm-llvm}" "$work/tool"
     git -C "$work/tool" checkout -q "$tool"
     ;;
   mir)
@@ -46,7 +46,7 @@ case $stage in
   wasm)
     mir=()
     for it in "${crates[@]}" yeoul yeoul_wasm; do mir+=("$work/$it.rtm"); done
-    PANIC_MODULE=yeoul "$work/tool/rattle/tools/wasm-llvm/build.sh" "$work/yeoul-rattle.wasm" --library "${mir[@]}"
+    PANIC_MODULE=yeoul "$work/tool/build.sh" "$work/yeoul-rattle.wasm" --library "${mir[@]}"
     sha256sum "$work/yeoul-rattle.wasm"
     ;;
   *) echo "build-rattle.sh: sources, mir or wasm" >&2; exit 2 ;;

@@ -50,7 +50,7 @@ Rattle refused nothing that the library uses. These rules come from its descript
 
 Rattle itself makes no WebAssembly. The browser's module goes from the compiler's MIR to LLVM IR for wasm64, through LLVM's
 `-O3`, and then through Binaryen, which makes it a 32-bit module. The tool that does this is ours, unofficial, and in
-[a fork](https://github.com/midagedev/rattle-macos/tree/wasm/llvm/rattle/tools/wasm-llvm) of someone's port of Rattle to macOS.
+[a repository of its own](https://github.com/midagedev/rattle-wasm-llvm). Its lowering began in someone's port of Rattle to macOS.
 `web/tools/build-rattle.sh` runs it, and `.github/workflows/wasm.yml` shows all that it needs.
 
 Nothing proves the output. The workflow compares the module with `rustc`'s on every push: the whole state after each of 300 random
