@@ -14,6 +14,7 @@ await build({ ...common, define, entryPoints: [`${web}/demo/main.ts`], outfile: 
 // By itself, for its size.
 await build({ ...common, entryPoints: [`${web}/view/src/index.ts`], outfile: `${out}/view.js` })
 cpSync(`${web}/demo/index.html`, `${out}/index.html`)
+cpSync(`${web}/../docs/card.png`, `${out}/card.png`)
 if (existsSync(`${web}/bench/compare.ts`)) {
   await build({ ...common, entryPoints: [`${web}/bench/compare.ts`], outfile: `${out}/compare.js` })
   // By itself too.

@@ -68,7 +68,7 @@ export function screens(steps: number, cols: number, rows: number, seed = 4): st
 /** The first thing on the demo's screen. */
 export function welcome(): string {
   const lines = [
-    `${ESC}[1;36m~~~ yeoul ~~~${ESC}[0m  a terminal engine, bytes in and a grid out`,
+    `${ESC}[1myeoul${ESC}[0m  a terminal engine: bytes in, screen out. The water above is text too.`,
     '',
     `${ESC}[2mEnglish${ESC}[0m  The shallows of a stream, where the water runs fast.`,
     `${ESC}[2m한국어${ESC}[0m   여울은 물이 얕아 빠르게 흐르는 곳입니다.`,

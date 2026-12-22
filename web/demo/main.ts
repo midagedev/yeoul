@@ -3,6 +3,7 @@
 
 import { TerminalView, loadEngine, type Theme } from '../view/src/index'
 import * as streams from './streams'
+import { water } from './water'
 
 const LIGHT: Theme = {
   background: '#fbfaf7', foreground: '#22252a', cursor: '#2d5b8a', cursorAccent: '#fbfaf7', selectionBackground: '#cfe0f1',
@@ -36,6 +37,7 @@ let line = ''
 /** Echoes, and starts a new line at Enter. */
 function echo(text: string): void {
   if (query.has('silent')) return
+  flowing = false
   for (const char of text) {
     if (char === '\r') {
       view.write(`\r\n${line ? `you wrote: ${line}\r\n` : ''}$ `)
@@ -94,6 +96,7 @@ view.focus()
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-stream]')) {
   button.onclick = () => {
+    flowing = false
     const name = button.dataset.stream
     if (name === 'sampler') view.write(`\r\n${streams.sampler()}`)
     if (name === 'log') view.write(streams.log(2000))
@@ -101,6 +104,27 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-stream]
     if (name === 'screens') play(streams.screens(200, view.cols, view.rows))
     view.focus()
   }
+}
+/** The stream at the top of the first screen, which flows until something else happens. */
+let flowing = false
+function flow(): void {
+  const rows = Math.min(18, Math.floor(view.rows / 2.4)), cols = view.cols // prettier-ignore
+  const frame = water(cols, rows)
+  view.write(`${frame(0)}\r\n\r\n${streams.welcome()}$ `)
+  if (query.has('still') || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  flowing = true
+  const start = performance.now()
+  let last = 0
+  const next = (now: number) => {
+    // As a new size moves the rows, the picture then stays as it is.
+    if (!flowing || view.cols !== cols) return
+    if (now - last >= 30) {
+      last = now
+      view.write(`\x1b[?2026h\x1b7\x1b[H${frame((now - start) / 1000)}\x1b8\x1b[?2026l`)
+    }
+    requestAnimationFrame(next)
+  }
+  requestAnimationFrame(next)
 }
 function play(stream: string): void {
   const steps = stream.split(/(?=\x1b\[\?2026h)/)
@@ -134,12 +158,12 @@ if (token) {
   socket.onmessage = (event) => view.write(new Uint8Array(event.data as ArrayBuffer))
   socket.onclose = () => view.write('\r\n[the shell is gone]\r\n')
 } else if (!query.has('silent')) {
-  view.write(`${streams.welcome()}$ `)
+  flow()
 }
 
 declare global {
   interface Window {
-    demo: { view: TerminalView; sent: string[]; copied: typeof copied; streams: typeof streams }
+    demo: { view: TerminalView; sent: string[]; copied: typeof copied; streams: typeof streams; water: typeof water }
   }
 }
-window.demo = { view, sent, copied, streams }
+window.demo = { view, sent, copied, streams, water }
