@@ -4,7 +4,7 @@
 //! row is only drawn again if it looks different. The copy also is what synchronized output (mode 2026) needs: while a
 //! program is drawing, the frame stays as it was.
 
-use rattle_vt::{CellWidth, Color, Colors, CursorShape, Event, Row, Slot, Term};
+use yeoul::{CellWidth, Color, Colors, CursorShape, Event, Row, Slot, Term};
 
 /// The most bytes that one call of [`Host::feed`] takes.
 pub const INPUT: usize = 1 << 16;
@@ -111,7 +111,7 @@ pub struct Host {
     scrollback: usize,
     name: String,
     colors: Colors,
-    /// The number of the first row in view, counted as [`rattle_vt::Grid::dropped_rows`] says. None follows the output.
+    /// The number of the first row in view, counted as [`yeoul::Grid::dropped_rows`] says. None follows the output.
     top: Option<u64>,
     /// What the page draws.
     pub frame: Frame,

@@ -40,12 +40,12 @@ case $stage in
       rattle mir --library-crates $names --crate-name "$name" "$@" --output "$work/$name.rtm" "${given[@]}" "$root"
       given+=(--interface "$work/$name.rti" --codegen-interface "$work/$name.rtc")
     }
-    one rattle_vt src/lib.rs
+    one yeoul src/lib.rs
     one yeoul_wasm web/binding/src/lib.rs --feature yeoul_wasm/rattle
     ;;
   wasm)
     mir=()
-    for it in "${crates[@]}" rattle_vt yeoul_wasm; do mir+=("$work/$it.rtm"); done
+    for it in "${crates[@]}" yeoul yeoul_wasm; do mir+=("$work/$it.rtm"); done
     PANIC_MODULE=yeoul "$work/tool/rattle/tools/wasm-llvm/build.sh" "$work/yeoul-rattle.wasm" --library "${mir[@]}"
     sha256sum "$work/yeoul-rattle.wasm"
     ;;
