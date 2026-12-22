@@ -209,3 +209,17 @@ fn links_that_went_leave_no_runs() {
     let runs = (oldest..oldest + 900).map(|line| term.row(line).unwrap().runs().count());
     assert_eq!(runs.max(), Some(1));
 }
+
+#[test]
+fn a_cell_that_was_in_the_scrollback_still_has_all_marks_it_may_have() {
+    let mut term = Term::new(8, 2, 10);
+    term.feed(format!("x{}\r\n", "\u{301}".repeat(30)).as_bytes());
+    // Into the scrollback, and back.
+    term.resize(8, 1);
+    assert_eq!(term.grid().history_len(), 1);
+    term.resize(8, 2);
+    assert_eq!(term.grid().history_len(), 0);
+    term.feed("\x1b[1;2H\u{302}".as_bytes());
+    let cell = term.row(0).unwrap().cells().next().unwrap();
+    assert_eq!((cell.ch, cell.marks().count()), ('x', 30));
+}

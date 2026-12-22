@@ -2,7 +2,7 @@
 name: rattle
 on:
   push:
-    branches: [speed]
+    branches: [main, speed]
 permissions:
   contents: read
 concurrency:

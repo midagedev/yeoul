@@ -54,10 +54,27 @@ Throughput, MiB per second of processor time, higher is better:
 | Compiler output | 226 | 185 | **413** |
 | A diff | 235 | 178 | **497** |
 
-Ghostty is faster on every one. That is what comes next.
+Ghostty was faster on every one. yeoul has since been made faster, and that is not in the table above, which needs all three
+on one machine again. On an Apple M4 Pro, 23 December 2026, the median of seven runs in turns:
 
-4 MiB of generated output in chunks of 64 KiB, 120 by 40 cells, 10,000 rows of scrollback, on aarch64 Linux, the median of
-five runs. yeoul was built with `rustc` here, not with Rattle. The speeds and the memory are from before the browser part was merged. The harness isn't published yet; `differential/` in this
+| Input | yeoul before | yeoul now | alacritty |
+|---|--:|--:|--:|
+| Plain ASCII | 292 | **1040** | 185 |
+| Colours | 190 | **401** | 204 |
+| Full-screen redraws | 624 | **1235** | 241 |
+| Chinese and Japanese | 271 | **1010** | 253 |
+| Korean | 161 | **703** | 184 |
+| Emoji | 148 | **514** | 159 |
+| Scrolling | 59 | 104 | 98 |
+| Compiler output | 214 | **598** | 152 |
+| A diff | 215 | **642** | 157 |
+
+Memory for 10,000 rows of typical text went from 1.5 to 0.8 MiB in the same change. Getting the text of all rows takes longer
+than before: 0.2 ms instead of 0.05 for 10,000 rows of ASCII, and 1.3 ms instead of 0.08 for full-width text. Ghostty hasn't been measured
+on this machine, so whether yeoul has caught up with it isn't known.
+
+The first table: 4 MiB of generated output in chunks of 64 KiB, 120 by 40 cells, 10,000 rows of scrollback, on aarch64 Linux, the median of
+five runs. yeoul was built with `rustc` here, not with Rattle. The harness isn't published yet; `differential/` in this
 repository measures against alacritty_terminal.
 
 ## Reading the screen
