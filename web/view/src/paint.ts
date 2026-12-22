@@ -2,8 +2,10 @@
 //
 // A canvas and not elements, because then a cell is where the grid says it is, whatever the advance of the font that has
 // the character. Runs of ASCII are drawn by one call each, with the spacing that makes them fill their cells, and all
-// other characters one by one: `web/bench/surfaces.html` compares that with elements, with a call for each cell and with
-// copies from a sheet of glyphs, and it is the fastest in all three browsers.
+// other characters one by one. `web/bench/surfaces.html` compares that with elements, with a call for each cell and with
+// copies from a sheet of glyphs. Without a GPU and with every row changed it is the fastest at one device pixel per CSS
+// pixel, but at two elements take less of Chromium's main thread (5 ms and not 11 for a frame) and of Firefox's (5 and 6).
+// So it is the exact cells that decide, not the speed.
 
 import { ANY_UNDERLINE, Attr, CHAR, CLUSTER, CONTINUATION, RUN, WIDE, clusterText, type RowData } from './engine'
 import { drawBox, isBox } from './boxes'

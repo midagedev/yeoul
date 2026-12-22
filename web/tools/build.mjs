@@ -14,6 +14,8 @@ await build({ ...common, entryPoints: [`${web}/view/src/index.ts`], outfile: `${
 cpSync(`${web}/demo/index.html`, `${out}/index.html`)
 if (existsSync(`${web}/bench/compare.ts`)) {
   await build({ ...common, entryPoints: [`${web}/bench/compare.ts`], outfile: `${out}/compare.js` })
+  // By itself too.
+  await build({ ...common, entryPoints: [`${web}/node_modules/@xterm/xterm/lib/xterm.mjs`], outfile: `${out}/xterm.js` })
   cpSync(`${web}/bench/compare.html`, `${out}/compare.html`)
   cpSync(`${web}/node_modules/@xterm/xterm/css/xterm.css`, `${out}/xterm.css`)
 }
