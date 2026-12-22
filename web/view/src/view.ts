@@ -44,7 +44,7 @@ const DEFAULTS: Settings = {
   cols: 80,
   rows: 24,
   scrollback: 5000,
-  canvasInMemory: typeof navigator !== 'undefined' && navigator.vendor.startsWith('Apple'),
+  canvasInMemory: typeof navigator !== 'undefined' && /^Apple/.test(navigator.vendor),
   fontFamily: 'monospace',
   fontSize: 13,
   lineHeight: 1,
