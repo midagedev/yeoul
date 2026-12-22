@@ -85,7 +85,7 @@ impl<'a> Row<'a> {
     pub fn push_text(self, out: &mut String) {
         match self.0 {
             Place::Screen(line) => out.push_str(&line.text()),
-            Place::Scrollback(packed, _) => out.push_str(&packed.text),
+            Place::Scrollback(packed, _) => packed.push_text(out),
         }
     }
 }
@@ -113,6 +113,8 @@ pub(crate) struct Line {
     pub(crate) used: usize,
     pub(crate) wrapped: bool,
     pub(crate) pushed_wide: bool,
+    /// A cell of mode 2027 may be here whose columns [`char_width`] of its characters doesn't tell.
+    pub(crate) clusters: bool,
 }
 
 impl Line {
@@ -124,6 +126,7 @@ impl Line {
             used: if style == Style::default() { 0 } else { cols },
             wrapped: false,
             pushed_wide: false,
+            clusters: false,
         }
     }
 
@@ -244,6 +247,7 @@ impl Line {
     /// Blanks the row.
     pub(crate) fn clear(&mut self, style: Style) {
         self.erase(0, self.cols(), style);
+        self.clusters = false;
     }
 
     /// Puts a character of one column into every cell.
@@ -361,6 +365,24 @@ impl Line {
             self.marks.insert(end, (col, mark));
         }
         self.used = self.used.max(col + 1);
+    }
+
+    pub(crate) fn marks_at(&self, col: usize) -> Vec<char> {
+        let mut found = Vec::new();
+        for &(at, mark) in &self.marks {
+            if at == col {
+                found.push(mark);
+            }
+        }
+        found
+    }
+
+    /// Makes the cell at `col` two columns wide. The next column has to be there.
+    pub(crate) fn widen(&mut self, col: usize) {
+        self.open(col + 1, col + 2);
+        self.chars[col + 1] = CONTINUATION;
+        self.styles[col + 1] = self.styles[col];
+        self.clusters = true;
     }
 
     /// Cuts the row or fills it up with blanks.

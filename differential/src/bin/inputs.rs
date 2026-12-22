@@ -58,7 +58,7 @@ fn main() -> std::io::Result<()> {
                     }
                 }
                 1 => {
-                    for op in &program::random(seed, Kinds::ALL, 80).ops {
+                    for op in &program::random(seed, Kinds::OWN, 80).ops {
                         bytes.extend(op.bytes());
                     }
                     bytes.extend_from_slice(MORE[seed as usize % MORE.len()].as_bytes());

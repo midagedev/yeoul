@@ -1,6 +1,7 @@
 //! What the text, controls and sequences do.
 
 use crate::cell::Style;
+use crate::cluster::{self, Class, Cluster};
 use crate::event::Event;
 use crate::grid::{Charset, Cursor, Grid};
 use crate::link::{self, Hyperlink, LinkId, Links, Request, Used};
@@ -40,6 +41,8 @@ struct Screen {
     tabs: Vec<bool>,
     /// The character that REP repeats.
     last_printed: Option<char>,
+    /// What the next character may join under mode 2027. Whatever could have moved the cursor ends it.
+    cluster: Option<Cluster>,
     cursor_style: Option<CursorStyle>,
     title: String,
     title_stack: Vec<String>,
@@ -66,6 +69,7 @@ impl Term {
                 bottom: rows,
                 tabs: (0..cols).map(is_default_tab).collect(),
                 last_printed: None,
+                cluster: None,
                 cursor_style: None,
                 title: String::new(),
                 title_stack: Vec::new(),
@@ -234,6 +238,7 @@ impl Screen {
         self.rows = rows;
         self.top = 0;
         self.bottom = rows;
+        self.cluster = None;
     }
 
     // Movement.
@@ -416,8 +421,8 @@ impl Screen {
         cursor.charsets[index]
     }
 
-    /// Puts `ch` at the cursor and moves on. `width` is not 0.
-    fn put(&mut self, ch: char, width: usize) {
+    /// Puts `ch` at the cursor and moves on. `width` is not 0. False if there is no room for it.
+    fn put(&mut self, ch: char, width: usize) -> bool {
         self.last_printed = Some(ch);
         if self.cursor().pending_wrap && self.modes.autowrap {
             self.wrap();
@@ -426,7 +431,7 @@ impl Screen {
         if self.cursor().col + width > cols {
             if !self.modes.autowrap {
                 self.cursor().pending_wrap = true;
-                return;
+                return false;
             }
             let style = Style::new(self.cursor().pen);
             let line = self.grid().cursor_line();
@@ -443,6 +448,7 @@ impl Screen {
         }
         line.put(col, ch, style, width);
         self.advance(width);
+        true
     }
 
     fn advance(&mut self, width: usize) {
@@ -466,25 +472,206 @@ impl Screen {
             && cursor.charsets[cursor.active_charset] == Charset::Ascii
     }
 
-    fn print_one(&mut self, ch: char) {
+    /// The character that `ch` stands for in the set in use.
+    fn translate(&mut self, ch: char) -> char {
         if ch.is_ascii() {
-            let ch = match self.charset() {
+            match self.charset() {
                 Charset::Ascii => ch,
                 Charset::LineDrawing => line_drawing(ch as u8),
-            };
-            self.put(ch, 1);
-        } else if ch >= '\u{a0}' {
+            }
+        } else {
             self.cursor().single_shift = None;
-            self.put_or_stack(ch);
+            ch
         }
-        // What is left are C1 controls, which mean nothing in UTF-8 text.
     }
 
-    fn put_or_stack(&mut self, ch: char) {
+    /// Like [`Screen::put`].
+    fn print_one(&mut self, ch: char) -> bool {
+        if ('\u{80}'..'\u{a0}').contains(&ch) {
+            // C1 controls mean nothing in UTF-8 text.
+            return true;
+        }
+        let ch = self.translate(ch);
+        self.put_or_stack(ch)
+    }
+
+    /// Like [`Screen::put`].
+    fn put_or_stack(&mut self, ch: char) -> bool {
+        if self.modes.grapheme_clusters && cluster::is_regional(ch) {
+            // Half a flag is an emoji too, and the other half must not move the cursor.
+            let drawn = self.put(ch, 2);
+            self.grid().cursor_line().clusters = true;
+            return drawn;
+        }
         match char_width(ch) {
-            0 => self.stack(ch),
+            0 => {
+                self.stack(ch);
+                true
+            }
             width => self.put(ch, width),
         }
+    }
+
+    /// Text without clusters. False if there is no room for the last character.
+    fn print_text(&mut self, text: &[char]) -> bool {
+        let mut at = 0;
+        let mut drawn = true;
+        while at < text.len() {
+            if self.is_plain() {
+                let Cursor { col, pen, .. } = *self.cursor();
+                let line = self.grid().cursor_line();
+                let (count, end) = line.put_text(col, &text[at..], Style::new(pen));
+                if count > 0 {
+                    self.advance(end - col);
+                    at += count;
+                    self.last_printed = Some(text[at - 1]);
+                    drawn = true;
+                    continue;
+                }
+            }
+            drawn = self.print_one(text[at]);
+            at += 1;
+        }
+        drawn
+    }
+
+    #[inline]
+    fn print_ascii_text(&mut self, text: &[u8]) {
+        let mut at = 0;
+        while at < text.len() {
+            if self.is_plain() {
+                let Cursor { col, pen, .. } = *self.cursor();
+                let run = (text.len() - at).min(self.cols - col);
+                let part = &text[at..at + run];
+                self.grid()
+                    .cursor_line()
+                    .put_ascii(col, part, Style::new(pen));
+                self.advance(run);
+                self.last_printed = Some(char::from(part[run - 1]));
+                at += run;
+            } else {
+                self.print_one(char::from(text[at]));
+                at += 1;
+            }
+        }
+    }
+
+    // Clusters, for mode 2027.
+
+    /// Goes on with the cluster before the cursor for as long as the text belongs to it. Returns how much that was.
+    fn join_all(&mut self, text: &[char]) -> usize {
+        let mut count = 0;
+        while let Some(&ch) = text.get(count)
+            && let Some(cluster) = self.cluster
+            && cluster.takes(cluster::class(ch))
+        {
+            let ch = self.translate(ch);
+            self.join(cluster, ch);
+            count += 1;
+        }
+        count
+    }
+
+    fn print_clusters(&mut self, text: &[char]) {
+        let mut at = 0;
+        while at < text.len() {
+            at += self.join_all(&text[at..]);
+            let start = at;
+            // Most text has no clusters of several characters, so it can go the short way.
+            while at < text.len() && cluster::is_apart(cluster::class(text[at])) {
+                at += 1;
+            }
+            let drawn = if at > start {
+                self.print_text(&text[start..at])
+            } else if at < text.len() {
+                at += 1;
+                if ('\u{80}'..'\u{a0}').contains(&text[start]) {
+                    continue;
+                }
+                self.print_one(text[start])
+            } else {
+                return;
+            };
+            self.start_cluster(drawn);
+        }
+    }
+
+    /// The last character that was printed starts a cluster.
+    fn start_cluster(&mut self, drawn: bool) {
+        self.cluster = self.last_printed.and_then(|ch| Cluster::new(ch, drawn));
+    }
+
+    /// Adds `ch` to the cluster before the cursor.
+    fn join(&mut self, cluster: Cluster, ch: char) {
+        let class: Class = cluster::class(ch);
+        self.last_printed = Some(ch);
+        self.cluster = Some(cluster.with(ch, class));
+        if !cluster.drawn {
+            return;
+        }
+        let Cursor {
+            col, pending_wrap, ..
+        } = *self.cursor();
+        let last = col - usize::from(!pending_wrap && col > 0);
+        let line = self.grid().cursor_line();
+        line.mark(last, ch);
+        line.clusters |= char_width(ch) > 0;
+        if cluster.widens(ch, class) && !line.is_continuation(last) {
+            self.widen(last);
+        }
+    }
+
+    /// Makes the cell before the cursor two columns wide, in the next row if there is only one left in this one.
+    fn widen(&mut self, col: usize) {
+        let cols = self.cols;
+        let insert = self.modes.insert;
+        if col + 1 < cols {
+            let line = self.grid().cursor_line();
+            if insert {
+                line.insert(col + 1, 1, line.styles[col]);
+            }
+            line.widen(col);
+            self.move_to_after(col, 2);
+        } else if self.modes.autowrap {
+            let line = self.grid().cursor_line();
+            let (ch, style) = (line.chars[col], line.styles[col]);
+            let marks = line.marks_at(col);
+            line.put(col, ' ', style, 1);
+            line.pushed_wide = true;
+            self.wrap();
+            let line = self.grid().cursor_line();
+            if insert {
+                line.insert(0, 2, style);
+            }
+            line.put(0, ch, style, 2);
+            for mark in marks {
+                line.mark(0, mark);
+            }
+            line.clusters = true;
+            self.move_to_after(0, 2);
+        }
+    }
+
+    /// REP, once: `ch` comes again, but isn't translated again.
+    fn repeat(&mut self, ch: char) {
+        if !self.modes.grapheme_clusters {
+            self.put_or_stack(ch);
+            return;
+        }
+        match self.cluster {
+            Some(cluster) if cluster.takes(cluster::class(ch)) => self.join(cluster, ch),
+            _ => {
+                let drawn = self.put_or_stack(ch);
+                self.start_cluster(drawn);
+            }
+        }
+    }
+
+    /// Puts the cursor after the `width` columns at `col`, as printing there does.
+    fn move_to_after(&mut self, col: usize, width: usize) {
+        self.cursor().col = col;
+        self.cursor().pending_wrap = false;
+        self.advance(width);
     }
 
     /// Stacks a zero-width character on the one before the cursor.
@@ -576,6 +763,7 @@ impl Screen {
                 self.modes.mouse_utf8 = self.modes.mouse_utf8 && !on;
             }
             1007 => self.modes.alternate_scroll = on,
+            2027 => self.modes.grapheme_clusters = on,
             1047 if on != self.modes.alt_screen => {
                 if !on {
                     let (rows, pen) = (self.rows, self.eraser());
@@ -641,6 +829,8 @@ impl Screen {
         self.modes.autowrap = true;
         self.modes.application_keypad = false;
         self.modes.application_cursor = false;
+        // Its specification says so.
+        self.modes.grapheme_clusters = false;
         self.top = 0;
         self.bottom = self.rows;
         let grid = self.grid();
@@ -708,6 +898,7 @@ impl Screen {
             (true, 1006) => Some(modes.mouse_sgr),
             (true, 1007) => Some(modes.alternate_scroll),
             (true, 2004) => Some(modes.bracketed_paste),
+            (true, 2027) => Some(modes.grapheme_clusters),
             _ => None,
         };
         let value = match set {
@@ -815,7 +1006,7 @@ impl Screen {
             b'b' => {
                 if let Some(ch) = self.last_printed {
                     for _ in 0..count {
-                        self.put_or_stack(ch);
+                        self.repeat(ch);
                     }
                 }
             }
@@ -870,47 +1061,33 @@ impl Screen {
 
 impl Actions for Screen {
     fn print_ascii(&mut self, text: &[u8]) {
-        let mut at = 0;
-        while at < text.len() {
-            if self.is_plain() {
-                let Cursor { col, pen, .. } = *self.cursor();
-                let run = (text.len() - at).min(self.cols - col);
-                let part = &text[at..at + run];
-                self.grid()
-                    .cursor_line()
-                    .put_ascii(col, part, Style::new(pen));
-                self.advance(run);
-                self.last_printed = Some(char::from(part[run - 1]));
-                at += run;
-            } else {
-                self.print_one(char::from(text[at]));
-                at += 1;
-            }
+        if !self.modes.grapheme_clusters {
+            self.print_ascii_text(text);
+            return;
+        }
+        // Only the first character can belong to a cluster, one that starts with a Prepend.
+        let joined = self.join_all(&[char::from(text[0])]);
+        if joined < text.len() {
+            self.print_ascii_text(&text[joined..]);
+            self.start_cluster(true);
         }
     }
 
     fn print(&mut self, text: &[char]) {
-        let mut at = 0;
-        while at < text.len() {
-            if self.is_plain() {
-                let Cursor { col, pen, .. } = *self.cursor();
-                let line = self.grid().cursor_line();
-                let (count, end) = line.put_text(col, &text[at..], Style::new(pen));
-                if count > 0 {
-                    self.advance(end - col);
-                    at += count;
-                    self.last_printed = Some(text[at - 1]);
-                    continue;
-                }
-            }
-            self.print_one(text[at]);
-            at += 1;
+        if self.modes.grapheme_clusters {
+            self.print_clusters(text);
+        } else {
+            self.print_text(text);
         }
     }
 
     fn control(&mut self, byte: u8) {
+        if byte == 0x07 {
+            self.events.push(Event::Bell);
+            return;
+        }
+        self.cluster = None;
         match byte {
-            0x07 => self.events.push(Event::Bell),
             0x08 => {
                 let Cursor { row, col, .. } = *self.cursor();
                 self.move_to(row, col.saturating_sub(1));
@@ -925,6 +1102,10 @@ impl Actions for Screen {
     }
 
     fn escape(&mut self, intermediates: &[u8], last: u8) {
+        // Not after ST, which only ends a string.
+        if last != b'\\' {
+            self.cluster = None;
+        }
         match (intermediates, last) {
             ([], b'7') => self.save_cursor(),
             ([], b'8') => self.restore_cursor(),
@@ -959,6 +1140,10 @@ impl Actions for Screen {
     }
 
     fn csi(&mut self, private: u8, params: &Params, intermediates: &[u8], last: u8) {
+        // SGR moves nothing, and REP goes on with what was printed.
+        if !matches!((private, intermediates, last), (0, [], b'm' | b'b')) {
+            self.cluster = None;
+        }
         match (private, intermediates, last) {
             (_, [], _) => {}
             (0, [b'!'], b'p') => return self.soft_reset(),

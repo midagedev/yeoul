@@ -1,9 +1,8 @@
 //! Reading a row without making a copy of it.
 
 use crate::cell::{Cell, CellWidth, Kept, Marks, NO_MARKS, Pen, Style};
-use crate::packed::Run;
+use crate::packed::{Run, first_cell};
 use crate::row::{CONTINUATION, Place};
-use crate::width::char_width;
 use std::ops::Range;
 
 /// The styles of a row. The columns after them have the default one.
@@ -191,15 +190,11 @@ fn split_marks(marks: &[(usize, char)], col: usize) -> (Marks<'_>, &[(usize, cha
 
 /// The first character with its width and its marks, and the text after them.
 fn split_cell(text: &str) -> (char, CellWidth, Marks<'_>, &str) {
-    let mut chars = text.chars();
-    let ch = chars.next().unwrap_or(' ');
-    let rest = chars.as_str();
-    let width = if char_width(ch) == 2 {
+    let (ch, width, marks, rest) = first_cell(text);
+    let width = if width == 2 {
         CellWidth::Wide
     } else {
         CellWidth::Single
     };
-    let len = rest.find(|ch| char_width(ch) > 0).unwrap_or(rest.len());
-    let (marks, rest) = rest.split_at(len);
     (ch, width, Marks(Kept::Text(marks)), rest)
 }

@@ -29,6 +29,10 @@ with line drawing, DECSC and DECRC, the alternate screen (47, 1047, 1048, 1049),
 the flags for mouse, focus, paste and keyboard modes, including kitty's. Hyperlinks (OSC 8), the cursor's style (DECSCUSR)
 and the soft reset (DECSTR).
 
+Mode 2027, which programs switch on, puts each grapheme cluster into one cell: emoji with joiners, skin tones and VS16,
+flags, conjoining jamo and conjuncts, by the rules of Unicode Standard Annex #29. Without it each character counts by
+itself.
+
 It answers DA1, DA2, the status and cursor reports (DSR), DECRQM for the modes it has, the query for kitty's keyboard
 flags and the one for the size in characters (`CSI 18 t`).
 
@@ -57,4 +61,5 @@ others. Where the two differ on purpose, [docs/differences.md](docs/differences.
 `cargo run --release -p differential --bin bench` measures throughput, the memory of a full scrollback and the time to
 read it for both, on Linux.
 
-`src/width_table.rs` is made by `tools/gen_width.py` from Unicode's data.
+`src/width_table.rs` and `src/break_table.rs` are made by `tools/gen_width.py` and `tools/gen_breaks.py` from Unicode's
+data.

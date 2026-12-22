@@ -70,4 +70,5 @@ def main():
     table("WIDE", "East Asian Wide and Fullwidth.", wide - zero)
 
 
-main()
+if __name__ == "__main__":
+    main()

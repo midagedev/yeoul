@@ -132,7 +132,7 @@ was chosen or changed to be the same as in the other library:
 A program can't make this library's memory grow past these. The other library has limits of its own for some, which the
 tests don't reach.
 
-- 30 marks on a character, more are dropped. The Stream-Safe Text Format of Unicode Standard Annex #15 has the number.
+- 30 marks on a character, also of the characters that a cluster adds under mode 2027. More are dropped. The Stream-Safe Text Format of Unicode Standard Annex #15 has the number.
 - 32 parameters of up to 65535 and 2 intermediate characters for a sequence.
 - 4096 bytes of an OSC string. The rest is read and dropped.
 - 1024 bytes of a title, and 64 titles on the stack. The oldest goes first.

@@ -5,6 +5,8 @@
 pub struct Modes {
     /// `CSI ? 2004 h`.
     pub bracketed_paste: bool,
+    /// `CSI ? 2027 h`: characters that belong together share a cell, as Unicode's rules for grapheme clusters say.
+    pub grapheme_clusters: bool,
     /// The alternate screen is shown (`CSI ? 47 h`, `1047`, `1049`).
     pub alt_screen: bool,
     /// `CSI ? 1004 h`.
@@ -41,6 +43,7 @@ impl Default for Modes {
     fn default() -> Modes {
         Modes {
             bracketed_paste: false,
+            grapheme_clusters: false,
             alt_screen: false,
             focus_reporting: false,
             cursor_visible: true,

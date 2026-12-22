@@ -125,6 +125,8 @@ pub struct Kinds {
     pub wide: bool,
     pub resize: bool,
     pub alt: bool,
+    /// What only this library has, so nothing to compare.
+    pub own: bool,
 }
 
 impl Kinds {
@@ -132,7 +134,56 @@ impl Kinds {
         wide: true,
         resize: true,
         alt: true,
+        own: false,
     };
+    pub const OWN: Kinds = Kinds {
+        own: true,
+        ..Kinds::ALL
+    };
+}
+
+/// Parts of clusters, and whole ones.
+const CLUSTERS: [&str; 24] = [
+    "\u{200d}",
+    "\u{fe0f}",
+    "\u{fe0e}",
+    "\u{301}",
+    "\u{93f}",
+    "\u{94d}",
+    "\u{ff9e}",
+    "\u{600}",
+    "\u{ad}",
+    "🏽",
+    "🇰",
+    "🇷",
+    "❤",
+    "❤\u{fe0f}",
+    "1\u{fe0f}\u{20e3}",
+    "👩",
+    "👩\u{200d}💻",
+    "क",
+    "\u{1112}",
+    "\u{1161}",
+    "\u{11ab}",
+    "하",
+    "a",
+    "한",
+];
+
+/// A step that only this library knows.
+fn own(random: &mut Random) -> Op {
+    match random.below(8) {
+        0 => Op::Csi {
+            private: "?",
+            params: String::from("2027"),
+            last: if random.below(4) > 0 { 'h' } else { 'l' },
+        },
+        1 => csi(String::from("!"), 'p'),
+        _ => {
+            let len = 1 + random.below(8);
+            Op::Text((0..len).map(|_| random.pick(&CLUSTERS)).collect())
+        }
+    }
 }
 
 fn text(random: &mut Random, kinds: Kinds) -> String {
@@ -276,6 +327,9 @@ fn step(random: &mut Random, kinds: Kinds, cols: usize, rows: usize) -> Op {
         2 => String::from("1"),
         _ => (1 + random.below(most + 2)).to_string(),
     };
+    if kinds.own && random.below(3) == 0 {
+        return own(random);
+    }
     match random.below(100) {
         0..=5 => host(random),
         6..=29 => Op::Text(text(random, kinds)),

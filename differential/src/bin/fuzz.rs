@@ -46,6 +46,7 @@ fn main() {
         wide: kinds.contains('w'),
         resize: kinds.contains('r'),
         alt: kinds.contains('a'),
+        own: false,
     });
     let first = number(0, 0);
     // By the last step, which is the one that shows the difference: the shortest program for each.

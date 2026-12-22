@@ -34,7 +34,7 @@ const fn set(widths: &mut [u64; COMMON / 32], table: &[(u32, u32)], width: u64) 
     }
 }
 
-fn contains(table: &[(u32, u32)], point: u32) -> bool {
+pub(crate) fn contains(table: &[(u32, u32)], point: u32) -> bool {
     table
         .binary_search_by(|&(first, last)| {
             if last < point {
@@ -50,7 +50,8 @@ fn contains(table: &[(u32, u32)], point: u32) -> bool {
 
 /// The columns `ch` takes on screen: 0, 1 or 2. Control characters are 0.
 ///
-/// Each character counts by itself: a sequence such as an emoji with joiners takes the sum of its parts.
+/// Each character counts by itself. An emoji with joiners takes the sum of its parts, unless mode 2027 is on
+/// ([`crate::Modes::grapheme_clusters`]).
 #[inline]
 #[must_use]
 pub fn char_width(ch: char) -> usize {

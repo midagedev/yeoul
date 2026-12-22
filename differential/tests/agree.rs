@@ -37,6 +37,7 @@ fn narrow_text() {
         wide: false,
         resize: false,
         alt: false,
+        own: false,
     };
     check(kinds, 100, 1);
 }

@@ -51,6 +51,7 @@ pub(crate) fn reflow(
             }
         }
         let start = line.cols();
+        line.clusters |= row.clusters;
         line.chars.extend_from_slice(&row.chars[..len]);
         line.styles.extend_from_slice(&row.styles[..len]);
         // Not a mark on the last cell if a wide character didn't fit in it: that cell is no text.
@@ -81,6 +82,7 @@ pub(crate) fn reflow(
         line.chars.clear();
         line.styles.clear();
         line.marks.clear();
+        line.clusters = false;
     }
     *marks = moved;
 }
@@ -106,6 +108,7 @@ fn wrap(line: &Line, cols: usize, out: &mut impl FnMut(Line)) -> Vec<usize> {
         }
         row.used = end - start;
         row.wrapped = end < len;
+        row.clusters = line.clusters;
         row.pushed_wide = pushed_wide;
         out(row);
         if end == len {

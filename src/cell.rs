@@ -185,7 +185,8 @@ impl<'a> Cell<'a> {
         self.style.pen()
     }
 
-    /// Zero-width characters stacked on the base: combining marks, joiners, variation selectors. At most 30.
+    /// The characters after the base. They are zero-width ones that are stacked on it: combining marks, joiners,
+    /// variation selectors. Under mode 2027 they are the rest of the cluster, so an emoji can be among them. At most 30.
     #[inline]
     #[must_use]
     pub fn marks(&self) -> Marks<'a> {
@@ -203,7 +204,7 @@ impl<'a> Cell<'a> {
     }
 }
 
-/// The zero-width characters of a cell, in the order they came.
+/// The characters of a cell after its base, in the order they came.
 #[derive(Clone, Copy, Debug)]
 pub struct Marks<'a>(pub(crate) Kept<'a>);
 

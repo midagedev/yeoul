@@ -37,13 +37,17 @@ fn check_grid(grid: &Grid, cols: usize, rows: usize, scrollback: usize) {
         }
         assert_ne!(cells[0].width, CellWidth::Continuation);
         let mut text = String::new();
+        let mut end = 0;
         for cell in &cells {
             if cell.width != CellWidth::Continuation {
                 text.push(cell.ch);
                 text.extend(cell.marks());
+                if cell.ch != ' ' || !cell.marks().is_empty() {
+                    end = text.len();
+                }
             }
         }
-        assert_eq!(row.text(), text.trim_end_matches(' '));
+        assert_eq!(row.text(), text[..end]);
         let mut end = 0;
         for (columns, pen) in row.runs() {
             assert!(columns.start == end && !columns.is_empty());
@@ -88,7 +92,7 @@ fn state(term: &Term) -> String {
 #[test]
 fn the_screen_stays_whole_and_cuts_do_not_matter() {
     for seed in 0..PROGRAMS {
-        let program = program::random(seed, Kinds::ALL, 80);
+        let program = program::random(seed, Kinds::OWN, 80);
         let new = || Term::new(program.cols, program.rows, program.scrollback);
         let (mut term, mut whole, mut cut) = (new(), new(), new());
         let mut random = Random::new(seed);
@@ -123,7 +127,7 @@ fn the_screen_stays_whole_and_cuts_do_not_matter() {
 fn rows_stay_the_same_in_the_scrollback() {
     let mut compared = 0;
     for seed in 0..PROGRAMS {
-        let program = program::random(seed, Kinds::ALL, 80);
+        let program = program::random(seed, Kinds::OWN, 80);
         let mut term = Term::new(program.cols, program.rows, 1000);
         for op in &program.ops {
             if let Op::Resize(cols, rows) = *op {

@@ -288,6 +288,7 @@ impl Reference {
                 insert: mode.contains(TermMode::INSERT),
                 autowrap: mode.contains(TermMode::LINE_WRAP),
                 linefeed_newline: mode.contains(TermMode::LINE_FEED_NEW_LINE),
+                ..Modes::default()
             },
         }
     }
