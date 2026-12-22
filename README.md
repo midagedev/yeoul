@@ -53,7 +53,7 @@ cargo fmt --check
 everything after each step. The seeds are fixed; `cargo run --release -p differential --bin fuzz FIRST_SEED COUNT` tries
 others. Where the two differ on purpose, [docs/differences.md](docs/differences.md) has an example and the reason.
 
-`cargo run --release -p differential --bin bench` measures throughput and the memory of a full scrollback for both, on
-Linux.
+`cargo run --release -p differential --bin bench` measures throughput, the memory of a full scrollback and the time to
+read it for both, on Linux.
 
 `src/width_table.rs` is made by `tools/gen_width.py` from Unicode's data.

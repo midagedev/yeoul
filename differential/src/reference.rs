@@ -198,6 +198,34 @@ impl Reference {
         std::mem::take(&mut self.heard.0.borrow_mut().events)
     }
 
+    /// How many cells of `rows` rows of the screen hold `ch`, with `history` rows of the scrollback above them.
+    #[must_use]
+    pub fn count(&self, history: usize, rows: usize, ch: char) -> usize {
+        let grid = self.term.grid();
+        (-(history as i32)..rows as i32)
+            .map(|line| grid[Line(line)].into_iter().filter(|cell| cell.c == ch))
+            .map(Iterator::count)
+            .sum()
+    }
+
+    /// The text of the same rows, each without spaces at its end and with a line feed.
+    #[must_use]
+    pub fn text(&self, history: usize, rows: usize) -> String {
+        let grid = self.term.grid();
+        let mut text = String::new();
+        for line in -(history as i32)..rows as i32 {
+            for cell in &grid[Line(line)] {
+                if !cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                    text.push(cell.c);
+                    text.extend(cell.zerowidth().into_iter().flatten());
+                }
+            }
+            text.truncate(text.trim_end_matches(' ').len());
+            text.push('\n');
+        }
+        text
+    }
+
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
         let grid = self.term.grid();

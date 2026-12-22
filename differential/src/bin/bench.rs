@@ -1,12 +1,13 @@
 //! usage: bench [OTHER]
 //!
-//! Throughput and the memory of a full scrollback, here and in `alacritty_terminal`, on made-up output of a few kinds.
-//! Takes about a minute on a machine that does nothing else. Build it with `--release`. On a machine with cores of
+//! Throughput, the memory of a full scrollback and the time to read it, here and in `alacritty_terminal`, on made-up
+//! output of a few kinds.
+//! Takes about two minutes on a machine that does nothing else. Build it with `--release`. On a machine with cores of
 //! different speeds, keep it on one of them (`taskset`).
 //!
 //! OTHER is this same program built with another version of the library, which then takes part as `before`.
 //!
-//! Each run is a process of its own (`bench speed|memory SIDE KIND`), so that no run finds memory that another one
+//! Each run is a process of its own (`bench MEASURE SIDE KIND`), so that no run finds memory that another one
 //! left behind. The sides take turns.
 
 use differential::reference::Reference;
@@ -39,6 +40,15 @@ const KINDS: [(&str, Add); 8] = [
     ("emoji", emoji),
     ("marks", marks),
     ("redraw", redraw),
+];
+/// Name, unit, and how many of what [`run`] returns make one. The last three look at all cells of the screen, look at
+/// them with those of the scrollback, and get the text of all that.
+const MEASURES: [(&str, &str, f64); 5] = [
+    ("speed", "MiB/s", 1.0),
+    ("memory", "MiB", 1024.0),
+    ("screen", "us", 1.0),
+    ("cells", "ms", 1000.0),
+    ("text", "ms", 1000.0),
 ];
 const SIDES: [&str; 2] = ["rattle-vt", "alacritty_terminal"];
 
@@ -173,6 +183,45 @@ impl Side {
             }
         }
     }
+
+    /// Cells with an `x` in the last `history` rows of the scrollback and on the screen.
+    fn count(&self, history: usize) -> usize {
+        match self {
+            Side::Ours(term) => (-(history as isize)..ROWS as isize)
+                .filter_map(|line| term.row(line))
+                .map(|row| row.cells().filter(|cell| cell.ch == 'x').count())
+                .sum(),
+            Side::Theirs(term) => term.count(history, ROWS, 'x'),
+        }
+    }
+
+    fn text(&self, history: usize) -> String {
+        match self {
+            Side::Ours(term) => {
+                let mut text = String::new();
+                for line in -(history as isize)..ROWS as isize {
+                    if let Some(row) = term.row(line) {
+                        row.push_text(&mut text);
+                        text.push('\n');
+                    }
+                }
+                text
+            }
+            Side::Theirs(term) => term.text(history, ROWS),
+        }
+    }
+}
+
+/// Microseconds that `read` takes: the least of as many calls as there is time for.
+fn least(read: impl Fn()) -> f64 {
+    let start = Instant::now();
+    let mut least = f64::MAX;
+    while start.elapsed() < TIME {
+        let start = Instant::now();
+        read();
+        least = least.min(start.elapsed().as_secs_f64() * 1e6);
+    }
+    least
 }
 
 /// Resident memory of this process in KiB. Linux only.
@@ -184,7 +233,8 @@ fn resident() -> u64 {
         .expect("VmRSS")
 }
 
-/// One run: MiB/s with the scrollback full from the start, or KiB for the terminal once it is full.
+/// One run: MiB/s with the scrollback full from the start, KiB for the terminal once it is full, or the microseconds to
+/// read it then.
 fn run(what: &str, side: &str, kind: &str) -> f64 {
     let bytes = input(kind);
     let before = resident();
@@ -192,6 +242,14 @@ fn run(what: &str, side: &str, kind: &str) -> f64 {
     term.feed(&bytes);
     if what == "memory" {
         return resident().saturating_sub(before) as f64;
+    }
+    // The alternate screen has none.
+    let history = if kind == "redraw" { 0 } else { SCROLLBACK };
+    match what {
+        "screen" => return least(|| _ = black_box(term.count(0))),
+        "cells" => return least(|| _ = black_box(term.count(history))),
+        "text" => return least(|| drop(black_box(term.text(history)))),
+        _ => {}
     }
     let start = Instant::now();
     let mut fed = 0;
@@ -239,7 +297,7 @@ fn main() {
         std::env::consts::OS,
         CHUNK >> 10
     );
-    for (what, unit, scale) in [("speed", "MiB/s", 1.0), ("memory", "MiB", 1024.0)] {
+    for (what, unit, scale) in MEASURES {
         for (kind, _) in KINDS {
             let mut runs = vec![Vec::new(); sides.len()];
             for _ in 0..RUNS {
@@ -250,7 +308,7 @@ fn main() {
             for ((name, ..), runs) in sides.iter().zip(runs) {
                 let [low, median, high] = spread(runs);
                 println!(
-                    "{what:<6} {kind:<6} {name:<18} {median:>7.1} {unit} ({low:.1} to {high:.1})"
+                    "{what:<6} {kind:<6} {name:<18} {median:>7.2} {unit} ({low:.2} to {high:.2})"
                 );
             }
         }
