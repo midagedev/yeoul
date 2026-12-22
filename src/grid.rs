@@ -226,6 +226,29 @@ impl Grid {
         }
     }
 
+    /// Moves the columns `left..right` of the rows `top..bottom` up or down by `count` and blanks what is left. Rows of
+    /// which only a part moves don't go to the scrollback.
+    pub(crate) fn scroll_part(
+        &mut self,
+        (top, bottom): (usize, usize),
+        (left, right): (usize, usize),
+        count: usize,
+        up: bool,
+        style: Style,
+    ) {
+        for step in 0..bottom - top {
+            // Each row after the one that takes its cells.
+            let row = if up { top + step } else { bottom - 1 - step };
+            if count < bottom - top - step {
+                let from = if up { row + count } else { row - count };
+                let part = self.line(from).part(left, right);
+                self.line(row).put_part(left, &part);
+            } else {
+                self.line(row).erase(left, right, style);
+            }
+        }
+    }
+
     /// Clears the visible rows after moving those up to the last one in use to the scrollback.
     pub(crate) fn clear_to_history(&mut self, style: Style) {
         let mut used = self.rows;

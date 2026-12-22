@@ -613,4 +613,23 @@ pub const CASES: &[Case] = &[
         reason: "ctlseqs: \"CSI Ps ^  Scroll down Ps lines (default = 1) (SD), ECMA-48.\" The first print of ECMA-48 has \
                  this final byte for SD.",
     },
+    Case {
+        number: 53,
+        title: "Left and right margins, DECBI and DECFI",
+        size: (6, 3),
+        steps: &[Feed("\x1b[?69h\x1b[2;4sabcdefgh")],
+        reason: "VT510, DECLRMM, DECSLRM, DECIC, DECDC, DECBI and DECFI. The other library has none of them. What the margins \
+                 mean for the other controls is in DEC STD 070: printing, CR, BS and HT heed them only on the lines of \
+                 the scroll region (5-139, 5-58, 5-63, 5-67), ICH, DCH, CUF and CUB on every line, and IND and RI scroll \
+                 the region also with the cursor to the left or right of it (the table on 5-24).",
+    },
+    Case {
+        number: 54,
+        title: "Operations on rectangles",
+        size: (6, 2),
+        steps: &[Feed("abcdef\x1b[42;1;2;1;3$x")],
+        reason: "VT510, DECFRA, DECERA, DECSERA, DECCRA, DECCARA, DECRARA and DECSACE. The other library has none of them. \
+                 This one can't tell a cell that was never written from a space, so a stream of positions (DECSACE 1) \
+                 changes both. New cells have the pen's background, as they do for the other erasing controls.",
+    },
 ];

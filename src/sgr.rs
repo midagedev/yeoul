@@ -71,6 +71,68 @@ pub(crate) fn describe(pen: Pen) -> String {
     text
 }
 
+/// DECCARA. Without a code that it knows, 0 counts.
+pub(crate) fn change(attrs: &mut Attrs, codes: &[u16]) {
+    let mut known = false;
+    for &code in codes {
+        known |= matches!(code, 0 | 1 | 4 | 5 | 7 | 22 | 24 | 25 | 27);
+        match code {
+            0 => clear(attrs),
+            1 => attrs.insert(Attrs::BOLD),
+            4 => {
+                attrs.remove(Attrs::ANY_UNDERLINE);
+                attrs.insert(Attrs::UNDERLINE);
+            }
+            5 => attrs.insert(Attrs::BLINK),
+            7 => attrs.insert(Attrs::INVERSE),
+            22 => attrs.remove(Attrs::BOLD | Attrs::DIM),
+            24 => attrs.remove(Attrs::ANY_UNDERLINE),
+            25 => attrs.remove(Attrs::BLINK),
+            27 => attrs.remove(Attrs::INVERSE),
+            _ => {}
+        }
+    }
+    if !known {
+        clear(attrs);
+    }
+}
+
+fn clear(attrs: &mut Attrs) {
+    // "Normal intensity" is neither.
+    attrs.remove(Attrs::BOLD | Attrs::DIM | Attrs::ANY_UNDERLINE | Attrs::BLINK | Attrs::INVERSE);
+}
+
+/// DECRARA. Without a code that it knows, 0 counts, which is all of them.
+pub(crate) fn reverse(attrs: &mut Attrs, codes: &[u16]) {
+    let mut known = false;
+    for &code in codes {
+        known |= matches!(code, 0 | 1 | 4 | 5 | 7);
+        turn(attrs, code);
+    }
+    if !known {
+        turn(attrs, 0);
+    }
+}
+
+fn turn(attrs: &mut Attrs, code: u16) {
+    for (number, flag) in [(1, Attrs::BOLD), (5, Attrs::BLINK), (7, Attrs::INVERSE)] {
+        if code == number || code == 0 {
+            if attrs.contains(flag) {
+                attrs.remove(flag);
+            } else {
+                attrs.insert(flag);
+            }
+        }
+    }
+    if code == 4 || code == 0 {
+        if attrs.bits() & Attrs::ANY_UNDERLINE.bits() == 0 {
+            attrs.insert(Attrs::UNDERLINE);
+        } else {
+            attrs.remove(Attrs::ANY_UNDERLINE);
+        }
+    }
+}
+
 fn set_color(pen: &mut Pen, target: u16, color: Color) {
     match target {
         38 => pen.fg = color,

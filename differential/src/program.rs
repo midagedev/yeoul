@@ -172,7 +172,7 @@ const CLUSTERS: [&str; 24] = [
 
 /// A step that only this library knows.
 fn own(random: &mut Random) -> Op {
-    match random.below(17) {
+    match random.below(22) {
         0 => Op::Csi {
             private: "?",
             params: String::from("2027"),
@@ -190,6 +190,43 @@ fn own(random: &mut Random) -> Op {
             "[?2026$p",
             "[?2027$p",
         ])),
+        15 | 16 => {
+            if random.below(6) == 0 {
+                mode(random, "?", &["69"])
+            } else {
+                Op::Csi {
+                    private: "",
+                    params: format!("{};{}", random.below(8), random.below(16)),
+                    last: 's',
+                }
+            }
+        }
+        17 => Op::Csi {
+            private: "?",
+            params: String::from("69"),
+            last: 'h',
+        },
+        18 => Op::Escape(random.pick(&["6", "9", "P$qs\x1b\\", "P$q*x\x1b\\", "[2*x", "[*x"])),
+        19 => csi(format!("{}'", random.below(5)), *random.pick(&[&'}', &'~'])),
+        20 | 21 => {
+            // Four borders, or a character before them, or a place after them.
+            let last = *random.pick(&[&'x', &'z', &'{', &'v', &'v', &'r', &'t']);
+            let mut params = String::new();
+            if last == 'x' {
+                params.push_str(random.pick(&["42;", "42;", ";", "233;", "31;"]));
+            }
+            for _ in 0..2 {
+                params.push_str(&format!("{};{};", random.below(5), random.below(8)));
+            }
+            match last {
+                'v' => params.push_str(&format!("1;{};{}", random.below(9), random.below(16))),
+                'r' | 't' => params.push_str(random.pick(&["", "0", "1", "4;7", "5;22", "24"])),
+                _ => {
+                    params.pop();
+                }
+            }
+            csi(params + "$", last)
+        }
         11 => Op::Escape(random.pick(&[
             "[\"q", "[1\"q", "[1\"q", "[2\"q", "(A", ")A", "[5;53m", "[25m", "[55m",
         ])),

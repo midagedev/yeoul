@@ -137,6 +137,15 @@ pub fn compare(bytes: &[u8]) -> Option<String> {
             return None;
         }
     }
+    // 53: DECBI and DECFI. Controls and other bytes that mean nothing may come between their two.
+    let mut printing = bytes
+        .iter()
+        .filter(|&&byte| matches!(byte, 0x20..=0x7e | 0x1b));
+    while let Some(&byte) = printing.next() {
+        if byte == 0x1b && matches!(printing.clone().next(), Some(b'6' | b'9')) {
+            return None;
+        }
+    }
     // 30: a colour component over 255.
     if bytes.windows(4).any(|part| part == b"8;2;") {
         return None;

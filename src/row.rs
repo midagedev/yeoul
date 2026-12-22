@@ -1,6 +1,6 @@
 //! The rows of a grid.
 
-use crate::cell::Style;
+use crate::cell::{Attrs, Style};
 use crate::packed::Packed;
 use crate::read::{Cells, Runs, Styles};
 use crate::width::char_width;
@@ -98,6 +98,15 @@ fn is_ascii(chars: &[char]) -> bool {
         }
     }
     true
+}
+
+/// Cells taken out of a row. Where only half of a wide character was among them, there is a space.
+pub(crate) struct Part {
+    chars: Vec<char>,
+    styles: Vec<Style>,
+    /// With the columns counted from the first cell here.
+    marks: Vec<(usize, char)>,
+    clusters: bool,
 }
 
 /// A row that can change. What the cells hold is in one list for each kind, which is quicker to fill and to search than
@@ -297,14 +306,20 @@ impl Line {
         self.styles[col..end].fill(style);
     }
 
-    /// Puts characters at `col` for as long as they fit and take a column. Returns how many it put, and the column after
-    /// them.
-    pub(crate) fn put_text(&mut self, col: usize, text: &[char], style: Style) -> (usize, usize) {
+    /// Puts characters at `col` for as long as they end before `limit` and take a column. Returns how many it put, and
+    /// the column after them.
+    pub(crate) fn put_text(
+        &mut self,
+        col: usize,
+        limit: usize,
+        text: &[char],
+        style: Style,
+    ) -> (usize, usize) {
         let mut end = col;
         let mut count = 0;
         for &ch in text {
             let width = char_width(ch);
-            if width == 0 || end + width > self.cols() {
+            if width == 0 || end + width > limit {
                 break;
             }
             if count == 0 {
@@ -328,50 +343,114 @@ impl Line {
         (count, end)
     }
 
-    /// Shifts the cells from `col` on to the right by `count` and blanks the gap. What passes the end is lost.
-    pub(crate) fn insert(&mut self, col: usize, count: usize, style: Style) {
-        let cols = self.cols();
-        let count = count.min(cols - col);
+    /// Makes `col..end` ready to be shifted.
+    fn open_shift(&mut self, col: usize, end: usize) {
+        self.cut(col);
+        self.cut(end);
+        if end == self.cols() {
+            self.end_changed();
+        }
+        self.used = self.used.max(end);
+    }
+
+    /// Shifts the cells in `col..end` to the right by `count` and blanks the gap. What passes the end is lost.
+    pub(crate) fn insert(&mut self, col: usize, end: usize, count: usize, style: Style) {
+        let count = count.min(end - col);
         if count == 0 {
             return;
         }
-        self.cut(col);
-        self.cut(cols - count);
-        self.drop_marks(cols - count, cols);
-        self.end_changed();
-        self.used = cols;
-        self.chars[col..].rotate_right(count);
+        self.open_shift(col, end);
+        self.cut(end - count);
+        self.drop_marks(end - count, end);
+        self.chars[col..end].rotate_right(count);
         self.chars[col..col + count].fill(' ');
-        self.styles[col..].rotate_right(count);
+        self.styles[col..end].rotate_right(count);
         self.styles[col..col + count].fill(style);
         for (at, _) in &mut self.marks {
-            if *at >= col {
+            if *at >= col && *at < end {
                 *at += count;
             }
         }
     }
 
-    /// Removes `count` cells at `col`; the rest moves left and blanks fill the end.
-    pub(crate) fn delete(&mut self, col: usize, count: usize, style: Style) {
-        let cols = self.cols();
-        let count = count.min(cols - col);
+    /// Removes `count` cells at `col`; the rest up to `end` moves left and blanks fill the gap.
+    pub(crate) fn delete(&mut self, col: usize, end: usize, count: usize, style: Style) {
+        let count = count.min(end - col);
         if count == 0 {
             return;
         }
-        self.cut(col);
+        self.open_shift(col, end);
         self.cut(col + count);
         self.drop_marks(col, col + count);
-        self.end_changed();
-        self.used = cols;
-        self.chars[col..].rotate_left(count);
-        self.chars[cols - count..].fill(' ');
-        self.styles[col..].rotate_left(count);
-        self.styles[cols - count..].fill(style);
+        self.chars[col..end].rotate_left(count);
+        self.chars[end - count..end].fill(' ');
+        self.styles[col..end].rotate_left(count);
+        self.styles[end - count..end].fill(style);
         for (at, _) in &mut self.marks {
-            if *at >= col {
+            if *at >= col && *at < end {
                 *at -= count;
             }
         }
+    }
+
+    /// The cells `start..end`, of which there is at least one.
+    pub(crate) fn part(&self, start: usize, end: usize) -> Part {
+        let mut chars = self.chars[start..end].to_vec();
+        if chars[0] == CONTINUATION {
+            chars[0] = ' ';
+        }
+        let mut whole = end;
+        if self.is_continuation(end) {
+            whole = end - 1;
+            chars[whole - start] = ' ';
+        }
+        let mut marks = Vec::new();
+        for &(col, mark) in &self.marks {
+            if col >= start && col < whole {
+                marks.push((col - start, mark));
+            }
+        }
+        Part {
+            chars,
+            styles: self.styles[start..end].to_vec(),
+            marks,
+            clusters: self.clusters,
+        }
+    }
+
+    /// Puts cells at `col`. They have to fit.
+    pub(crate) fn put_part(&mut self, col: usize, part: &Part) {
+        let end = col + part.chars.len();
+        self.open(col, end);
+        self.chars[col..end].copy_from_slice(&part.chars);
+        self.styles[col..end].copy_from_slice(&part.styles);
+        self.clusters |= part.clusters;
+        if !part.marks.is_empty() {
+            let after = self.marks.partition_point(|&(at, _)| at < col);
+            let rest = self.marks.split_off(after);
+            for &(at, mark) in &part.marks {
+                self.marks.push((col + at, mark));
+            }
+            self.marks.extend(rest);
+        }
+    }
+
+    /// Puts a character of one column into each of `start..end`.
+    pub(crate) fn fill_part(&mut self, start: usize, end: usize, ch: char, style: Style) {
+        self.open(start, end);
+        self.chars[start..end].fill(ch);
+        self.styles[start..end].fill(style);
+    }
+
+    /// Calls `change` for the attributes of the cells `start..end`, and of the other half of a wide character that is
+    /// only half in there.
+    pub(crate) fn change_attrs(&mut self, start: usize, end: usize, change: impl Fn(&mut Attrs)) {
+        let start = start - usize::from(self.is_continuation(start));
+        let end = end + usize::from(self.is_continuation(end));
+        for style in &mut self.styles[start..end] {
+            change(&mut style.attrs);
+        }
+        self.used = self.used.max(end);
     }
 
     /// Stacks a zero-width character on the cell at `col`, or on the wide character that `col` is the end of.

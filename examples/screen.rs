@@ -166,7 +166,13 @@ fn main() -> ExitCode {
         }
     }
     if state {
-        println!("{} {} {:?}", term.cols(), term.rows(), term.scroll_region());
+        println!(
+            "{} {} {:?} {:?}",
+            term.cols(),
+            term.rows(),
+            term.scroll_region(),
+            term.side_margins()
+        );
         println!("{:?}", term.modes());
         println!("title {:?} cursor {:?}", term.title(), term.cursor_style());
         for index in 0..=255 {

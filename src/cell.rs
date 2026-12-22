@@ -267,7 +267,7 @@ pub(crate) struct Style {
     fg: u32,
     bg: u32,
     underline: u32,
-    attrs: Attrs,
+    pub(crate) attrs: Attrs,
     pub(crate) link: LinkId,
 }
 

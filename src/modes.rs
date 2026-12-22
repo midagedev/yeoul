@@ -32,8 +32,10 @@ pub struct Modes {
     pub application_cursor: bool,
     /// DECKPAM, `ESC =`.
     pub application_keypad: bool,
-    /// DECOM, `CSI ? 6 h`: rows count from the top margin.
+    /// DECOM, `CSI ? 6 h`: rows and columns count from the margins.
     pub origin: bool,
+    /// DECLRMM, `CSI ? 69 h`: there can be left and right margins, and `CSI s` sets them.
+    pub left_right_margins: bool,
     /// IRM, `CSI 4 h`.
     pub insert: bool,
     /// DECAWM, `CSI ? 7 h`.
@@ -60,6 +62,7 @@ impl Default for Modes {
             application_cursor: false,
             application_keypad: false,
             origin: false,
+            left_right_margins: false,
             insert: false,
             autowrap: true,
             linefeed_newline: false,

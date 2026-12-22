@@ -21,7 +21,6 @@ fn check_grid(grid: &Grid, cols: usize, rows: usize, scrollback: usize) {
     assert!(grid.history_len() <= scrollback);
     for cursor in [grid.cursor(), grid.saved_cursor()] {
         assert!(cursor.row < rows && cursor.col < cols);
-        assert!(!cursor.pending_wrap || cursor.col + 1 == cols);
     }
     for line in -(grid.history_len() as isize)..rows as isize {
         let row = grid.row(line).expect("a row");
@@ -66,12 +65,17 @@ fn check_grid(grid: &Grid, cols: usize, rows: usize, scrollback: usize) {
 
 fn check(term: &Term, scrollback: usize) {
     let (cols, rows) = (term.cols(), term.rows());
+    let (top, bottom) = term.scroll_region();
+    assert!(top < bottom && bottom <= rows);
+    let (left, right) = term.side_margins();
+    assert!(left + 2 <= right && right <= cols);
+    assert!(term.modes().left_right_margins || (left, right) == (0, cols));
+    let cursor = term.cursor();
+    assert!(!cursor.pending_wrap || [cols, right].contains(&(cursor.col + 1)));
     check_grid(term.main_grid(), cols, rows, scrollback);
     if term.modes().alt_screen {
         check_grid(term.grid(), cols, rows, 0);
     }
-    let (top, bottom) = term.scroll_region();
-    assert!(top < bottom && bottom <= rows);
     for grid in [term.main_grid(), term.grid()] {
         for line in -(grid.history_len() as isize)..rows as isize {
             for cell in grid.row(line).expect("a row").cells() {
@@ -142,7 +146,7 @@ fn rows_stay_the_same_in_the_scrollback() {
             }
         }
         // Not in a sequence, on the main screen, at the bottom, and nothing colours the new rows.
-        term.feed(b"\x18\x1b[?1049l\x1b[?6l\x1b[r\x1b[m\x1b[999;1H");
+        term.feed(b"\x18\x1b[?1049l\x1b[?6l\x1b[?69l\x1b[r\x1b[m\x1b[999;1H");
         let rows = term.rows();
         let dump = |term: &Term, first: isize| -> Vec<String> {
             (first..first + rows as isize)

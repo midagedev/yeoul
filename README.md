@@ -23,12 +23,13 @@ The same source compiles with a stable `rustc` and with Rattle, and through an u
 
 ## What it does
 
-UTF-8 text with wide characters and combining marks (Unicode 18.0.0), cursor movement, margins, origin, insert and
-autowrap modes, inserting, deleting and erasing, tab stops, SGR with 256 and 24-bit colours and underline styles, protected characters (DECSCA) and selective erase, G0 to G3
-with line drawing and the British set, DECSC and DECRC, the alternate screen (47, 1047, 1048, 1049), repeat, resizing with reflow, and
-the flags for mouse, focus, paste and keyboard modes, including kitty's. Hyperlinks (OSC 8), the cursor's style (DECSCUSR)
-and the soft reset (DECSTR). XTSAVE and XTRESTORE put modes aside. Of the marks that a shell puts around its prompt (OSC
-133), those that start a new line do.
+UTF-8 text with wide characters and combining marks (Unicode 18.0.0), cursor movement, margins on all four sides,
+origin, insert and autowrap modes, inserting, deleting and erasing, tab stops, SGR with 256 and 24-bit colours and
+underline styles, protected characters (DECSCA) and selective erase, the operations on rectangles of a VT400, G0 to G3
+with line drawing and the British set, DECSC and DECRC, the alternate screen (47, 1047, 1048, 1049), repeat, resizing
+with reflow, and the flags for mouse, focus, paste and keyboard modes, including kitty's. Hyperlinks (OSC 8), the
+cursor's style (DECSCUSR) and the soft reset (DECSTR). XTSAVE and XTRESTORE put modes aside. Of the marks that a shell
+puts around its prompt (OSC 133), those that start a new line do.
 
 Mode 2027, which programs switch on, puts each grapheme cluster into one cell: emoji with joiners, skin tones and VS16,
 flags, conjoining jamo and conjuncts, by the rules of Unicode Standard Annex #29. Without it each character counts by
@@ -48,7 +49,7 @@ Whatever a program writes, the memory in use has a limit; [docs/differences.md](
 ## What it doesn't do yet
 
 - Answers with sizes in pixels, the clipboard (OSC 52), and colours by name.
-- Left and right margins, double-size lines.
+- Double-size lines.
 - Sixel and other images. Such strings are skipped.
 
 ## Tests
