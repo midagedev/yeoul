@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 const web = resolve(import.meta.dirname, '..')
 const out = resolve(web, 'out')
 mkdirSync(out, { recursive: true })
-if (!existsSync(`${out}/yeoul.wasm`)) throw new Error('run tools/build-wasm.sh out/yeoul.wasm first')
+if (!existsSync(`${out}/yeoul.wasm`)) throw new Error('run web/tools/build-wasm.sh web/out/yeoul.wasm first')
 const common = { bundle: true, format: 'esm', target: 'es2022', minify: true, logLevel: 'warning' }
 await build({ ...common, entryPoints: [`${web}/demo/main.ts`], outfile: `${out}/main.js` })
 // By itself, for its size.

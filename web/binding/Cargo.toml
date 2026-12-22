@@ -12,7 +12,6 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# The engine. Its crate gets the name yeoul too, and then only this line and the `use` in src/host.rs change.
 yeoul = { path = "../.." }
 
 [features]

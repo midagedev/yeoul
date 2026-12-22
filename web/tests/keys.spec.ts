@@ -165,6 +165,8 @@ test('selecting with a drag, two clicks and three, and copying', async ({ page }
   expect(await text()).toBe('')
 })
 
+declare const process: { platform: string }
+
 test('pasting', async ({ page }) => {
   await open(page)
   // By way of the browser's own clipboard: Firefox ignores the data of an event that a script makes.
@@ -178,7 +180,7 @@ test('pasting', async ({ page }) => {
   await page.locator('#source').press('ControlOrMeta+c')
   const paste = async () => {
     await page.evaluate(() => window.demo.view.focus())
-    await page.keyboard.press('Control+Shift+V')
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+V' : 'Control+Shift+V')
     await page.waitForTimeout(100)
   }
   await paste()

@@ -2,3 +2,4 @@
 /web/binding/target
 /web/out*
 node_modules
+test-results

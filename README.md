@@ -30,12 +30,14 @@ Measured on 22 December 2026 against alacritty_terminal and libghostty-vt.
 
 | | yeoul | alacritty | Ghostty |
 |---|--:|--:|--:|
-| Correctness, of 438 cases | 438 | 320 | 420 |
+| Correctness, of 438 cases | 435 | 320 | 420 |
 | Memory for 10,000 rows, typical text, MiB | 1.5 | 28.2 | 9.8, or 1.7 compressed |
 | Memory for 10,000 rows, full-width text, MiB | 3.0 | 28.2 | 9.8, or 1.5 compressed |
 
-**The 438 needs its history.** We wrote the cases, from the standards and before running any of the three. yeoul then passed
-370, and was fixed with the failures in view. The other two had no such round. 6 of the cases also need the host to give
+**The 435 needs its history.** We wrote the cases, from the standards and before running any of the three. yeoul then passed
+370, and was fixed with the failures in view until it passed all 438. The other two had no such round. Then 3 were given up on
+purpose: the standard has erasing end a pending wrap, xterm.js doesn't, and programs written for it lose a character
+otherwise ([difference 55](docs/differences.md)). 6 of the cases also need the host to give
 its name and colours.
 
 Throughput, MiB per second of processor time, higher is better:
@@ -55,13 +57,28 @@ Throughput, MiB per second of processor time, higher is better:
 Ghostty is faster on every one. That is what comes next.
 
 4 MiB of generated output in chunks of 64 KiB, 120 by 40 cells, 10,000 rows of scrollback, on aarch64 Linux, the median of
-five runs. yeoul was built with `rustc` here, not with Rattle. The harness isn't published yet; `differential/` in this
+five runs. yeoul was built with `rustc` here, not with Rattle. The speeds and the memory are from before the browser part was merged. The harness isn't published yet; `differential/` in this
 repository measures against alacritty_terminal.
 
 ## Reading the screen
 
 A `Row` is read in place, without a copy: `cells` goes through its cells, `runs` through the columns that share a pen, and
 `push_text` adds its text to a string. That holds for the scrollback too, which keeps rows in a smaller form.
+
+## In a browser
+
+[Try it](https://midagedev.github.io/yeoul/). `web/` has the engine as a WebAssembly module and a view for it in TypeScript:
+a canvas, keyboard and mouse, input methods, selection, links and text for screen readers. The terminal of
+[gadak](https://github.com/midagedev/gadak) is this view. It isn't on npm.
+
+```text
+web/tools/build-wasm.sh web/out/yeoul.wasm     # needs the target wasm32-unknown-unknown
+cd web && npm ci && node tools/build.mjs && node tools/serve.mjs
+```
+
+The tests run in Chromium, Firefox and WebKit. Typing Korean with the system's input method was tried in a macOS web view;
+Windows, iOS and Japanese input methods haven't been tried. It lacks blinking text, the keypad's application mode and
+pasting with the middle button.
 
 ## Rattle and WebAssembly
 

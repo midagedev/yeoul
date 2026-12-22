@@ -2,8 +2,9 @@
 # build-wasm.sh OUT.wasm: the binding as an optimised module. Needs the target wasm32-unknown-unknown, and uses
 # Binaryen's wasm-opt if there is one.
 set -euo pipefail
+mkdir -p "$(dirname "$1")"
+out=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 cd "$(dirname "$0")/../binding"
-out=$(realpath -m "$1")
 target=${CARGO_TARGET_DIR:-$PWD/target}
 # No path of the machine it was built on.
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$(realpath ../..)=. --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"
