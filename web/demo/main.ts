@@ -15,7 +15,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const state = $<HTMLOutputElement>('state')
 const query = new URLSearchParams(location.search)
 
-const module = await loadEngine(new URL('rattle-vt.wasm', import.meta.url))
+const module = await loadEngine(new URL('yeoul.wasm', import.meta.url))
 let socket: WebSocket | null = null
 /** Everything that a program would have got. Tests read it. */
 const sent: string[] = []
@@ -57,7 +57,7 @@ const view = new TerminalView(
       if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ cols, rows }))
       show()
     },
-    title: (title) => (document.title = title || 'rattle-vt in a page'),
+    title: (title) => (document.title = title || 'yeoul'),
     hyperlink: (uri) => /^https?:/.test(uri) && window.open(uri, '_blank', 'noopener'),
   },
 )
@@ -79,7 +79,7 @@ view.focus()
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-stream]')) {
   button.onclick = () => {
     const name = button.dataset.stream
-    if (name === 'sampler') view.write(streams.sampler())
+    if (name === 'sampler') view.write(`\r\n${streams.sampler()}`)
     if (name === 'log') view.write(streams.log(2000))
     if (name === 'korean') view.write(streams.korean(200))
     if (name === 'screens') play(streams.screens(200, view.cols, view.rows))
@@ -118,7 +118,7 @@ if (token) {
   socket.onmessage = (event) => view.write(new Uint8Array(event.data as ArrayBuffer))
   socket.onclose = () => view.write('\r\n[the shell is gone]\r\n')
 } else if (!query.has('silent')) {
-  view.write(`${streams.sampler()}\r\n$ `)
+  view.write(`${streams.welcome()}$ `)
 }
 
 declare global {

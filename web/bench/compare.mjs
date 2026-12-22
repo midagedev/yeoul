@@ -51,6 +51,18 @@ for (let round = 0; round < rounds; round++) {
         note(`${name} ${stream}, MB/s`, side, bytes / 1e3 / time)
         await page.close()
       }
+      // Apart, to say what a slower or faster module would change.
+      {
+        const page = await open()
+        for (const stream of ['log', 'korean', 'screens']) {
+          note(`${name} only parsing ${stream}, MB/s`, side, await page.evaluate((stream) => window.bench.parse(stream), stream))
+        }
+        const frame = await page.evaluate(() => window.bench.frame())
+        if (frame !== null) note(`${name} a frame's work in the module, ms`, side, frame)
+        const times = await page.evaluate(() => window.bench.draw(120))
+        note(`${name} script to draw a frame, ms`, side, quantile(times.slice(20), 0.5))
+        await page.close()
+      }
       if (process.env.QUICK) {
         await browser.close()
         continue
@@ -105,6 +117,6 @@ const size = (...files) => {
   const total = files.map((file) => gzipSync(readFileSync(new URL(`../${file}`, import.meta.url)), { level: 9 }).length)
   return `${total.reduce((sum, part) => sum + part)} (${total.join(' + ')})`
 }
-console.log(`gzip, ours, view + module: ${size('out/view.js', 'out/rattle-vt.wasm')}`)
+console.log(`gzip, ours, view + module: ${size('out/view.js', 'out/yeoul.wasm')}`)
 console.log(`gzip, xterm.js, bundle + css: ${size('out/xterm.js', 'out/xterm.css')}`)
 server.kill()

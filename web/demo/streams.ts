@@ -65,6 +65,20 @@ export function screens(steps: number, cols: number, rows: number, seed = 4): st
   return `${out}${ESC}[?25h${ESC}[?1049l`
 }
 
+/** The first thing on the demo's screen. */
+export function welcome(): string {
+  const lines = [
+    `${ESC}[1;36m~~~ yeoul ~~~${ESC}[0m  a terminal engine, bytes in and a grid out`,
+    '',
+    `${ESC}[2mEnglish${ESC}[0m  The shallows of a stream, where the water runs fast.`,
+    `${ESC}[2m한국어${ESC}[0m   여울은 물이 얕아 빠르게 흐르는 곳입니다.`,
+    `${ESC}[2m日本語${ESC}[0m   ヨウルは、川の浅くて流れの速いところです。`,
+    '',
+    'Type here, also with an input method.',
+  ]
+  return `${lines.join('\r\n')}\r\n\r\n`
+}
+
 /** Everything that a terminal has to draw, on one screen. */
 export function sampler(): string {
   const styles = [
