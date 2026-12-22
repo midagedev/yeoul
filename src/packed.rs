@@ -50,13 +50,15 @@ impl Packed {
             start = end;
         }
         let (text, clusters) = if line.clusters {
-            marked_text(line)
+            let (text, found) = marked_text(line);
+            // A copy, as cutting off what is left over would leave holes between the rows that nothing fits in.
+            (Box::from(text.as_str()), found)
         } else {
-            (line.text(), false)
+            (line.text().into_boxed_str(), false)
         };
         Packed {
             clusters,
-            text: text.into_boxed_str(),
+            text,
             runs: runs.into_boxed_slice(),
             wrapped: line.wrapped,
             pushed_wide: line.pushed_wide,
