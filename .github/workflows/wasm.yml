@@ -1,0 +1,76 @@
+# The browser's module, compiled by Rattle and LLVM from the same source as rustc's, and compared with that one. The
+# module that gadak ships is the artifact of a run here.
+name: wasm
+on:
+  push:
+    branches: [main, wasm-ci]
+    paths-ignore: ["**.md"]
+permissions:
+  contents: read
+concurrency:
+  group: wasm-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  module:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BINARYEN: version_134.a
+      BINARYEN_SHA256: 1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Rattle at 3237c1496bb7566637d2bacf51c67d8c984d4e56, checked against this hash before it is unpacked.
+      - uses: mikamika06/rattleup@42b966a2ca8f69924090d3b66606c5a963564931
+        with:
+          version: 3237c1496
+          sha256: 71fce15c5c67b74e81a5236d9e5d1a3018adb6ad7244cd82bafa6cd810b3d78f
+          cache: "true"
+      - name: LLVM 22 and Binaryen
+        run: |
+          key=/usr/share/keyrings/llvm.asc
+          sudo curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key -o $key
+          echo "8b2a587ffd672c4687e7581dad4b2f6c1bb2ad6b480cd9771ba2ff48e0b8c75d  $key" | sha256sum -c
+          echo "deb [signed-by=$key] https://apt.llvm.org/noble/ llvm-toolchain-noble-22 main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends clang-22 lld-22 llvm-22 libclang-rt-22-dev-wasm64
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN/binaryen-$BINARYEN-x86_64-linux.tar.gz
+          echo "$BINARYEN_SHA256  binaryen-$BINARYEN-x86_64-linux.tar.gz" | sha256sum -c
+          mkdir binaryen && tar xzf binaryen-$BINARYEN-x86_64-linux.tar.gz -C binaryen --strip-components 1
+          echo "$RUNNER_TEMP/binaryen/bin" >> "$GITHUB_PATH"
+      - name: Compile with Rattle and LLVM
+        run: |
+          export PATH="${RATTLE_HOME:-/opt/rattle}/bin:$PATH" RATTLE_LIB=${RATTLE_HOME:-/opt/rattle}/lib
+          export LLVM=/usr/lib/llvm-22/bin WASM_OPT=$RUNNER_TEMP/binaryen/bin/wasm-opt INLINE=1500
+          clang-22 --version | head -1
+          wasm-opt --version
+          for stage in sources mir wasm; do
+            echo "::group::$stage"
+            bash web/tools/build-rattle.sh $stage "$RUNNER_TEMP/work"
+            echo "::endgroup::"
+          done
+          mkdir -p web/out
+          cp "$RUNNER_TEMP/work/yeoul-rattle.wasm" web/out/yeoul-rattle.wasm
+      - name: Compile with rustc
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+          web/tools/build-wasm.sh web/out/yeoul-rustc.wasm
+          cargo build --locked --release -p differential --bin inputs --bin bench
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: The same answers from both
+        run: |
+          ls -l web/out && gzip -9k web/out/*.wasm && ls -l web/out/*.gz && rm web/out/*.gz
+          node web/tools/check-abi.mjs web/out/yeoul-rattle.wasm
+          target/release/inputs target/states 300
+          target/release/bench inputs target/kinds
+          node web/tools/compare-modules.mjs web/out/yeoul-rattle.wasm web/out/yeoul-rustc.wasm target/states/* target/kinds/*
+          node web/tools/fuzz-modules.mjs web/out/yeoul-rattle.wasm web/out/yeoul-rustc.wasm $GITHUB_RUN_NUMBER 3000 target/kinds/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modules
+          path: web/out/*.wasm
