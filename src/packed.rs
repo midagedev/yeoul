@@ -116,11 +116,13 @@ impl History {
         let mut clusters = false;
         if let Some(packed) = line.packed() {
             self.text.push_str(packed.text);
-            self.runs.extend_from_slice(packed.runs);
-            if let Some(last) = packed.runs.last()
-                && last.style == Style::default()
-            {
-                self.runs.pop();
+            let runs = match packed.runs {
+                [runs @ .., last] if last.style == Style::default() => runs,
+                runs => runs,
+            };
+            // Nearly always there are none, and a copy of nothing is a call too.
+            if !runs.is_empty() {
+                self.runs.extend_from_slice(runs);
             }
         } else {
             self.push_runs(&line.styles[..line.used]);

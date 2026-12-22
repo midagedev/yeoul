@@ -215,35 +215,42 @@ impl Grid {
             return;
         }
         for _ in 0..count.min(bottom) {
-            if let Some(mut line) = self.screen.pop_front() {
-                if self.history.len() == self.max_history {
-                    self.history.drop_first();
-                    self.dropped += 1;
-                }
-                self.history.push(&line);
-                line.clear(style);
-                self.screen.insert(bottom - 1, line);
+            if self.history.len() == self.max_history {
+                self.history.drop_first();
+                self.dropped += 1;
             }
+            self.history.push(&self.screen[0]);
+            self.row_to_end(0, bottom, style);
         }
+    }
+
+    /// Moves row `top` to the end of `top..bottom` and blanks it.
+    fn row_to_end(&mut self, top: usize, bottom: usize, style: Style) {
+        if top == 0 && bottom == self.rows {
+            // Nothing moves in memory, as the ring is full.
+            self.screen.rotate_left(1);
+        } else if let Some(line) = self.screen.remove(top) {
+            self.screen.insert(bottom - 1, line);
+        }
+        self.line(bottom - 1).clear(style);
     }
 
     /// Removes `count` rows at `top`; the rest up to `bottom` moves up and blank rows fill the end.
     pub(crate) fn delete_rows(&mut self, top: usize, bottom: usize, count: usize, style: Style) {
         for _ in 0..count.min(bottom - top) {
-            if let Some(mut line) = self.screen.remove(top) {
-                line.clear(style);
-                self.screen.insert(bottom - 1, line);
-            }
+            self.row_to_end(top, bottom, style);
         }
     }
 
     /// Moves the rows `top..bottom` down by `count`. Rows that leave at the bottom are lost.
     pub(crate) fn scroll_down(&mut self, top: usize, bottom: usize, count: usize, style: Style) {
         for _ in 0..count.min(bottom - top) {
-            if let Some(mut line) = self.screen.remove(bottom - 1) {
-                line.clear(style);
+            if top == 0 && bottom == self.rows {
+                self.screen.rotate_right(1);
+            } else if let Some(line) = self.screen.remove(bottom - 1) {
                 self.screen.insert(top, line);
             }
+            self.line(top).clear(style);
         }
     }
 

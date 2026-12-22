@@ -393,6 +393,14 @@ impl Line {
         self.used = self.used.max(end);
     }
 
+    /// Takes all text out of a row that isn't spread out.
+    fn empty(&mut self) {
+        self.text.clear();
+        self.runs.clear();
+        self.stacked = 0;
+        self.used = 0;
+    }
+
     /// Blanks `start..end`.
     pub(crate) fn erase(&mut self, start: usize, end: usize, style: Style) {
         let mut end = end.min(self.cols);
@@ -405,10 +413,7 @@ impl Line {
                     self.end_changed();
                 }
                 if start < self.used {
-                    self.text.clear();
-                    self.runs.clear();
-                    self.stacked = 0;
-                    self.used = 0;
+                    self.empty();
                 }
                 return;
             }
@@ -449,7 +454,12 @@ impl Line {
 
     /// Blanks the row.
     pub(crate) fn clear(&mut self, style: Style) {
-        self.erase(0, self.cols, style);
+        if self.spread || style != Style::default() {
+            self.erase(0, self.cols, style);
+        } else {
+            self.empty();
+            self.end_changed();
+        }
     }
 
     /// Puts a character of one column into every cell.
