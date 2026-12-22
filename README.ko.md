@@ -55,3 +55,7 @@ alacritty_terminal 0.26.0, libghostty-vt 1.1.0과 비교했습니다. 속도는 
 기능, 시험 방법, Rattle과 WebAssembly 빌드는 [영어 README](README.md)와 [docs/rattle.md](docs/rattle.md)에 있습니다.
 
 [MIT 라이선스](LICENSE)입니다. 유니코드 데이터에서 만든 표는 [유니코드 라이선스](LICENSE-UNICODE)를 따릅니다.
+
+## 기여
+
+버그 제보와 수정을 환영합니다. 코딩 에이전트로 만든 기여도 환영합니다. 자세한 것은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에 있습니다.

@@ -147,6 +147,10 @@ read it for both, on Linux.
 `src/width_table.rs` and `src/break_table.rs` are made by `tools/gen_width.py` and `tools/gen_breaks.py` from Unicode's
 data.
 
+## Contributing
+
+[`CONTRIBUTING.md`](CONTRIBUTING.md). Contributions made with coding agents are welcome.
+
 ## Licence
 
 [MIT](LICENSE). The tables and `tests/grapheme_breaks.txt` come from Unicode's data, under
