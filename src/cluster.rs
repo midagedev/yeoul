@@ -57,17 +57,15 @@ pub(crate) fn class(ch: char) -> Class {
     LEAVES[usize::from(MIDDLE[middle]) * 16 + point % 16]
 }
 
-/// How many of the first characters each start a cluster, whatever is before them among these.
-pub(crate) fn apart(text: &[char]) -> usize {
-    let mut count = 0;
-    for &ch in text {
+/// The first characters that each start a cluster, whatever is before them among these.
+pub(crate) fn apart(text: &str) -> &str {
+    for (at, ch) in text.char_indices() {
         // The two kinds of syllables don't differ in this.
         if !matches!(ch, ..'\u{80}' | '\u{ac00}'..'\u{d7a4}') && !is_apart(class(ch)) {
-            break;
+            return &text[..at];
         }
-        count += 1;
     }
-    count
+    text
 }
 
 /// Whether a character starts a cluster after every one for which this holds too.

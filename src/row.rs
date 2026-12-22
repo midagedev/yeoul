@@ -297,32 +297,33 @@ impl Line {
     }
 
     /// Puts one-column characters at `col`. They have to fit.
-    pub(crate) fn put_ascii(&mut self, col: usize, text: &[u8], style: Style) {
+    pub(crate) fn put_ascii(&mut self, col: usize, text: &str, style: Style) {
         let end = col + text.len();
         self.open(col, end);
-        for (at, ch) in self.chars[col..end].iter_mut().enumerate() {
-            *ch = text[at] as char;
+        for (ch, &byte) in self.chars[col..end].iter_mut().zip(text.as_bytes()) {
+            *ch = byte as char;
         }
         self.styles[col..end].fill(style);
     }
 
-    /// Puts characters at `col` for as long as they end before `limit` and take a column. Returns how many it put, and
-    /// the column after them.
+    /// Puts characters at `col` for as long as they end before `limit` and take a column. Returns their length in bytes,
+    /// the column after them and the last one of them.
     pub(crate) fn put_text(
         &mut self,
         col: usize,
         limit: usize,
-        text: &[char],
+        text: &str,
         style: Style,
-    ) -> (usize, usize) {
+    ) -> (usize, usize, char) {
         let mut end = col;
-        let mut count = 0;
-        for &ch in text {
+        let mut len = 0;
+        let mut last = ' ';
+        for ch in text.chars() {
             let width = char_width(ch);
             if width == 0 || end + width > limit {
                 break;
             }
-            if count == 0 {
+            if len == 0 {
                 self.cut(col);
             }
             self.chars[end] = ch;
@@ -330,9 +331,10 @@ impl Line {
                 self.chars[end + 1] = CONTINUATION;
             }
             end += width;
-            count += 1;
+            len += ch.len_utf8();
+            last = ch;
         }
-        if count > 0 {
+        if len > 0 {
             // The first half of a wide character here has been replaced.
             if self.is_continuation(end) {
                 self.chars[end] = ' ';
@@ -340,7 +342,7 @@ impl Line {
             self.styles[col..end].fill(style);
             self.open(col, end);
         }
-        (count, end)
+        (len, end, last)
     }
 
     /// Makes `col..end` ready to be shifted.

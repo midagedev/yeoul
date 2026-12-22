@@ -913,7 +913,7 @@ impl Screen {
     }
 
     /// Text without clusters. False if there is no room for the last character.
-    fn print_text(&mut self, text: &[char]) -> bool {
+    fn print_text(&mut self, text: &str) -> bool {
         let mut at = 0;
         let mut drawn = true;
         while at < text.len() {
@@ -921,23 +921,24 @@ impl Screen {
                 let limit = self.end();
                 let Cursor { col, pen, .. } = *self.cursor();
                 let line = self.grid().cursor_line();
-                let (count, end) = line.put_text(col, limit, &text[at..], Style::new(pen));
-                if count > 0 {
+                let (len, end, last) = line.put_text(col, limit, &text[at..], Style::new(pen));
+                if len > 0 {
                     self.advance(end - col, limit);
-                    at += count;
-                    self.last_printed = Some(text[at - 1]);
+                    at += len;
+                    self.last_printed = Some(last);
                     drawn = true;
                     continue;
                 }
             }
-            drawn = self.print_one(text[at]);
-            at += 1;
+            let ch = text[at..].chars().next().unwrap_or(' ');
+            drawn = self.print_one(ch);
+            at += ch.len_utf8();
         }
         drawn
     }
 
     #[inline]
-    fn print_ascii_text(&mut self, text: &[u8]) {
+    fn print_ascii_text(&mut self, text: &str) {
         let mut at = 0;
         while at < text.len() {
             if self.is_plain() {
@@ -949,10 +950,10 @@ impl Screen {
                     .cursor_line()
                     .put_ascii(col, part, Style::new(pen));
                 self.advance(run, end);
-                self.last_printed = Some(char::from(part[run - 1]));
+                self.last_printed = Some(char::from(part.as_bytes()[run - 1]));
                 at += run;
             } else {
-                self.print_one(char::from(text[at]));
+                self.print_one(char::from(text.as_bytes()[at]));
                 at += 1;
             }
         }
@@ -973,22 +974,22 @@ impl Screen {
         joins
     }
 
-    fn print_clusters(&mut self, text: &[char]) {
+    fn print_clusters(&mut self, text: &str) {
         let mut at = 0;
-        while let Some(&ch) = text.get(at) {
+        while let Some(ch) = text[at..].chars().next() {
             let mut class = cluster::class(ch);
             if self.join_next(ch, class) {
-                at += 1;
+                at += ch.len_utf8();
                 continue;
             }
             // Most text has no clusters of several characters, so it can go the short way.
-            let run = &text[at..at + cluster::apart(&text[at..])];
-            let drawn = if let Some(&last) = run.last() {
+            let run = cluster::apart(&text[at..]);
+            let drawn = if let Some(last) = run.chars().next_back() {
                 at += run.len();
                 class = cluster::class(last);
                 self.print_text(run)
             } else {
-                at += 1;
+                at += ch.len_utf8();
                 if ('\u{80}'..'\u{a0}').contains(&ch) {
                     self.cluster = None;
                     continue;
@@ -1621,13 +1622,13 @@ impl Screen {
 }
 
 impl Actions for Screen {
-    fn print_ascii(&mut self, text: &[u8]) {
+    fn print_ascii(&mut self, text: &str) {
         if !self.modes.grapheme_clusters {
             self.print_ascii_text(text);
             return;
         }
         // Only the first character can belong to a cluster, one that starts with a Prepend.
-        let first = char::from(text[0]);
+        let first = char::from(text.as_bytes()[0]);
         let class = cluster::class(first);
         let joined = usize::from(self.join_next(first, class));
         if joined < text.len() {
@@ -1636,7 +1637,7 @@ impl Actions for Screen {
         }
     }
 
-    fn print(&mut self, text: &[char]) {
+    fn print(&mut self, text: &str) {
         if self.modes.grapheme_clusters {
             self.print_clusters(text);
         } else {

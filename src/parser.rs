@@ -13,8 +13,9 @@ const MAX_INTERMEDIATES: usize = 2;
 /// How many bytes of an OSC or DCS string are kept.
 pub(crate) const MAX_STRING: usize = 4096;
 
-/// The longest run of characters other than ASCII that is given on at once.
-const MAX_RUN: usize = 64;
+/// How far to look for the end of text that isn't all ASCII. As ill-formed text ends it early, looking further each time
+/// would take too long.
+const MAX_RUN: usize = 256;
 
 /// The parameters of a control sequence. A missing one is 0.
 #[derive(Clone, Copy, Debug)]
@@ -86,6 +87,14 @@ impl Params {
         usize::from(self.get(index).max(1))
     }
 
+    /// All digits of a parameter at once, like [`Params::digit`] with each of them.
+    fn number(&mut self, value: u16) {
+        if !self.full {
+            self.len = self.len.max(1);
+            self.values[self.len - 1] = value;
+        }
+    }
+
     /// The index after the last subparameter of the parameter at `start`.
     pub(crate) fn group_end(&self, start: usize) -> usize {
         let mut end = start + 1;
@@ -135,9 +144,9 @@ impl Intermediates {
 /// What the parser finds.
 pub(crate) trait Actions {
     /// A run of printable ASCII, never empty.
-    fn print_ascii(&mut self, text: &[u8]);
+    fn print_ascii(&mut self, text: &str);
     /// A run of any characters but C0 controls and DEL, never empty.
-    fn print(&mut self, text: &[char]);
+    fn print(&mut self, text: &str);
     /// A C0 control.
     fn control(&mut self, byte: u8);
     /// An escape sequence.
@@ -215,33 +224,57 @@ impl Parser {
         let mut at = 0;
         while at < bytes.len() {
             if self.state == State::Ground && self.partial.missing == 0 {
-                let run = ascii_run(&bytes[at..]);
-                if run > 0 {
-                    actions.print_ascii(&bytes[at..at + run]);
-                    at += run;
+                let rest = &bytes[at..];
+                let used = match rest[0] {
+                    0x1b => self.whole_csi(actions, rest),
+                    0x20..=0x7e | 0x80.. => text(actions, rest),
+                    _ => 0,
+                };
+                if used > 0 {
+                    at += used;
                     continue;
-                }
-                if bytes[at] >= 0x80 {
-                    let mut text = [' '; MAX_RUN];
-                    let mut len = 0;
-                    let mut rest = &bytes[at..];
-                    while len < MAX_RUN
-                        && let Some((ch, after)) = decode(rest)
-                    {
-                        text[len] = ch;
-                        len += 1;
-                        rest = after;
-                    }
-                    at = bytes.len() - rest.len();
-                    if len > 0 {
-                        actions.print(&text[..len]);
-                        continue;
-                    }
                 }
             }
             self.byte(actions, bytes[at]);
             at += 1;
         }
+    }
+
+    /// Runs the control sequence that `bytes` starts with and returns its length, if all of it is there and it has
+    /// nothing but parameters. Otherwise 0, and nothing has changed: [`Parser::byte`] takes any sequence.
+    fn whole_csi<A: Actions>(&mut self, actions: &mut A, bytes: &[u8]) -> usize {
+        let [0x1b, b'[', first, ..] = *bytes else {
+            return 0;
+        };
+        let (private, mut at) = match first {
+            0x3c..=0x3f => (first, 3),
+            _ => (0, 2),
+        };
+        self.params.clear();
+        while at < bytes.len() {
+            let byte = bytes[at];
+            at += 1;
+            match byte {
+                b'0'..=b'9' => {
+                    let mut value = u32::from(byte - b'0');
+                    while at < bytes.len() && bytes[at].is_ascii_digit() {
+                        value = (value * 10 + u32::from(bytes[at] - b'0')).min(0xffff);
+                        at += 1;
+                    }
+                    self.params.number(value as u16);
+                }
+                b':' | b';' => self.params.separator(byte == b':'),
+                0x40..=0x7e => {
+                    // As if it had come byte by byte.
+                    self.private = private;
+                    self.intermediates = Intermediates::new();
+                    actions.csi(private, &self.params, &[], byte);
+                    return at;
+                }
+                _ => return 0,
+            }
+        }
+        0
     }
 
     fn byte<A: Actions>(&mut self, actions: &mut A, byte: u8) {
@@ -283,7 +316,7 @@ impl Parser {
                 let bits = (self.partial.bits << 6) | u32::from(byte & 0x3f);
                 if self.partial.missing == 1 {
                     self.partial = NO_PARTIAL;
-                    actions.print(&[char::from_u32(bits).unwrap_or(char::REPLACEMENT_CHARACTER)]);
+                    print_char(actions, char::from_u32(bits));
                 } else {
                     self.partial = Partial {
                         missing: self.partial.missing - 1,
@@ -294,12 +327,12 @@ impl Parser {
                 return;
             }
             self.partial = NO_PARTIAL;
-            actions.print(&[char::REPLACEMENT_CHARACTER]);
+            print_char(actions, None);
         }
         let (missing, bits, low, high) = match byte {
             0x1b => return self.enter_escape(),
             0x00..=0x1f => return actions.control(byte),
-            0x20..=0x7e => return actions.print_ascii(&[byte]),
+            0x20..=0x7e => return print_char(actions, Some(char::from(byte))),
             0x7f => return,
             0xc2..=0xdf => (1, byte & 0x1f, 0x80, 0xbf),
             0xe0 => (2, 0, 0xa0, 0xbf),
@@ -308,7 +341,7 @@ impl Parser {
             0xf0 => (3, 0, 0x90, 0xbf),
             0xf1..=0xf3 => (3, byte & 0x07, 0x80, 0xbf),
             0xf4 => (3, 4, 0x80, 0x8f),
-            _ => return actions.print(&[char::REPLACEMENT_CHARACTER]),
+            _ => return print_char(actions, None),
         };
         self.partial = Partial {
             missing,
@@ -432,52 +465,82 @@ impl Parser {
     }
 }
 
-/// The first character and what comes after it, if it is well-formed, complete, and not a control. Whatever else comes is
-/// left to [`Parser::ground`].
-fn decode(bytes: &[u8]) -> Option<(char, &[u8])> {
-    let (point, least, rest) = match *bytes {
-        [a @ 0x20..=0x7e, ref rest @ ..] => (a as u32, 0x20, rest),
-        [a @ 0xc2..=0xdf, b @ 0x80..=0xbf, ref rest @ ..] => {
-            let point = ((a & 0x1f) as u32) << 6 | (b & 0x3f) as u32;
-            (point, 0x80, rest)
+/// Prints `ch`, or U+FFFD in place of what is none.
+fn print_char<A: Actions>(actions: &mut A, ch: Option<char>) {
+    let ch = ch.unwrap_or(char::REPLACEMENT_CHARACTER);
+    actions.print(ch.encode_utf8(&mut [0; 4]));
+}
+
+/// Prints the text that `bytes` starts with and returns its length. It ends before a control and before what is not
+/// well-formed or not complete, which is left to [`Parser::ground`].
+fn text<A: Actions>(actions: &mut A, bytes: &[u8]) -> usize {
+    let ascii = ascii_run(bytes);
+    if ascii == bytes.len() || bytes[ascii] < 0x80 {
+        if let Ok(text) = str::from_utf8(&bytes[..ascii]) {
+            actions.print_ascii(text);
         }
-        [
-            a @ 0xe0..=0xef,
-            b @ 0x80..=0xbf,
-            c @ 0x80..=0xbf,
-            ref rest @ ..,
-        ] => {
-            let point = ((a & 0x0f) as u32) << 12 | ((b & 0x3f) as u32) << 6 | (c & 0x3f) as u32;
-            (point, 0x800, rest)
-        }
-        [
-            a @ 0xf0..=0xf4,
-            b @ 0x80..=0xbf,
-            c @ 0x80..=0xbf,
-            d @ 0x80..=0xbf,
-            ref rest @ ..,
-        ] => {
-            let point = ((a & 0x07) as u32) << 18
-                | ((b & 0x3f) as u32) << 12
-                | ((c & 0x3f) as u32) << 6
-                | (d & 0x3f) as u32;
-            (point, 0x10000, rest)
-        }
-        _ => return None,
-    };
-    if point < least {
-        return None;
+        return ascii;
     }
-    Some((char::from_u32(point)?, rest))
+    let most = bytes.len().min(ascii + MAX_RUN);
+    let mut end = ascii + text_run(&bytes[ascii..most]);
+    if end == ascii + MAX_RUN {
+        // Not in the middle of a character, if this is one.
+        let mut back = 0;
+        while back < 3 && end < bytes.len() && matches!(bytes[end], 0x80..=0xbf) {
+            end -= 1;
+            back += 1;
+        }
+    }
+    let text = match str::from_utf8(&bytes[..end]) {
+        Ok(text) => text,
+        Err(error) => str::from_utf8(&bytes[..error.valid_up_to()]).unwrap_or(""),
+    };
+    if !text.is_empty() {
+        actions.print(text);
+    }
+    text.len()
+}
+
+const ONES: u64 = 0x0101_0101_0101_0101;
+const HIGH: u64 = 0x80 * ONES;
+
+/// The highest bit of each byte tells whether it is a C0 control or DEL. The others are 0.
+#[inline]
+fn controls(word: u64) -> u64 {
+    // Without the highest bits nothing carries into the next byte. 1 more sets that bit in 0x7f only, and 0x60 more in
+    // all but C0.
+    let low = word & !HIGH;
+    ((low + ONES) | !(low + 0x60 * ONES)) & !word & HIGH
 }
 
 /// How many of the first bytes are printable ASCII.
 fn ascii_run(bytes: &[u8]) -> usize {
     let mut run = 0;
-    for &byte in bytes {
-        if !matches!(byte, 0x20..=0x7e) {
-            break;
+    while let [a, b, c, d, e, f, g, h, ..] = bytes[run..] {
+        let word = u64::from_le_bytes([a, b, c, d, e, f, g, h]);
+        let others = controls(word) | word & HIGH;
+        if others != 0 {
+            return run + others.trailing_zeros() as usize / 8;
         }
+        run += 8;
+    }
+    while run < bytes.len() && matches!(bytes[run], 0x20..=0x7e) {
+        run += 1;
+    }
+    run
+}
+
+/// How many of the first bytes are neither C0 controls nor DEL.
+fn text_run(bytes: &[u8]) -> usize {
+    let mut run = 0;
+    while let [a, b, c, d, e, f, g, h, ..] = bytes[run..] {
+        let controls = controls(u64::from_le_bytes([a, b, c, d, e, f, g, h]));
+        if controls != 0 {
+            return run + controls.trailing_zeros() as usize / 8;
+        }
+        run += 8;
+    }
+    while run < bytes.len() && !matches!(bytes[run], 0..0x20 | 0x7f) {
         run += 1;
     }
     run
@@ -491,14 +554,14 @@ mod tests {
     struct Log(String);
 
     impl Actions for Log {
-        fn print_ascii(&mut self, text: &[u8]) {
-            for &byte in text {
-                self.print(&[char::from(byte)]);
-            }
+        fn print_ascii(&mut self, text: &str) {
+            assert!(text.is_ascii());
+            self.print(text);
         }
 
-        fn print(&mut self, text: &[char]) {
-            self.0.extend(text);
+        fn print(&mut self, text: &str) {
+            assert!(!text.is_empty());
+            self.0.push_str(text);
         }
 
         fn control(&mut self, byte: u8) {
@@ -570,6 +633,34 @@ mod tests {
         assert_eq!(log(b"\xed\xa0\x80"), "\u{fffd}\u{fffd}\u{fffd}");
         assert_eq!(log(b"\xe2\x82\x1b[m"), "\u{fffd}<CSI 0  [] m>");
         assert_eq!(log(b"\xe2\x82\n"), "\u{fffd}<0a>");
+    }
+
+    #[test]
+    fn runs_of_ascii() {
+        for byte in 0..=u8::MAX {
+            for at in 0..20 {
+                let mut bytes = [b' ', b'~', b'a', 0x7d, b'@'].repeat(4);
+                bytes[at] = byte;
+                let run = if matches!(byte, 0x20..=0x7e) { 20 } else { at };
+                assert_eq!(ascii_run(&bytes), run, "{byte:x} at {at}");
+                let run = if byte >= 0x80 { 20 } else { run };
+                assert_eq!(text_run(&bytes), run, "{byte:x} at {at}");
+            }
+        }
+    }
+
+    #[test]
+    fn long_text() {
+        for (ch, count) in [("é", 400), ("한", 300), ("😀", 200)] {
+            for before in 0..4 {
+                let text = "a".repeat(before) + &ch.repeat(count) + "\n";
+                let mut log = Log::default();
+                Parser::new().feed(&mut log, text.as_bytes());
+                assert_eq!(log.0, text.replace('\n', "<0a>"));
+            }
+        }
+        // Longer than any run, and all of it ill-formed.
+        assert_eq!(log(&[0x80; 600]), "\u{fffd}".repeat(600));
     }
 
     #[test]
