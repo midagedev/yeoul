@@ -87,16 +87,31 @@ impl Packed {
     }
 
     /// Adds the characters to the end of `out`.
+    #[inline]
     pub(crate) fn push_text(&self, out: &mut String) {
-        if !self.clusters {
+        if self.clusters {
+            self.push_unmarked(out);
+        } else {
             out.push_str(&self.text);
-            return;
         }
-        for ch in self.text.chars() {
-            if !matches!(ch, ONE | TWO | END) {
-                out.push(ch);
+    }
+
+    /// The same without the controls that mark cells, which are two bytes each.
+    #[cold]
+    fn push_unmarked(&self, out: &mut String) {
+        let bytes = self.text.as_bytes();
+        let mut start = 0;
+        let mut at = 0;
+        while at < bytes.len() {
+            if bytes[at] == 0xc2 && at + 1 < bytes.len() && matches!(bytes[at + 1], 0x80..=0x82) {
+                out.push_str(&self.text[start..at]);
+                at += 2;
+                start = at;
+            } else {
+                at += 1;
             }
         }
+        out.push_str(&self.text[start..]);
     }
 }
 
@@ -129,19 +144,29 @@ fn clusters(line: &Line) -> Option<String> {
 }
 
 /// The first character of the text of a row with its columns and its marks, and the text after them.
+#[inline]
 pub(crate) fn first_cell(text: &str) -> (char, usize, &str, &str) {
     let mut chars = text.chars();
     let ch = chars.next().unwrap_or(' ');
     let rest = chars.as_str();
     if ch == ONE || ch == TWO {
-        let width = 1 + usize::from(ch == TWO);
-        let ch = chars.next().unwrap_or(' ');
-        let (marks, rest) = chars.as_str().split_once(END).unwrap_or(("", ""));
-        return (ch, width, marks, rest);
+        return marked_cell(1 + usize::from(ch == TWO), rest);
     }
-    let width = char_width(ch);
-    // The controls have no columns, but no mark is that low.
-    let next = rest.find(|ch| char_width(ch) > 0 || ch < '\u{a0}');
-    let (marks, rest) = rest.split_at(next.unwrap_or(rest.len()));
+    // Without a look at the next character if it has a byte below the first one of U+0300.
+    let mut len = 0;
+    if rest.as_bytes().first().is_some_and(|&byte| byte >= 0xcc) {
+        len = rest
+            .find(|ch| char_width(ch) > 0 || ch < '\u{a0}')
+            .unwrap_or(rest.len());
+    }
+    let (marks, rest) = rest.split_at(len);
+    (ch, char_width(ch), marks, rest)
+}
+
+/// The cell whose characters `text` starts with, up to [`END`].
+fn marked_cell(width: usize, text: &str) -> (char, usize, &str, &str) {
+    let mut chars = text.chars();
+    let ch = chars.next().unwrap_or(' ');
+    let (marks, rest) = chars.as_str().split_once(END).unwrap_or(("", ""));
     (ch, width, marks, rest)
 }
