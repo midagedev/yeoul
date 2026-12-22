@@ -136,11 +136,9 @@ pub(crate) fn requests(command: usize, text: &[u8]) -> Vec<Request> {
     found
 }
 
-/// OSC 104, for the colours in `text` or all of them, and 110 to 112.
-pub(crate) fn reset(colors: &mut Colors, command: usize, text: &[u8]) {
-    if let Some(slot) = Slot::dynamic(command.saturating_sub(100)) {
-        colors.unset(slot);
-    } else if text.is_empty() {
+/// OSC 104, for the colours in `text` or all of them.
+pub(crate) fn reset_palette(colors: &mut Colors, text: &[u8]) {
+    if text.is_empty() {
         for index in 0..=255 {
             colors.unset(Slot::Indexed(index));
         }
@@ -150,6 +148,13 @@ pub(crate) fn reset(colors: &mut Colors, command: usize, text: &[u8]) {
                 colors.unset(Slot::Indexed(index));
             }
         }
+    }
+}
+
+/// OSC 110 to 112, which take back what 10 to 12 (`number`) set.
+pub(crate) fn reset_dynamic(colors: &mut Colors, number: usize) {
+    if let Some(slot) = Slot::dynamic(number) {
+        colors.unset(slot);
     }
 }
 

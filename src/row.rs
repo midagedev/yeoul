@@ -244,6 +244,24 @@ impl Line {
         self.styles[start..end].fill(style);
     }
 
+    /// DECSEL and its like: what isn't protected in `start..end` becomes a space in the same style. A wide character goes
+    /// as a whole.
+    pub(crate) fn erase_unprotected(&mut self, start: usize, end: usize) {
+        for col in start..end.min(self.used) {
+            let first = col - usize::from(self.is_continuation(col));
+            if self.styles[first].is_protected() {
+                continue;
+            }
+            self.cut(col);
+            self.cut(col + 1);
+            self.drop_marks(col, col + 1);
+            self.chars[col] = ' ';
+            if col + 1 == self.cols() {
+                self.end_changed();
+            }
+        }
+    }
+
     /// Blanks the row.
     pub(crate) fn clear(&mut self, style: Style) {
         self.erase(0, self.cols(), style);

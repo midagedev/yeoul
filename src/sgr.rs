@@ -32,7 +32,7 @@ pub(crate) fn apply(pen: &mut Pen, params: &Params) {
 
 /// The parameters that set `pen`, without its hyperlink, whatever the pen was before.
 pub(crate) fn describe(pen: Pen) -> String {
-    const CODES: [(Attrs, &str); 11] = [
+    const CODES: [(Attrs, &str); 13] = [
         (Attrs::BOLD, ";1"),
         (Attrs::DIM, ";2"),
         (Attrs::ITALIC, ";3"),
@@ -41,9 +41,11 @@ pub(crate) fn describe(pen: Pen) -> String {
         (Attrs::CURLY_UNDERLINE, ";4:3"),
         (Attrs::DOTTED_UNDERLINE, ";4:4"),
         (Attrs::DASHED_UNDERLINE, ";4:5"),
+        (Attrs::BLINK, ";5"),
         (Attrs::INVERSE, ";7"),
         (Attrs::HIDDEN, ";8"),
         (Attrs::STRIKETHROUGH, ";9"),
+        (Attrs::OVERLINE, ";53"),
     ];
     let mut text = String::from("0");
     for (flag, code) in CODES {
@@ -156,6 +158,7 @@ fn simple(pen: &mut Pen, code: u16) {
         2 => pen.attrs.insert(Attrs::DIM),
         3 => pen.attrs.insert(Attrs::ITALIC),
         4 => set_underline(pen, Attrs::UNDERLINE),
+        5 | 6 => pen.attrs.insert(Attrs::BLINK),
         7 => pen.attrs.insert(Attrs::INVERSE),
         8 => pen.attrs.insert(Attrs::HIDDEN),
         9 => pen.attrs.insert(Attrs::STRIKETHROUGH),
@@ -163,6 +166,7 @@ fn simple(pen: &mut Pen, code: u16) {
         22 => pen.attrs.remove(Attrs::BOLD | Attrs::DIM),
         23 => pen.attrs.remove(Attrs::ITALIC),
         24 => set_underline(pen, Attrs::empty()),
+        25 => pen.attrs.remove(Attrs::BLINK),
         27 => pen.attrs.remove(Attrs::INVERSE),
         28 => pen.attrs.remove(Attrs::HIDDEN),
         29 => pen.attrs.remove(Attrs::STRIKETHROUGH),
@@ -170,6 +174,8 @@ fn simple(pen: &mut Pen, code: u16) {
         39 => pen.fg = Color::Default,
         40..=47 => pen.bg = from(40, 0),
         49 => pen.bg = Color::Default,
+        53 => pen.attrs.insert(Attrs::OVERLINE),
+        55 => pen.attrs.remove(Attrs::OVERLINE),
         59 => pen.underline = Color::Default,
         90..=97 => pen.fg = from(90, 8),
         100..=107 => pen.bg = from(100, 8),

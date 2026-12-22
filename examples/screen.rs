@@ -48,10 +48,10 @@ fn print_event(event: &Event) {
 fn print_cursor(term: &Term, name: &str, cursor: &Cursor) {
     let mut sets = String::new();
     for set in cursor.charsets {
-        sets.push(if set == Charset::LineDrawing {
-            '0'
-        } else {
-            'B'
+        sets.push(match set {
+            Charset::LineDrawing => '0',
+            Charset::British => 'A',
+            Charset::Ascii => 'B',
         });
     }
     println!(

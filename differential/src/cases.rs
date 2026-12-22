@@ -450,9 +450,10 @@ pub const CASES: &[Case] = &[
         number: 33,
         title: "Designating any other set ends line drawing",
         size: (4, 1),
-        steps: &[Feed("\x1b(0q\x1b(Aq")],
-        reason: "ctlseqs, ESC ( C, lists the sets, such as A for the United Kingdom. This library has no tables for them \
-                 and shows ASCII, which most of their characters are. The other library ignores the sequence.",
+        steps: &[Feed("\x1b(0q\x1b(Kq")],
+        reason: "ctlseqs, ESC ( C, lists the sets, such as K for German. This library has only the line drawing and \
+                 the British one, and shows ASCII for the others, which most of their characters are. The other library \
+                 ignores the sequence.",
     },
     Case {
         number: 34,
@@ -569,5 +570,29 @@ pub const CASES: &[Case] = &[
         steps: &[Feed("\x1b[1m\x1bP$qm\x1b\\\x1bP+q436F\x1b\\\x1b[=c")],
         reason: "ctlseqs, DECRQSS: \"xterm responds with DCS 1 $ r Pt ST for valid requests\", XTGETTCAP: \"DCS 1 + r Pt \
                  ST\", and DA3: \"DCS ! | D...D ST\". An answer never has any of the text that was asked for.",
+    },
+    Case {
+        number: 48,
+        title: "Blinking and overlined text",
+        size: (4, 1),
+        steps: &[Feed("\x1b[5;53mx")],
+        reason: "ctlseqs: \"Ps = 5 -> Blink\", and ECMA-48 8.3.117 has 6 for a rapid blink and 53 for overlined. The other \
+                 library leaves them out.",
+    },
+    Case {
+        number: 49,
+        title: "Selective erase leaves protected characters",
+        size: (4, 1),
+        steps: &[Feed("a\x1b[1\"qb\x1b[0\"qc\x1b[?2K")],
+        reason: "VT510, DECSCA: DECSED and DECSEL \"can only erase characters defined as erasable\". The other library has \
+                 neither.",
+    },
+    Case {
+        number: 50,
+        title: "A prompt starts on a new line",
+        size: (4, 2),
+        steps: &[Feed("ab\x1b]133;A\x07$")],
+        reason: "Per Bothner's text on OSC 133 (<https://gitlab.freedesktop.org/Per_Bothner/specifications>): A, N and L do \
+                 a \"fresh-line\", which is a CR and LF if the cursor isn't in the first column.",
     },
 ];

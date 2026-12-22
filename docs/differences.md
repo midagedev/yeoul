@@ -633,10 +633,10 @@ alacritty_terminal:
 
 ## 33. Designating any other set ends line drawing
 
-ctlseqs, ESC ( C, lists the sets, such as A for the United Kingdom. This library has no tables for them and shows ASCII, which most of their characters are. The other library ignores the sequence.
+ctlseqs, ESC ( C, lists the sets, such as K for German. This library has only the line drawing and the British one, and shows ASCII for the others, which most of their characters are. The other library ignores the sequence.
 
 ```text
-input: 4x1 "\x1b(0q\x1b(Aq"
+input: 4x1 "\x1b(0q\x1b(Kq"
 
 here:
    0 |─q  |
@@ -901,6 +901,58 @@ alacritty_terminal:
    0 |    |
      cursor (0, 0, false)
      events: 
+```
+
+## 48. Blinking and overlined text
+
+ctlseqs: "Ps = 5 -> Blink", and ECMA-48 8.3.117 has 6 for a rapid blink and 53 for overlined. The other library leaves them out.
+
+```text
+input: 4x1 "\x1b[5;53mx"
+
+here:
+   0 |x   |
+     cursor (0, 1, false)
+     pen: fg: bg: ul: {"blink", "overline"}
+
+alacritty_terminal:
+   0 |x   |
+     cursor (0, 1, false)
+     pen: fg: bg: ul: {}
+```
+
+## 49. Selective erase leaves protected characters
+
+VT510, DECSCA: DECSED and DECSEL "can only erase characters defined as erasable". The other library has neither.
+
+```text
+input: 4x1 "a\x1b[1\"qb\x1b[0\"qc\x1b[?2K"
+
+here:
+   0 | b  |
+     cursor (0, 3, false)
+
+alacritty_terminal:
+   0 |abc |
+     cursor (0, 3, false)
+```
+
+## 50. A prompt starts on a new line
+
+Per Bothner's text on OSC 133 (<https://gitlab.freedesktop.org/Per_Bothner/specifications>): A, N and L do a "fresh-line", which is a CR and LF if the cursor isn't in the first column.
+
+```text
+input: 4x2 "ab\x1b]133;A\x07$"
+
+here:
+   0 |ab  |
+   1 |$   |
+     cursor (1, 1, false)
+
+alacritty_terminal:
+   0 |ab$ |
+   1 |    |
+     cursor (0, 3, false)
 ```
 
 ## The same in both, without a reference

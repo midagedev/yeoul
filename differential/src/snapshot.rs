@@ -82,7 +82,7 @@ impl CellShot {
     /// Whether there is nothing to see in the cell.
     #[must_use]
     pub fn is_unused(&self) -> bool {
-        let shows = Attrs::INVERSE | Attrs::STRIKETHROUGH | Attrs::ANY_UNDERLINE;
+        let shows = Attrs::INVERSE | Attrs::STRIKETHROUGH | Attrs::OVERLINE | Attrs::ANY_UNDERLINE;
         self.ch == ' '
             && self.marks.is_empty()
             && self.width == CellWidth::Single

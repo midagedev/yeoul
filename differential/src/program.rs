@@ -172,7 +172,7 @@ const CLUSTERS: [&str; 24] = [
 
 /// A step that only this library knows.
 fn own(random: &mut Random) -> Op {
-    match random.below(12) {
+    match random.below(17) {
         0 => Op::Csi {
             private: "?",
             params: String::from("2027"),
@@ -190,6 +190,30 @@ fn own(random: &mut Random) -> Op {
             "[?2026$p",
             "[?2027$p",
         ])),
+        11 => Op::Escape(random.pick(&[
+            "[\"q", "[1\"q", "[1\"q", "[2\"q", "(A", ")A", "[5;53m", "[25m", "[55m",
+        ])),
+        12 | 13 => Op::Csi {
+            private: "?",
+            params: random.pick(&["", "0", "1", "2", "3"]).to_owned(),
+            last: *random.pick(&[&'J', &'K']),
+        },
+        14 => Op::Csi {
+            private: "?",
+            params: random
+                .pick(&[
+                    "1",
+                    "6",
+                    "7",
+                    "1;6;7",
+                    "1000;1002",
+                    "1049",
+                    "2027",
+                    "25;9999",
+                ])
+                .to_owned(),
+            last: *random.pick(&[&'s', &'r']),
+        },
         10 => Op::Osc {
             text: random
                 .pick(&[
@@ -202,6 +226,9 @@ fn own(random: &mut Random) -> Op {
                     "104;1",
                     "110",
                     "111",
+                    "133;A",
+                    "133;L;x",
+                    "133;B",
                 ])
                 .to_owned(),
             bell: random.below(2) == 0,

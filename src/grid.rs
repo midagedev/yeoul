@@ -10,11 +10,13 @@ use std::collections::VecDeque;
 /// A character set that can be designated as G0-G3.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Charset {
-    /// ASCII. Sets this library doesn't know count as ASCII too.
+    /// ASCII. Other sets this library doesn't know count as ASCII too.
     #[default]
     Ascii,
     /// DEC Special Graphics: line drawing in place of the lowercase letters.
     LineDrawing,
+    /// The British set: ASCII with the pound sign in place of the number sign.
+    British,
 }
 
 /// The cursor and the state that DECSC saves with it.

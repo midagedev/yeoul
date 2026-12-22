@@ -1,6 +1,6 @@
 //! What the text, controls and sequences do.
 
-use crate::cell::Style;
+use crate::cell::{Attrs, Style};
 use crate::cluster::{self, Class, Cluster};
 use crate::color::{self, Colors, Slot};
 use crate::event::Event;
@@ -54,6 +54,8 @@ struct Screen {
     /// The colours that the program has set.
     colors: Colors,
     host: Host,
+    /// The modes that XTSAVE put aside, each once.
+    saved_modes: Vec<(u16, bool)>,
     /// What this call of `feed` has to return.
     events: Vec<Event>,
 }
@@ -90,6 +92,7 @@ impl Term {
                 links: Links::default(),
                 colors: Colors::default(),
                 host: Host::default(),
+                saved_modes: Vec::new(),
                 events: Vec::new(),
             },
         }
@@ -345,6 +348,15 @@ impl Screen {
         }
     }
 
+    /// What a prompt (OSC 133) starts with: a new line, unless the cursor is at the start of one.
+    fn fresh_line(&mut self) {
+        self.cluster = None;
+        if self.cursor().col > 0 {
+            self.carriage_return();
+            self.index();
+        }
+    }
+
     fn tab_forward(&mut self, count: usize) {
         for _ in 0..count.min(self.cols) {
             let col = self.cursor().col;
@@ -404,6 +416,37 @@ impl Screen {
         };
         self.cursor().pending_wrap = false;
         self.grid().cursor_line().erase(start, end, pen);
+    }
+
+    /// DECSEL and DECSED: only what isn't protected, and its style stays.
+    fn selective_erase(&mut self, what: u16, display: bool) {
+        let (cols, rows) = (self.cols, self.rows);
+        let Cursor { row, col, .. } = *self.cursor();
+        let (start, end) = match what {
+            0 => ((row, col), (if display { rows - 1 } else { row }, cols)),
+            1 => ((if display { 0 } else { row }, 0), (row, col + 1)),
+            2 if display => ((0, 0), (rows - 1, cols)),
+            2 => ((row, 0), (row, cols)),
+            _ => return,
+        };
+        self.cursor().pending_wrap = false;
+        for row in start.0..=end.0 {
+            let first = if row == start.0 { start.1 } else { 0 };
+            let last = if row == end.0 { end.1 } else { cols };
+            self.grid().line(row).erase_unprotected(first, last);
+        }
+    }
+
+    /// DECSCA.
+    fn protect(&mut self, params: &Params) {
+        for index in 0..params.len().max(1) {
+            let attrs = &mut self.cursor().pen.attrs;
+            match params.get(index) {
+                0 | 2 => attrs.remove(Attrs::PROTECTED),
+                1 => attrs.insert(Attrs::PROTECTED),
+                _ => {}
+            }
+        }
     }
 
     fn erase_in_display(&mut self, what: u16) {
@@ -512,6 +555,8 @@ impl Screen {
             match self.charset() {
                 Charset::Ascii => ch,
                 Charset::LineDrawing => line_drawing(ch as u8),
+                Charset::British if ch == '#' => '£',
+                Charset::British => ch,
             }
         } else {
             self.cursor().single_shift = None;
@@ -917,10 +962,10 @@ impl Screen {
         ));
     }
 
-    /// DECRQM.
-    fn report_mode(&mut self, private: bool, mode: u16) {
+    /// Whether a mode is set, or `None` if there is no such mode here.
+    fn mode(&self, private: bool, mode: u16) -> Option<bool> {
         let modes = &self.modes;
-        let set = match (private, mode) {
+        match (private, mode) {
             (false, 4) => Some(modes.insert),
             (false, 20) => Some(modes.linefeed_newline),
             (true, 1) => Some(modes.application_cursor),
@@ -939,8 +984,30 @@ impl Screen {
             (true, 2026) => Some(modes.synchronized_output),
             (true, 2027) => Some(modes.grapheme_clusters),
             _ => None,
-        };
-        let value = match set {
+        }
+    }
+
+    /// XTSAVE.
+    fn save_mode(&mut self, mode: u16) {
+        if let Some(set) = self.mode(true, mode) {
+            self.saved_modes.retain(|&(saved, _)| saved != mode);
+            self.saved_modes.push((mode, set));
+        }
+    }
+
+    /// XTRESTORE. A mode that is as it was is left alone, as setting some of them again does more.
+    fn restore_mode(&mut self, mode: u16) {
+        let saved = self.saved_modes.iter().find(|&&(saved, _)| saved == mode);
+        if let Some(&(_, set)) = saved
+            && self.mode(true, mode) != Some(set)
+        {
+            self.private_mode(mode, set);
+        }
+    }
+
+    /// DECRQM.
+    fn report_mode(&mut self, private: bool, mode: u16) {
+        let value = match self.mode(private, mode) {
             Some(true) => 1,
             Some(false) => 2,
             None => 0,
@@ -999,6 +1066,10 @@ impl Screen {
                     }
                 };
                 format!("{style} q")
+            }
+            b"\"q" => {
+                let protected = self.cursor().pen.attrs.contains(Attrs::PROTECTED);
+                format!("{}\"q", u8::from(protected))
             }
             _ => {
                 self.reply(String::from("\x1bP0$r\x1b\\"));
@@ -1241,10 +1312,10 @@ impl Actions for Screen {
             ([], b'o') => self.cursor().active_charset = 3,
             ([b'#'], b'8') => self.alignment_pattern(),
             ([slot @ b'('..=b'+', rest @ ..], _) => {
-                let set = if rest.is_empty() && last == b'0' {
-                    Charset::LineDrawing
-                } else {
-                    Charset::Ascii
+                let set = match (rest, last) {
+                    ([], b'0') => Charset::LineDrawing,
+                    ([], b'A') => Charset::British,
+                    _ => Charset::Ascii,
                 };
                 self.cursor().charsets[usize::from(slot - b'(')] = set;
             }
@@ -1262,6 +1333,7 @@ impl Actions for Screen {
             (0, [b'!'], b'p') => return self.soft_reset(),
             (0 | b'?', [b'$'], b'p') => return self.report_mode(private != 0, params.get(0)),
             (0, [b' '], b'q') => return self.set_cursor_style(params.get(0)),
+            (0, [b'"'], b'q') => return self.protect(params),
             _ => return,
         }
         match (private, last) {
@@ -1269,6 +1341,18 @@ impl Actions for Screen {
             (b'?', b'h' | b'l') => {
                 for index in 0..params.len() {
                     self.private_mode(params.get(index), last == b'h');
+                }
+            }
+            (b'?', b'J') => self.selective_erase(params.get(0), true),
+            (b'?', b'K') => self.selective_erase(params.get(0), false),
+            (b'?', b's') => {
+                for index in 0..params.len() {
+                    self.save_mode(params.get(index));
+                }
+            }
+            (b'?', b'r') => {
+                for index in 0..params.len() {
+                    self.restore_mode(params.get(index));
                 }
             }
             (b'>', b'c') if params.get(0) == 0 => self.reply(String::from("\x1b[>1;0;0c")),
@@ -1292,26 +1376,30 @@ impl Actions for Screen {
     }
 
     fn osc(&mut self, text: &[u8], cut: bool, bell: bool) {
-        match text {
-            [b'0' | b'2', b';', title @ ..] => {
+        let end = text.iter().position(|&byte| byte == b';');
+        let (command, rest) = text.split_at(end.unwrap_or(text.len()));
+        // Without the semicolon, if there is one.
+        let rest = rest.get(1..);
+        match (command, rest) {
+            (b"0" | b"2", Some(title)) => {
                 self.set_title(clean(&String::from_utf8_lossy(title), MAX_TITLE));
             }
             // Without its end, the target would be another one.
-            [b'8', b';', ..] if cut => self.set_link(Request::Close),
-            [b'8', b';', rest @ ..] => self.set_link(link::request(rest)),
+            (b"8", Some(_)) if cut => self.set_link(Request::Close),
+            (b"8", Some(rest)) => self.set_link(link::request(rest)),
             // Nor does the last part of a cut one say what it was meant to.
-            [b'4', b';', rest @ ..] => self.change_colors(4, whole(rest, cut), bell),
-            [b'1', digit @ b'0'..=b'2', b';', rest @ ..] => {
+            (b"4", Some(rest)) => self.change_colors(4, whole(rest, cut), bell),
+            (&[b'1', digit @ b'0'..=b'2'], Some(rest)) => {
                 self.change_colors(10 + usize::from(digit - b'0'), whole(rest, cut), bell);
             }
-            b"104"
-            | b"110"
-            | b"111"
-            | b"112"
-            | [b'1', b'0', b'4', b';', ..]
-            | [b'1', b'1', b'0'..=b'2', b';', ..] => {
-                let command = 100 + usize::from(text[1] - b'0') * 10 + usize::from(text[2] - b'0');
-                color::reset(&mut self.colors, command, text.get(4..).unwrap_or(b""));
+            (b"104", rest) => {
+                color::reset_palette(&mut self.colors, whole(rest.unwrap_or(b""), cut));
+            }
+            (&[b'1', b'1', digit @ b'0'..=b'2'], _) => {
+                color::reset_dynamic(&mut self.colors, 10 + usize::from(digit - b'0'));
+            }
+            (b"133", Some([b'L' | b'A' | b'N'] | [b'L' | b'A' | b'N', b';', ..])) => {
+                self.fresh_line();
             }
             _ => {}
         }

@@ -43,6 +43,12 @@ impl Attrs {
     pub const DOTTED_UNDERLINE: Attrs = Attrs(1 << 9);
     /// SGR 4:5.
     pub const DASHED_UNDERLINE: Attrs = Attrs(1 << 10);
+    /// SGR 5 or 6.
+    pub const BLINK: Attrs = Attrs(1 << 11);
+    /// SGR 53.
+    pub const OVERLINE: Attrs = Attrs(1 << 12);
+    /// DECSCA 1: DECSEL, DECSED and DECSERA don't erase the cell. Nothing to draw, and SGR 0 leaves it on.
+    pub const PROTECTED: Attrs = Attrs(1 << 13);
 
     /// Every underline style. A pen has at most one of them.
     pub const ANY_UNDERLINE: Attrs = Attrs(
@@ -98,7 +104,7 @@ impl BitOr for Attrs {
 
 impl fmt::Debug for Attrs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const NAMES: [(Attrs, &str); 11] = [
+        const NAMES: [(Attrs, &str); 14] = [
             (Attrs::BOLD, "bold"),
             (Attrs::DIM, "dim"),
             (Attrs::ITALIC, "italic"),
@@ -110,6 +116,9 @@ impl fmt::Debug for Attrs {
             (Attrs::CURLY_UNDERLINE, "curly-underline"),
             (Attrs::DOTTED_UNDERLINE, "dotted-underline"),
             (Attrs::DASHED_UNDERLINE, "dashed-underline"),
+            (Attrs::BLINK, "blink"),
+            (Attrs::OVERLINE, "overline"),
+            (Attrs::PROTECTED, "protected"),
         ];
         let mut list = f.debug_set();
         for (flag, name) in NAMES {
@@ -141,6 +150,7 @@ impl Pen {
     pub(crate) fn plain(self) -> Pen {
         Pen {
             link: self.link,
+            attrs: Attrs(self.attrs.0 & Attrs::PROTECTED.0),
             ..Pen::default()
         }
     }
@@ -292,9 +302,14 @@ impl Style {
 
     /// Whether a space in this style can be seen.
     pub(crate) fn shows(self) -> bool {
-        const SHOWS: Attrs =
-            Attrs(Attrs::INVERSE.0 | Attrs::STRIKETHROUGH.0 | Attrs::ANY_UNDERLINE.0);
+        const SHOWS: Attrs = Attrs(
+            Attrs::INVERSE.0 | Attrs::STRIKETHROUGH.0 | Attrs::OVERLINE.0 | Attrs::ANY_UNDERLINE.0,
+        );
         self.fg != 0 || self.bg != 0 || self.attrs.0 & SHOWS.0 != 0
+    }
+
+    pub(crate) fn is_protected(self) -> bool {
+        self.attrs.contains(Attrs::PROTECTED)
     }
 
     #[inline]

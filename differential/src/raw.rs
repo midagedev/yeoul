@@ -146,11 +146,17 @@ pub fn compare(bytes: &[u8]) -> Option<String> {
     if events.iter().any(ill_formed) {
         return None;
     }
+    // 48: these two are here only.
+    let mut now = Snapshot::of(&ours);
+    let cells = now.rows.iter_mut().flat_map(|row| row.cells.iter_mut());
+    for pen in cells.map(|cell| &mut cell.pen).chain([&mut now.pen]) {
+        pen.attrs.remove(Attrs::BLINK | Attrs::OVERLINE);
+    }
     let shot = |snapshot: Snapshot, events| {
         let (events, title) = plain_titles(events);
         Snapshot { title, ..snapshot }.with(events)
     };
-    shot(Snapshot::of(&ours), events).difference(&shot(theirs.snapshot(), their_events))
+    shot(now, events).difference(&shot(theirs.snapshot(), their_events))
 }
 
 /// Removes pieces for as long as `differs` holds.
