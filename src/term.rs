@@ -153,6 +153,12 @@ impl Term {
         &self.screen.main
     }
 
+    /// The alternate screen, shown or not.
+    #[must_use]
+    pub fn alt_grid(&self) -> &Grid {
+        &self.screen.alt
+    }
+
     /// The cursor of the screen that is shown.
     #[must_use]
     pub fn cursor(&self) -> &Cursor {
