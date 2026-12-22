@@ -1,11 +1,19 @@
-//! How the scrollback keeps a row.
+//! How the scrollback keeps its rows.
 //!
 //! Nothing changes there any more, and most rows are short text in one style. So a row is its text as UTF-8 and the
-//! columns where the style changes, without what is blank at the end.
+//! columns where the style changes, without what is blank at the end. The rows of a block have theirs one after the
+//! other, as two allocations for each row took longer than the rest of keeping it.
 
 use crate::cell::Style;
+use crate::link::LinkId;
 use crate::row::{CONTINUATION, Line};
 use crate::width::char_width;
+use std::collections::VecDeque;
+use std::fmt;
+
+/// How many rows a block has. A block goes when all of its rows have, so up to one less than this are kept for longer
+/// than they are needed.
+const ROWS: usize = 64;
 
 /// Before a cell whose columns [`char_width`] doesn't tell: it has one or two of them, and [`END`] comes after its
 /// characters. The parser never gives these controls to the screen.
@@ -13,12 +21,13 @@ pub(crate) const ONE: char = '\u{80}';
 pub(crate) const TWO: char = '\u{81}';
 pub(crate) const END: char = '\u{82}';
 
-#[derive(Clone, Debug)]
-pub(crate) struct Packed {
+/// A row that is kept like this.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Packed<'a> {
     /// The characters, each with its marks. The columns after them have spaces. How many columns a character has is
     /// not kept, as [`char_width`] knows it, other than for the cells between [`ONE`] or [`TWO`] and [`END`].
-    pub(crate) text: Box<str>,
-    pub(crate) runs: Box<[Run]>,
+    pub(crate) text: &'a str,
+    pub(crate) runs: &'a [Run],
     pub(crate) wrapped: bool,
     pub(crate) pushed_wide: bool,
     /// Whether the text has such cells.
@@ -33,43 +42,196 @@ pub(crate) struct Run {
     pub(crate) style: Style,
 }
 
-impl Packed {
-    pub(crate) fn new(line: &Line) -> Packed {
-        let mut runs = Vec::new();
+/// Where a row ends in its block, and what else there is to know about it. 32 bits are enough for rows of 500,000
+/// columns with 30 marks on each.
+#[derive(Clone, Copy, Debug)]
+struct Entry {
+    text: u32,
+    runs: u32,
+    wrapped: bool,
+    pushed_wide: bool,
+    clusters: bool,
+}
+
+/// [`ROWS`] rows.
+#[derive(Clone)]
+struct Block {
+    text: Box<str>,
+    runs: Box<[Run]>,
+    rows: Box<[Entry]>,
+}
+
+/// The scrollback.
+#[derive(Clone, Default)]
+pub(crate) struct History {
+    /// Oldest first.
+    full: VecDeque<Block>,
+    /// The block that isn't full yet. It keeps its memory for the next one.
+    text: String,
+    runs: Vec<Run>,
+    rows: Vec<Entry>,
+    /// How many of the oldest rows in the first block are gone.
+    gone: usize,
+}
+
+impl fmt::Debug for History {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let rows = (0..self.len()).filter_map(|index| self.get(index));
+        f.debug_list().entries(rows).finish()
+    }
+}
+
+impl History {
+    pub(crate) fn len(&self) -> usize {
+        self.full.len() * ROWS + self.rows.len() - self.gone
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Row `index`, from the oldest one.
+    pub(crate) fn get(&self, index: usize) -> Option<Packed<'_>> {
+        let index = index + self.gone;
+        let (text, runs, rows) = match self.full.get(index / ROWS) {
+            Some(block) => (&*block.text, &*block.runs, &*block.rows),
+            None if index / ROWS == self.full.len() => {
+                (self.text.as_str(), &self.runs[..], &self.rows[..])
+            }
+            None => return None,
+        };
+        let index = index % ROWS;
+        let entry = rows.get(index)?;
+        let (first, run) = start(rows, index);
+        Some(Packed {
+            text: &text[first..entry.text as usize],
+            runs: &runs[run..entry.runs as usize],
+            wrapped: entry.wrapped,
+            pushed_wide: entry.pushed_wide,
+            clusters: entry.clusters,
+        })
+    }
+
+    pub(crate) fn push(&mut self, line: &Line) {
         let styles = &line.styles[..line.used];
         let mut start = 0;
         while let Some(&style) = styles.get(start) {
             let len = styles[start..].iter().position(|other| *other != style);
             let end = len.map_or(styles.len(), |len| start + len);
             if end < styles.len() || style != Style::default() {
-                runs.push(Run {
+                self.runs.push(Run {
                     end: end as u32,
                     style,
                 });
             }
             start = end;
         }
-        let (text, clusters) = if line.clusters {
-            let (text, found) = marked_text(line);
-            // A copy, as cutting off what is left over would leave holes between the rows that nothing fits in.
-            (Box::from(text.as_str()), found)
+        let mut clusters = false;
+        if line.clusters {
+            clusters = push_marked(line, &mut self.text);
         } else {
-            (line.text().into_boxed_str(), false)
-        };
-        Packed {
-            clusters,
-            text,
-            runs: runs.into_boxed_slice(),
+            line.push_text(&mut self.text);
+        }
+        self.rows.push(Entry {
+            text: self.text.len() as u32,
+            runs: self.runs.len() as u32,
             wrapped: line.wrapped,
             pushed_wide: line.pushed_wide,
+            clusters,
+        });
+        if self.rows.len() == ROWS {
+            // Copies, as cutting off what is left over would leave holes that nothing fits in.
+            self.full.push_back(Block {
+                text: Box::from(self.text.as_str()),
+                runs: Box::from(&self.runs[..]),
+                rows: Box::from(&self.rows[..]),
+            });
+            self.empty_last();
         }
     }
 
+    /// Empties the last block.
+    fn empty_last(&mut self) {
+        self.text.clear();
+        self.runs.clear();
+        self.rows.clear();
+    }
+
+    /// Drops the oldest row, if there is one.
+    pub(crate) fn drop_first(&mut self) {
+        if self.is_empty() {
+            return;
+        }
+        self.gone += 1;
+        if self.gone == ROWS {
+            self.full.pop_front();
+            self.gone = 0;
+        } else if self.is_empty() {
+            self.empty_last();
+            self.gone = 0;
+        }
+    }
+
+    /// Takes the oldest row, `cols` wide.
+    pub(crate) fn take_first(&mut self, cols: usize) -> Option<Line> {
+        let line = self.get(0)?.unpack(cols);
+        self.drop_first();
+        Some(line)
+    }
+
+    /// Takes the newest one.
+    pub(crate) fn take_last(&mut self, cols: usize) -> Option<Line> {
+        let line = self.get(self.len().checked_sub(1)?)?.unpack(cols);
+        if self.rows.is_empty()
+            && let Some(block) = self.full.pop_back()
+        {
+            self.text.push_str(&block.text);
+            self.runs.extend_from_slice(&block.runs);
+            self.rows.extend_from_slice(&block.rows);
+        }
+        self.rows.pop();
+        let (text, runs) = start(&self.rows, self.rows.len());
+        self.text.truncate(text);
+        self.runs.truncate(runs);
+        if self.is_empty() {
+            self.gone = 0;
+            self.empty_last();
+        }
+        Some(line)
+    }
+
+    pub(crate) fn clear(&mut self) {
+        *self = History::default();
+    }
+
+    /// The links of all rows.
+    pub(crate) fn links(&mut self) -> impl Iterator<Item = &mut LinkId> {
+        let first = self
+            .full
+            .front()
+            .map_or(&self.rows[..], |block| &block.rows);
+        // Not those of rows that are gone.
+        let (_, gone) = start(first, self.gone);
+        let blocks = self.full.iter_mut().flat_map(|block| block.runs.iter_mut());
+        let runs = blocks.chain(self.runs.iter_mut()).skip(gone);
+        runs.map(|run| &mut run.style.link)
+    }
+}
+
+/// Where the text and the runs of row `index` of a block start.
+fn start(rows: &[Entry], index: usize) -> (usize, usize) {
+    match index.checked_sub(1) {
+        Some(before) => (rows[before].text as usize, rows[before].runs as usize),
+        None => (0, 0),
+    }
+}
+
+impl Packed<'_> {
     /// The row as it was, `cols` wide.
     pub(crate) fn unpack(&self, cols: usize) -> Line {
         let mut line = Line::blank(cols, Style::default());
         let mut col = 0;
-        let mut text = &self.text[..];
+        let mut text = self.text;
         while !text.is_empty() {
             let (ch, width, marks, rest) = first_cell(text);
             line.put(col, ch, Style::default(), width);
@@ -80,7 +242,7 @@ impl Packed {
             text = rest;
         }
         let mut start = 0;
-        for run in &self.runs {
+        for run in self.runs {
             let end = run.end as usize;
             line.styles[start..end].fill(run.style);
             start = end;
@@ -98,7 +260,7 @@ impl Packed {
         if self.clusters {
             self.push_unmarked(out);
         } else {
-            out.push_str(&self.text);
+            out.push_str(self.text);
         }
     }
 
@@ -121,21 +283,11 @@ impl Packed {
     }
 }
 
-/// The text of a row that may have such cells, and whether it has.
-fn marked_text(line: &Line) -> (String, bool) {
-    let chars = &line.chars[..line.text_end()];
+/// Adds the text of a row that may have such cells to `out`. Returns whether it has.
+fn push_marked(line: &Line, out: &mut String) -> bool {
     let mut marks = &line.marks[..];
-    let mut size = 0;
-    for &ch in chars {
-        size += ch.len_utf8();
-    }
-    for &(_, mark) in marks {
-        // With the controls, as most such cells have marks.
-        size += mark.len_utf8() + 2 * ONE.len_utf8();
-    }
-    let mut text = String::with_capacity(size);
     let mut found = false;
-    for (col, &ch) in chars.iter().enumerate() {
+    for (col, &ch) in line.chars[..line.text_end()].iter().enumerate() {
         if ch == CONTINUATION {
             continue;
         }
@@ -149,20 +301,20 @@ fn marked_text(line: &Line) -> (String, bool) {
             count += 1;
         }
         if marked {
-            text.push(if width == 2 { TWO } else { ONE });
+            out.push(if width == 2 { TWO } else { ONE });
             found = true;
         }
-        text.push(ch);
+        out.push(ch);
         let (here, rest) = marks.split_at(count);
         marks = rest;
         for &(_, mark) in here {
-            text.push(mark);
+            out.push(mark);
         }
         if marked {
-            text.push(END);
+            out.push(END);
         }
     }
-    (text, found)
+    found
 }
 
 /// The first character of the text of a row with its columns and its marks, and the text after them.
@@ -191,4 +343,77 @@ fn marked_cell(width: usize, text: &str) -> (char, usize, &str, &str) {
     let ch = chars.next().unwrap_or(' ');
     let (marks, rest) = chars.as_str().split_once(END).unwrap_or(("", ""));
     (ch, width, marks, rest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(number: usize) -> Line {
+        let mut line = Line::blank(8, Style::default());
+        line.put_ascii(0, &number.to_string(), Style::default());
+        line.wrapped = number.is_multiple_of(3);
+        line
+    }
+
+    /// Against a list, through all ways to add and to take away.
+    #[test]
+    fn rows_come_and_go() {
+        let mut history = History::default();
+        let mut expected: VecDeque<usize> = VecDeque::new();
+        let mut number = 0;
+        for (added, first, last) in [
+            (1, 1, 0),
+            (1, 0, 1),
+            (64, 0, 1),
+            (1, 63, 0),
+            (0, 1, 0),
+            (200, 70, 80),
+            (30, 0, 80),
+            (300, 299, 0),
+            (0, 0, 1),
+            (128, 128, 0),
+            (128, 0, 128),
+            (10, 4, 5),
+        ] {
+            for _ in 0..added {
+                history.push(&line(number));
+                expected.push_back(number);
+                number += 1;
+            }
+            for _ in 0..first {
+                history.drop_first();
+                expected.pop_front();
+            }
+            for _ in 0..last {
+                let line = history.take_last(8).unwrap();
+                let number = expected.pop_back().unwrap();
+                assert_eq!(line.wrapped, number.is_multiple_of(3));
+                assert_eq!(line.text(), number.to_string());
+            }
+            assert_eq!(history.len(), expected.len());
+            assert!(history.gone < ROWS && history.full.len() <= expected.len() / ROWS + 1);
+            for (index, number) in expected.iter().enumerate() {
+                assert_eq!(history.get(index).unwrap().text, number.to_string());
+            }
+            assert!(history.get(expected.len()).is_none());
+        }
+    }
+
+    #[test]
+    fn links_of_rows_that_are_gone_do_not_count() {
+        let mut history = History::default();
+        let mut style = Style::default();
+        style.attrs.insert(crate::cell::Attrs::BOLD);
+        for _ in 0..100 {
+            let mut line = Line::blank(8, Style::default());
+            line.put_ascii(0, "ab", style);
+            history.push(&line);
+        }
+        assert_eq!(history.links().count(), 100);
+        for _ in 0..70 {
+            history.drop_first();
+        }
+        assert_eq!(history.links().count(), 30);
+    }
 }

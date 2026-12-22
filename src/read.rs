@@ -92,7 +92,7 @@ impl<'a> Cells<'a> {
                 (Left::Listed(&line.chars, styles, &line.marks), line.cols())
             }
             Place::Scrollback(packed, cols) => {
-                (Left::Packed(&packed.text, &packed.runs, false), cols)
+                (Left::Packed(packed.text, packed.runs, false), cols)
             }
         };
         Cells {

@@ -23,7 +23,7 @@ pub struct Row<'a>(Place<'a>);
 pub(crate) enum Place<'a> {
     Screen(&'a Line),
     /// With the number of columns.
-    Scrollback(&'a Packed, usize),
+    Scrollback(Packed<'a>, usize),
 }
 
 impl<'a> Row<'a> {
@@ -31,7 +31,7 @@ impl<'a> Row<'a> {
         Row(Place::Screen(line))
     }
 
-    pub(crate) fn in_scrollback(packed: &'a Packed, cols: usize) -> Row<'a> {
+    pub(crate) fn in_scrollback(packed: Packed<'a>, cols: usize) -> Row<'a> {
         Row(Place::Scrollback(packed, cols))
     }
 
@@ -46,7 +46,7 @@ impl<'a> Row<'a> {
     pub fn runs(self) -> Runs<'a> {
         let (styles, cols) = match self.0 {
             Place::Screen(line) => (Styles::Listed(&line.styles[..line.used]), line.cols()),
-            Place::Scrollback(packed, cols) => (Styles::Runs(&packed.runs), cols),
+            Place::Scrollback(packed, cols) => (Styles::Runs(packed.runs), cols),
         };
         Runs {
             styles,
@@ -84,20 +84,10 @@ impl<'a> Row<'a> {
     /// Adds what [`Row::text`] gives to the end of `out`.
     pub fn push_text(self, out: &mut String) {
         match self.0 {
-            Place::Screen(line) => out.push_str(&line.text()),
+            Place::Screen(line) => line.push_text(out),
             Place::Scrollback(packed, _) => packed.push_text(out),
         }
     }
-}
-
-/// Whether all of them are printable ASCII, so not [`CONTINUATION`] either.
-fn is_ascii(chars: &[char]) -> bool {
-    for &ch in chars {
-        if !matches!(ch, ' '..='~') {
-            return false;
-        }
-    }
-    true
 }
 
 /// Cells taken out of a row. Where only half of a wide character was among them, there is a space.
@@ -148,39 +138,28 @@ impl Line {
         self.chars.get(col) == Some(&CONTINUATION)
     }
 
-    /// The characters, each with its marks, up to the last one that isn't a space without marks.
-    pub(crate) fn text(&self) -> String {
+    /// Adds the characters to `out`, each with its marks, up to the last one that isn't a space without marks.
+    pub(crate) fn push_text(&self, out: &mut String) {
         let chars = &self.chars[..self.text_end()];
-        let marks = &self.marks;
-        if marks.is_empty() && is_ascii(chars) {
-            let mut bytes = vec![0; chars.len()];
-            let mut at = 0;
-            while at < bytes.len() {
-                bytes[at] = chars[at] as u8;
-                at += 1;
-            }
-            return String::from_utf8(bytes).unwrap_or_default();
-        }
-        let mut size = 0;
-        for &ch in chars {
-            size += ch.len_utf8();
-        }
-        for &(_, mark) in marks {
-            size += mark.len_utf8();
-        }
-        let mut text = String::with_capacity(size);
-        let mut marks = &marks[..];
+        let mut marks = &self.marks[..];
+        out.reserve(chars.len());
         for (col, &ch) in chars.iter().enumerate() {
             if ch != CONTINUATION {
-                text.push(ch);
+                out.push(ch);
                 while let [(at, mark), rest @ ..] = marks
                     && *at == col
                 {
-                    text.push(*mark);
+                    out.push(*mark);
                     marks = rest;
                 }
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn text(&self) -> String {
+        let mut text = String::new();
+        self.push_text(&mut text);
         text
     }
 

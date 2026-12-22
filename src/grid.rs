@@ -2,7 +2,7 @@
 
 use crate::cell::{Pen, Style};
 use crate::link::LinkId;
-use crate::packed::Packed;
+use crate::packed::History;
 use crate::reflow;
 use crate::row::{Line, Row};
 use std::collections::VecDeque;
@@ -47,7 +47,7 @@ pub struct Grid {
     cols: usize,
     rows: usize,
     /// The scrollback, oldest first.
-    history: VecDeque<Packed>,
+    history: History,
     /// The visible rows.
     screen: VecDeque<Line>,
     max_history: usize,
@@ -70,7 +70,7 @@ impl Grid {
         Grid {
             cols,
             rows,
-            history: VecDeque::new(),
+            history: History::default(),
             screen,
             max_history,
             dropped: 0,
@@ -173,19 +173,19 @@ impl Grid {
 
     /// The links of all cells and of both cursors.
     pub(crate) fn links(&mut self) -> impl Iterator<Item = &mut LinkId> {
-        let runs = self.history.iter_mut().flat_map(|row| row.runs.iter_mut());
         let styles = self
             .screen
             .iter_mut()
             .flat_map(|line| line.styles.iter_mut());
-        runs.map(|run| &mut run.style.link)
+        self.history
+            .links()
             .chain(styles.map(|style| &mut style.link))
             .chain([&mut self.cursor.pen.link, &mut self.saved.pen.link])
     }
 
     fn trim_history(&mut self) {
         while self.history.len() > self.max_history {
-            self.history.pop_front();
+            self.history.drop_first();
             self.dropped += 1;
         }
     }
@@ -220,10 +220,10 @@ impl Grid {
         for _ in 0..count.min(bottom) {
             if let Some(mut line) = self.screen.pop_front() {
                 if self.history.len() == self.max_history {
-                    self.history.pop_front();
+                    self.history.drop_first();
                     self.dropped += 1;
                 }
-                self.history.push_back(Packed::new(&line));
+                self.history.push(&line);
                 line.clear(style);
                 self.screen.insert(bottom - 1, line);
             }
@@ -303,14 +303,14 @@ impl Grid {
     }
 
     fn reflow(&mut self, cols: usize) {
-        let history = std::mem::take(&mut self.history);
+        let mut history = std::mem::take(&mut self.history);
         let screen = std::mem::take(&mut self.screen);
         let mut marks = [self.cursor, self.saved].map(|cursor| reflow::Mark {
             row: history.len() + cursor.row.min(self.rows - 1),
             col: cursor.col + usize::from(cursor.pending_wrap),
         });
         let old_cols = self.cols;
-        let old = history.into_iter().map(|row| row.unpack(old_cols));
+        let old = std::iter::from_fn(move || history.take_first(old_cols));
         self.cols = cols;
         reflow::reflow(old.chain(screen), cols, &mut marks, |line| {
             if self.screen.len() == self.rows {
@@ -341,16 +341,16 @@ impl Grid {
     /// Moves the first visible row to the scrollback, whether it has room or not.
     fn first_to_history(&mut self) {
         if let Some(line) = self.screen.pop_front() {
-            self.history.push_back(Packed::new(&line));
+            self.history.push(&line);
         }
     }
 
     /// Makes the newest row of the scrollback the first visible one. False if there is none.
     fn last_from_history(&mut self) -> bool {
-        let Some(row) = self.history.pop_back() else {
+        let Some(line) = self.history.take_last(self.cols) else {
             return false;
         };
-        self.screen.push_front(row.unpack(self.cols));
+        self.screen.push_front(line);
         true
     }
 
