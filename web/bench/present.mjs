@@ -9,6 +9,9 @@ for (const deviceScaleFactor of [1, 2]) {
   for (const kind of ['elements', 'canvas', 'canvas in memory']) {
     const browser = await webkit.launch()
     const page = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor })
+    page.on('pageerror', (error) => {
+      throw error
+    })
     await page.route('http://bench.test/**', (route) => route.fulfill({ contentType: 'text/html', body: html }))
     await page.goto(`http://bench.test/?kind=${encodeURIComponent(kind)}`)
     for (const rows of [1, 40]) {

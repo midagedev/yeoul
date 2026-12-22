@@ -31,6 +31,7 @@ const browsers = {
 }
 
 const sides = (process.env.SIDES ?? 'ours,xterm').split(',')
+const scale = Number(process.env.SCALE ?? 1)
 const only = process.env.ONLY?.split(',')
 for (let round = 0; round < rounds; round++) {
   for (const [name, launch] of Object.entries(browsers)) {
@@ -39,9 +40,11 @@ for (let round = 0; round < rounds; round++) {
     for (const side of round % 2 ? sides : [...sides].reverse()) {
       const browser = await launch()
       const open = async () => {
-        const page = await browser.newPage({ viewport: { width: 1100, height: 700 } })
-        const wasm = side.startsWith('ours-') ? `&wasm=${side.slice(5)}.wasm` : ''
-        await page.goto(`http://127.0.0.1:${port}/compare.html?side=${side}${wasm}`)
+        const page = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: scale })
+        // `ours-memory` and `ours-gpu` choose where the canvas is; `ours-NAME` takes the module out/NAME.wasm.
+        const [, variant] = side.split('ours-')
+        const choice = variant === 'memory' || variant === 'gpu' ? `&canvas=${variant}` : variant ? `&wasm=${variant}.wasm` : ''
+        await page.goto(`http://127.0.0.1:${port}/compare.html?side=${side}${choice}`)
         await page.waitForFunction(() => window.bench)
         return page
       }
