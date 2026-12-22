@@ -54,8 +54,8 @@ fn contains(table: &[(u32, u32)], point: u32) -> bool {
 #[inline]
 #[must_use]
 pub fn char_width(ch: char) -> usize {
-    let point = u32::from(ch);
-    if point < 0x20 || (0x7f..0xa0).contains(&point) {
+    let point = ch as u32;
+    if matches!(point, 0..0x20 | 0x7f..0xa0) {
         0
     } else if point < 0x300 {
         // The one entry of either table below U+0300 is the soft hyphen, which terminals draw.

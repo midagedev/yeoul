@@ -214,18 +214,22 @@ impl Parser {
                     at += run;
                     continue;
                 }
-                let mut text = [' '; MAX_RUN];
-                let mut len = 0;
-                while len < MAX_RUN
-                    && let Some((ch, size)) = decode(&bytes[at..])
-                {
-                    text[len] = ch;
-                    len += 1;
-                    at += size;
-                }
-                if len > 0 {
-                    actions.print(&text[..len]);
-                    continue;
+                if bytes[at] >= 0x80 {
+                    let mut text = [' '; MAX_RUN];
+                    let mut len = 0;
+                    let mut rest = &bytes[at..];
+                    while len < MAX_RUN
+                        && let Some((ch, after)) = decode(rest)
+                    {
+                        text[len] = ch;
+                        len += 1;
+                        rest = after;
+                    }
+                    at = bytes.len() - rest.len();
+                    if len > 0 {
+                        actions.print(&text[..len]);
+                        continue;
+                    }
                 }
             }
             self.byte(actions, bytes[at]);
@@ -399,38 +403,55 @@ impl Parser {
     }
 }
 
-/// The first character and its number of bytes, if it is well-formed, complete, and not a control. Whatever else comes is
+/// The first character and what comes after it, if it is well-formed, complete, and not a control. Whatever else comes is
 /// left to [`Parser::ground`].
-fn decode(bytes: &[u8]) -> Option<(char, usize)> {
-    let is_tail = |byte: u8| byte & 0xc0 == 0x80;
-    let bits = |byte: u8, mask: u8| u32::from(byte & mask);
-    match *bytes {
-        [a @ 0x20..=0x7e, ..] => Some((char::from(a), 1)),
-        [a @ 0xc2..=0xdf, b, ..] if is_tail(b) => {
-            let point = bits(a, 0x1f) << 6 | bits(b, 0x3f);
-            Some((char::from_u32(point)?, 2))
+fn decode(bytes: &[u8]) -> Option<(char, &[u8])> {
+    let (point, least, rest) = match *bytes {
+        [a @ 0x20..=0x7e, ref rest @ ..] => (a as u32, 0x20, rest),
+        [a @ 0xc2..=0xdf, b @ 0x80..=0xbf, ref rest @ ..] => {
+            let point = ((a & 0x1f) as u32) << 6 | (b & 0x3f) as u32;
+            (point, 0x80, rest)
         }
-        [a @ 0xe0..=0xef, b, c, ..] if is_tail(b) && is_tail(c) => {
-            let point = bits(a, 0x0f) << 12 | bits(b, 0x3f) << 6 | bits(c, 0x3f);
-            let ch = char::from_u32(point)?;
-            (point >= 0x800).then_some((ch, 3))
+        [
+            a @ 0xe0..=0xef,
+            b @ 0x80..=0xbf,
+            c @ 0x80..=0xbf,
+            ref rest @ ..,
+        ] => {
+            let point = ((a & 0x0f) as u32) << 12 | ((b & 0x3f) as u32) << 6 | (c & 0x3f) as u32;
+            (point, 0x800, rest)
         }
-        [a @ 0xf0..=0xf4, b, c, d, ..] if is_tail(b) && is_tail(c) && is_tail(d) => {
-            let point =
-                bits(a, 0x07) << 18 | bits(b, 0x3f) << 12 | bits(c, 0x3f) << 6 | bits(d, 0x3f);
-            let ch = char::from_u32(point)?;
-            (point >= 0x10000).then_some((ch, 4))
+        [
+            a @ 0xf0..=0xf4,
+            b @ 0x80..=0xbf,
+            c @ 0x80..=0xbf,
+            d @ 0x80..=0xbf,
+            ref rest @ ..,
+        ] => {
+            let point = ((a & 0x07) as u32) << 18
+                | ((b & 0x3f) as u32) << 12
+                | ((c & 0x3f) as u32) << 6
+                | (d & 0x3f) as u32;
+            (point, 0x10000, rest)
         }
-        _ => None,
+        _ => return None,
+    };
+    if point < least {
+        return None;
     }
+    Some((char::from_u32(point)?, rest))
 }
 
 /// How many of the first bytes are printable ASCII.
 fn ascii_run(bytes: &[u8]) -> usize {
-    bytes
-        .iter()
-        .position(|byte| !(0x20..0x7f).contains(byte))
-        .unwrap_or(bytes.len())
+    let mut run = 0;
+    for &byte in bytes {
+        if !matches!(byte, 0x20..=0x7e) {
+            break;
+        }
+        run += 1;
+    }
+    run
 }
 
 #[cfg(test)]

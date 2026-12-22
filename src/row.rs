@@ -90,6 +90,16 @@ impl<'a> Row<'a> {
     }
 }
 
+/// Whether all of them are printable ASCII, so not [`CONTINUATION`] either.
+fn is_ascii(chars: &[char]) -> bool {
+    for &ch in chars {
+        if !matches!(ch, ' '..='~') {
+            return false;
+        }
+    }
+    true
+}
+
 /// A row that can change. What the cells hold is in one list for each kind, which is quicker to fill and to search than
 /// one list of cells.
 #[derive(Clone, Debug)]
@@ -130,19 +140,32 @@ impl Line {
     pub(crate) fn text(&self) -> String {
         let chars = &self.chars[..self.text_end()];
         let marks = &self.marks;
-        if marks.is_empty() && chars.iter().all(|ch| (' '..='~').contains(ch)) {
-            let bytes = chars.iter().map(|&ch| ch as u8).collect();
+        if marks.is_empty() && is_ascii(chars) {
+            let mut bytes = vec![0; chars.len()];
+            let mut at = 0;
+            while at < bytes.len() {
+                bytes[at] = chars[at] as u8;
+                at += 1;
+            }
             return String::from_utf8(bytes).unwrap_or_default();
         }
-        let size: usize = chars.iter().map(|ch| ch.len_utf8()).sum();
-        let marks_size: usize = marks.iter().map(|(_, mark)| mark.len_utf8()).sum();
-        let mut text = String::with_capacity(size + marks_size);
-        let mut marks = marks.iter().peekable();
+        let mut size = 0;
+        for &ch in chars {
+            size += ch.len_utf8();
+        }
+        for &(_, mark) in marks {
+            size += mark.len_utf8();
+        }
+        let mut text = String::with_capacity(size);
+        let mut marks = &marks[..];
         for (col, &ch) in chars.iter().enumerate() {
             if ch != CONTINUATION {
                 text.push(ch);
-                while let Some(&(_, mark)) = marks.next_if(|&&(at, _)| at == col) {
-                    text.push(mark);
+                while let [(at, mark), rest @ ..] = marks
+                    && *at == col
+                {
+                    text.push(*mark);
+                    marks = rest;
                 }
             }
         }
@@ -246,8 +269,8 @@ impl Line {
     pub(crate) fn put_ascii(&mut self, col: usize, text: &[u8], style: Style) {
         let end = col + text.len();
         self.open(col, end);
-        for (ch, &byte) in self.chars[col..end].iter_mut().zip(text) {
-            *ch = char::from(byte);
+        for (at, ch) in self.chars[col..end].iter_mut().enumerate() {
+            *ch = text[at] as char;
         }
         self.styles[col..end].fill(style);
     }
