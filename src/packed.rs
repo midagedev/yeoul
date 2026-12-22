@@ -4,7 +4,7 @@
 //! columns where the style changes, without what is blank at the end. The rows of a block have theirs one after the
 //! other, as two allocations for each row took longer than the rest of keeping it.
 
-use crate::cell::Style;
+use crate::cell::{Kept, Marks, Style};
 use crate::link::LinkId;
 use crate::row::{CONTINUATION, Line};
 use crate::utf8;
@@ -289,11 +289,11 @@ impl Packed<'_> {
         let mut line = Line::blank(cols);
         line.has_clusters();
         let mut col = 0;
-        let mut text = utf8::checked(self.text);
+        let mut text = self.text;
         while !text.is_empty() {
             let (ch, width, marks, rest) = first_cell(text);
             line.put(col, ch, Style::default(), width);
-            for mark in marks.chars() {
+            for mark in Marks(Kept::Text(marks)) {
                 line.mark(col, mark);
             }
             col += width;
@@ -377,30 +377,42 @@ fn push_marked(line: &Line, out: &mut Vec<u8>) -> bool {
 
 /// The first character of the text of a row with its columns and its marks, and the text after them.
 #[inline]
-pub(crate) fn first_cell(text: &str) -> (char, usize, &str, &str) {
-    let mut chars = text.chars();
-    let ch = chars.next().unwrap_or(' ');
-    let rest = chars.as_str();
+pub(crate) fn first_cell(text: &[u8]) -> (char, usize, &[u8], &[u8]) {
+    let (ch, len) = utf8::decode(text).unwrap_or((' ', text.len()));
     if ch == ONE || ch == TWO {
-        return marked_cell(1 + usize::from(ch == TWO), rest);
+        return marked_cell(1 + usize::from(ch == TWO), &text[len..]);
     }
-    // Without a look at the next character if it has a byte below the first one of U+0300.
-    let mut len = 0;
-    if rest.as_bytes().first().is_some_and(|&byte| byte >= 0xcc) {
-        len = rest
-            .find(|ch| char_width(ch) > 0 || ch < '\u{a0}')
-            .unwrap_or(rest.len());
+    let mut end = len;
+    while !starts_apart(&text[end..]) {
+        match utf8::decode(&text[end..]) {
+            Some((mark, len)) if char_width(mark) == 0 => end += len,
+            _ => break,
+        }
     }
-    let (marks, rest) = rest.split_at(len);
-    (ch, char_width(ch), marks, rest)
+    (ch, char_width(ch), &text[len..end], &text[end..])
+}
+
+/// Whether the first byte of `text` is enough to tell that no mark comes first, which it nearly always is.
+#[inline]
+pub(crate) fn starts_apart(text: &[u8]) -> bool {
+    // That of U+0300 is 0xcc.
+    match text {
+        [0xcc..=0xff, ..] => utf8::is_common(text),
+        _ => true,
+    }
 }
 
 /// The cell whose characters `text` starts with, up to [`END`].
-fn marked_cell(width: usize, text: &str) -> (char, usize, &str, &str) {
-    let mut chars = text.chars();
-    let ch = chars.next().unwrap_or(' ');
-    let (marks, rest) = chars.as_str().split_once(END).unwrap_or(("", ""));
-    (ch, width, marks, rest)
+fn marked_cell(width: usize, text: &[u8]) -> (char, usize, &[u8], &[u8]) {
+    let (ch, first) = utf8::decode(text).unwrap_or((' ', text.len()));
+    let mut end = first;
+    while let Some((mark, len)) = utf8::decode(&text[end..]) {
+        if mark == END {
+            return (ch, width, &text[first..end], &text[end + len..]);
+        }
+        end += len;
+    }
+    (ch, width, &text[first..end], &text[end..])
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 //! Reading a row without making a copy of it.
 
 use crate::cell::{Cell, CellWidth, Kept, Marks, NO_MARKS, Pen, Style};
-use crate::packed::{Run, first_cell};
+use crate::packed::{Run, first_cell, starts_apart};
 use crate::row::{CONTINUATION, Place};
 use crate::utf8;
 use std::ops::Range;
@@ -70,7 +70,7 @@ enum Left<'a> {
     Listed(&'a [char], &'a [Style], &'a [(usize, char)]),
     /// Packed: the text and the runs that are left, and whether the second half of a wide character comes
     /// before that text.
-    Packed(&'a str, &'a [Run], bool),
+    Packed(&'a [u8], &'a [Run], bool),
 }
 
 /// The cells of a row; see [`crate::Row::cells`].
@@ -92,10 +92,7 @@ impl<'a> Cells<'a> {
                 let styles = &line.styles[..line.used];
                 (Left::Listed(&line.chars, styles, &line.marks), line.cols())
             }
-            Place::Packed(packed, cols) => {
-                let text = utf8::checked(packed.text);
-                (Left::Packed(text, packed.runs, false), cols)
-            }
+            Place::Packed(packed, cols) => (Left::Packed(packed.text, packed.runs, false), cols),
         };
         Cells {
             left,
@@ -152,13 +149,20 @@ impl<'a> Iterator for Cells<'a> {
                         runs = rest;
                     }
                 }
-                let (ch, width, marks, rest) = match *text.as_bytes() {
+                let (ch, width, marks, rest) = match *text {
                     _ if second => (' ', CellWidth::Continuation, NO_MARKS, text),
                     [] => (' ', CellWidth::Single, NO_MARKS, text),
                     // Below the first byte of U+0300. No mark comes before that one.
                     [ch @ ..0x80, next, ..] if next < 0xcc => {
-                        let rest = text.get(1..).unwrap_or("");
+                        let rest = &text[1..];
                         (char::from(ch), CellWidth::Single, NO_MARKS, rest)
+                    }
+                    [a, b, c, ref rest @ ..] if utf8::is_common(text) && starts_apart(rest) => {
+                        let point = u32::from(a & 0xf) << 12
+                            | u32::from(b & 0x3f) << 6
+                            | u32::from(c & 0x3f);
+                        let ch = char::from_u32(point).unwrap_or(' ');
+                        (ch, CellWidth::Wide, NO_MARKS, rest)
                     }
                     _ => split_cell(text),
                 };
@@ -191,7 +195,7 @@ fn split_marks(marks: &[(usize, char)], col: usize) -> (Marks<'_>, &[(usize, cha
 }
 
 /// The first character with its width and its marks, and the text after them.
-fn split_cell(text: &str) -> (char, CellWidth, Marks<'_>, &str) {
+fn split_cell(text: &[u8]) -> (char, CellWidth, Marks<'_>, &[u8]) {
     let (ch, width, marks, rest) = first_cell(text);
     let width = if width == 2 {
         CellWidth::Wide

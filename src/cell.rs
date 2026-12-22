@@ -1,6 +1,7 @@
 //! What one screen cell holds.
 
 use crate::link::LinkId;
+use crate::utf8;
 use std::fmt;
 use std::ops::BitOr;
 
@@ -223,10 +224,11 @@ pub struct Marks<'a>(pub(crate) Kept<'a>);
 pub(crate) enum Kept<'a> {
     /// With the column of the cell.
     Listed(&'a [(usize, char)]),
-    Text(&'a str),
+    /// Checked UTF-8.
+    Text(&'a [u8]),
 }
 
-pub(crate) const NO_MARKS: Marks<'static> = Marks(Kept::Text(""));
+pub(crate) const NO_MARKS: Marks<'static> = Marks(Kept::Text(&[]));
 
 impl Marks<'_> {
     /// Whether there are none left.
@@ -252,9 +254,8 @@ impl Iterator for Marks<'_> {
                 Some(mark)
             }
             Kept::Text(text) => {
-                let mut chars = text.chars();
-                let mark = chars.next()?;
-                *text = chars.as_str();
+                let (mark, len) = utf8::decode(text)?;
+                *text = &text[len..];
                 Some(mark)
             }
         }
