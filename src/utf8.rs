@@ -3,7 +3,7 @@
 //! The rows keep their text as bytes that were checked here, as making a `str` checks each of them once more. That took
 //! a third of the time for text that isn't ASCII, and is left to those who read a row.
 
-use crate::width::char_width;
+use crate::width::{char_width, table_width};
 
 const ONES: u64 = 0x0101_0101_0101_0101;
 const HIGH: u64 = 0x80 * ONES;
@@ -89,12 +89,19 @@ fn fit_any(bytes: &[u8], room: usize, ascii: usize) -> (usize, usize) {
     let mut len = ascii;
     let mut cols = ascii;
     while len < bytes.len() {
-        if is_common(&bytes[len..]) {
-            if cols + 2 > room {
+        if let [a @ 0xe0..=0xef, b @ 0x80..=0xbf, c @ 0x80..=0xbf, ..] = bytes[len..] {
+            // Most of what isn't ASCII, so it doesn't take the way for every character.
+            let point = u32::from(a & 0x0f) << 12 | u32::from(b & 0x3f) << 6 | u32::from(c & 0x3f);
+            let width = if point < 0x800 || point & 0xf800 == 0xd800 {
+                0
+            } else {
+                table_width(point)
+            };
+            if width == 0 || cols + width > room {
                 break;
             }
             len += 3;
-            cols += 2;
+            cols += width;
             continue;
         }
         if bytes[len] < 0x80 {

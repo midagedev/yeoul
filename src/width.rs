@@ -48,6 +48,12 @@ fn contains(table: &[(u32, u32)], point: u32) -> bool {
         .is_ok()
 }
 
+/// The columns of a code point from U+0300 to below [`COMMON`].
+#[inline]
+pub(crate) fn table_width(point: u32) -> usize {
+    (WIDTHS[point as usize / 32] >> (point % 32 * 2) & 3) as usize
+}
+
 /// The columns `ch` takes on screen: 0, 1 or 2. Control characters are 0.
 ///
 /// Each character counts by itself. An emoji with joiners takes the sum of its parts, unless mode 2027 is on
@@ -61,8 +67,8 @@ pub fn char_width(ch: char) -> usize {
     } else if point < 0x300 {
         // The one entry of either table below U+0300 is the soft hyphen, which terminals draw.
         1
-    } else if let Some(widths) = WIDTHS.get(point as usize / 32) {
-        (widths >> (point % 32 * 2) & 3) as usize
+    } else if point < COMMON as u32 {
+        table_width(point)
     } else if contains(&WIDE, point) {
         2
     } else if contains(&ZERO, point) {
