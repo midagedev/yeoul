@@ -84,8 +84,7 @@ cd web && npm ci && node tools/build.mjs && node tools/serve.mjs
 ```
 
 The tests run in Chromium, Firefox and WebKit. Typing Korean with the system's input method was tried in a macOS web view;
-Windows, iOS and Japanese input methods haven't been tried. It lacks blinking text, the keypad's application mode and
-pasting with the middle button.
+Windows, iOS and Japanese input methods haven't been tried. It lacks blinking text and the keypad's application mode.
 
 ## Rattle and WebAssembly
 

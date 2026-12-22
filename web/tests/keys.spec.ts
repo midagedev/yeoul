@@ -190,6 +190,52 @@ test('pasting', async ({ page }) => {
   expect(await sent(page)).toBe('\x1b[200~a\rb\x1b[201~')
 })
 
+// Browsers on Linux paste the selected text at a middle click, but not without a screen: this only sees whether they were
+// kept from it. The clicks themselves were tried once on X11, in all three.
+test('a middle click is for the program or for the browser, not for both', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }))
+  await page.goto('/?silent')
+  await page.waitForFunction(() => window.demo)
+  const click = async () => {
+    const kept = page.evaluate(
+      () =>
+        new Promise<string[]>((done) => {
+          const names: string[] = []
+          const note = (event: Event) => {
+            if (event.defaultPrevented) names.push(event.type)
+            if (event.type === 'auxclick') done(names)
+          }
+          for (const name of ['mouseup', 'auxclick']) window.addEventListener(name, note, { once: true })
+        }),
+    )
+    await page.mouse.click(300, 200, { button: 'middle' })
+    return kept
+  }
+  expect(await click()).toEqual([])
+  await page.evaluate(() => window.demo.view.write('\x1b[?1000h'))
+  expect(await click()).toEqual(['mouseup', 'auxclick'])
+})
+
+test('the text of a middle click in WebKit on Linux', async ({ page, browserName }) => {
+  test.skip(browserName !== 'webkit', 'the others tell of the right text at once')
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }))
+  await page.goto('/?silent')
+  await page.waitForFunction(() => window.demo)
+  await page.mouse.click(300, 200, { button: 'middle' })
+  const sent = await page.evaluate(() => {
+    const field = window.demo.view.element.querySelector('textarea')!
+    window.demo.sent.length = 0
+    const about = { bubbles: true, cancelable: true }
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', 'the clipboard')
+    const paste = () => field.dispatchEvent(new ClipboardEvent('paste', { ...about, clipboardData }))
+    if (paste()) field.dispatchEvent(new InputEvent('beforeinput', { ...about, inputType: 'insertFromPaste', data: 'selected' }))
+    paste()
+    return window.demo.sent
+  })
+  expect(sent).toEqual(['selected', 'the clipboard'])
+})
+
 test('what a program copies, and Ctrl+Shift+C', async ({ page }) => {
   // A Mac has Cmd+C, which the browser itself takes.
   await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }))
