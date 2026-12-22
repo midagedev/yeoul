@@ -48,28 +48,18 @@ Rattle refused nothing that the library uses. These rules come from its descript
 
 ## WebAssembly
 
-Rattle itself makes no WebAssembly. [rattle-wasm](https://github.com/mikamika06/rattle-wasm) is an unofficial backend by
-someone else that reads the compiler's MIR. Nothing proves its output, nor what `wasm-opt` makes of it: the comparison
-below is all there is. With its v0.1.0:
+Rattle itself makes no WebAssembly. The browser's module goes from the compiler's MIR to LLVM IR for wasm64, through LLVM's
+`-O3`, and then through Binaryen, which makes it a 32-bit module. The tool that does this is ours, unofficial, and in
+[a fork](https://github.com/midagedev/rattle-macos/tree/wasm/llvm/rattle/tools/wasm-llvm) of someone's port of Rattle to macOS.
+`web/tools/build-rattle.sh` runs it, and `.github/workflows/wasm.yml` shows all that it needs.
 
-```text
-export RATTLE_HOME=/opt/rattle RATTLE_WASM=rattle-wasm-v0.1.0-x86_64-linux
-bash tools/wasm-build.sh screen.wasm
-bash tools/wasm-optimise.sh screen.wasm screen.opt.wasm
-bash tools/screen-states.sh inputs bash tools/wasm-screen.sh screen.opt.wasm > wasm.txt
-cmp rustc.txt wasm.txt
-```
+Nothing proves the output. The workflow compares the module with `rustc`'s on every push: the whole state after each of 300 random
+inputs and the benchmark's, and 3,000 random programs of calls. They have not differed.
 
-The first script needs x86-64 Linux, the second one Binaryen's `wasm-opt` (132 here), the third one Node (24 here). For
-300 inputs both modules gave the same bytes as `rustc`.
+Next to `rustc`'s module, in Node 24 on an Apple M4 Pro, it takes 1.22 times as long (the geometric mean of nine inputs), and is
+376 KB instead of 179, or 120 KB instead of 64 with gzip.
 
-They are a lot slower than a native build, by about 8 to 10 times after `wasm-opt`. The backend compiles MIR as it is, as
-Rattle's own `--baseline` does, without the passes that a native build has:
-
-- Each `next` of an iterator, closure and comparison through a trait is a call, and iterators live in memory. `wasm-opt`
-  inlines many of the calls.
-- Each checked index first writes where it is in the source, 16 bytes, to the stack in memory, in case it panics.
-  `wasm-opt` leaves these writes, a third of the time of a small loop over bytes.
-
-So the loops that see every byte are plain ones over slices, with patterns in place of `contains` and closures. A native
-build is slightly faster for it.
+[rattle-wasm](https://github.com/mikamika06/rattle-wasm) is another unofficial backend, by someone else, and needs no LLVM.
+`tools/wasm-build.sh` uses it for a module that shows the screen, and with its v0.1.0 300 inputs gave the same bytes as `rustc`.
+It compiles MIR as it is, without the passes that a native build has, so that module was 8 to 10 times slower than a native
+build. That is where the plain loops over slices in the parser come from: a native build is slightly faster for them too.

@@ -26,13 +26,13 @@ It is version 0.1, not on crates.io, and its interface will still change.
 
 ## How it compares
 
-Measured on 22 December 2026 against alacritty_terminal and libghostty-vt.
+Against alacritty_terminal 0.26.0 and libghostty-vt 1.1.0.
 
 | | yeoul | alacritty | Ghostty |
 |---|--:|--:|--:|
 | Correctness, of 438 cases | 435 | 320 | 420 |
-| Memory for 10,000 rows, typical text, MiB | 1.5 | 28.2 | 9.8, or 1.7 compressed |
-| Memory for 10,000 rows, full-width text, MiB | 3.0 | 28.2 | 9.8, or 1.5 compressed |
+| Memory for 10,000 rows, typical text, MiB | **0.8** | 28.2 | 9.8, or 1.4 compressed |
+| Memory for 10,000 rows, full-width text, MiB | 1.8 | 28.2 | 9.8, or **1.2** compressed |
 
 **The 435 needs its history.** We wrote the cases, from the standards and before running any of the three. yeoul then passed
 370, and was fixed with the failures in view until it passed all 438. The other two had no such round. Then 3 were given up on
@@ -40,47 +40,37 @@ purpose: the standard has erasing end a pending wrap, xterm.js doesn't, and prog
 otherwise ([difference 55](docs/differences.md)). 6 of the cases also need the host to give
 its name and colours.
 
-Throughput, MiB per second of processor time, higher is better:
+Throughput in MiB per second, higher is better:
 
 | Input | yeoul | alacritty | Ghostty |
 |---|--:|--:|--:|
-| Plain ASCII | 309 | 180 | **985** |
-| Colours | 194 | 214 | **261** |
-| Full-screen redraws | 675 | 249 | **850** |
-| Chinese and Japanese | 272 | 252 | **811** |
-| Korean | 172 | 169 | **354** |
-| Emoji | 164 | 148 | **285** |
-| Scrolling | 67 | **101** | 82 |
-| Compiler output | 226 | 185 | **413** |
-| A diff | 235 | 178 | **497** |
+| Plain ASCII | 819 | 89 | **836** |
+| Colours | **253** | 118 | 156 |
+| Full-screen redraws | **765** | 152 | 460 |
+| Chinese and Japanese | 630 | 110 | **684** |
+| Korean | **488** | 90 | 267 |
+| Emoji | **366** | 78 | 211 |
+| Scrolling | 69 | **82** | 68 |
+| Compiler output | **477** | 96 | 247 |
+| A diff | **518** | 82 | 331 |
 
-Ghostty was faster on every one. yeoul has since been made faster, and that is not in the table above, which needs all three
-on one machine again. On an Apple M4 Pro, 23 December 2026, the median of seven runs in turns:
+An AMD EPYC 9V74 in GitHub's `ubuntu-24.04`, 23 December 2026, the median of seven runs in turns, each engine built for that
+processor. Of six such runs on five kinds of processor this one was the worst for yeoul. On the arm64 ones it was the fastest
+of the three on everything but scrolling, where alacritty won two of three. [`versus/`](versus) makes the table, and the
+[workflow](.github/workflows/versus.yml) runs it on GitHub.
 
-| Input | yeoul before | yeoul now | alacritty |
-|---|--:|--:|--:|
-| Plain ASCII | 292 | **1040** | 185 |
-| Colours | 190 | **401** | 204 |
-| Full-screen redraws | 624 | **1235** | 241 |
-| Chinese and Japanese | 271 | **1010** | 253 |
-| Korean | 161 | **703** | 184 |
-| Emoji | 148 | **514** | 159 |
-| Scrolling | 59 | 104 | 98 |
-| Compiler output | 214 | **598** | 152 |
-| A diff | 215 | **642** | 157 |
-
-Memory for 10,000 rows of typical text went from 1.5 to 0.8 MiB in the same change. Getting the text of all rows takes longer
-than before: 0.2 ms instead of 0.05 for 10,000 rows of ASCII, and 1.3 ms instead of 0.08 for full-width text. Ghostty hasn't been measured
-on this machine, so whether yeoul has caught up with it isn't known.
-
-The first table: 4 MiB of generated output in chunks of 64 KiB, 120 by 40 cells, 10,000 rows of scrollback, on aarch64 Linux, the median of
-five runs. yeoul was built with `rustc` here, not with Rattle. The harness isn't published yet; `differential/` in this
-repository measures against alacritty_terminal.
+What to keep in mind: we wrote the inputs, 4 MiB of made-up output each, and made yeoul faster with these nine in view. It is
+120 by 40 cells, 10,000 rows of scrollback and nothing drawn. Ghostty's library does things that yeoul doesn't, such as
+images. These are builds by `rustc`; Rattle's are slower ([docs/rattle.md](docs/rattle.md)). In a real terminal the engine is
+soon not what you wait for: this version is up to 3.6 times faster by itself than the one before, and a large output in gadak's
+pane took about as long as before, within a tenth or so.
 
 ## Reading the screen
 
 A `Row` is read in place, without a copy: `cells` goes through its cells, `runs` through the columns that share a pen, and
 `push_text` adds its text to a string. That holds for the scrollback too, which keeps rows in a smaller form.
+Getting the text of all of 10,000 rows takes 0.2 ms, or 1.3 ms for full-width text, on an Apple M4 Pro. Before the change that
+made parsing faster it was 0.05 and 0.08 ms.
 
 ## In a browser
 
@@ -99,9 +89,10 @@ pasting with the middle button.
 
 ## Rattle and WebAssembly
 
-The same source also builds with Rattle for x86-64 Linux, and through an unofficial backend to WebAssembly. On 300 inputs
-both gave the same bytes as `rustc`. No proof covers the code yet. [docs/rattle.md](docs/rattle.md) has the commands and what
-the code avoids so that both compilers accept it.
+The same source also builds with Rattle: for x86-64 Linux, and through LLVM, by an unofficial tool, to WebAssembly. gadak ships
+that module. A [workflow](.github/workflows/wasm.yml) makes it on every push and compares its answers with those of `rustc`'s
+module. No proof covers the code yet. [docs/rattle.md](docs/rattle.md) has the commands, the speed and what the code avoids so
+that both compilers accept it.
 
 ## What it does
 

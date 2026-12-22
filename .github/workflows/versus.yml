@@ -2,8 +2,6 @@
 name: versus
 on:
   workflow_dispatch:
-  push:
-    branches: [versus]
 permissions:
   contents: read
 concurrency:
