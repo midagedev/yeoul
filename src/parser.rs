@@ -12,6 +12,9 @@ const MAX_INTERMEDIATES: usize = 2;
 /// How many bytes of an OSC string are kept.
 pub(crate) const MAX_OSC: usize = 4096;
 
+/// The longest run of characters other than ASCII that is given on at once.
+const MAX_RUN: usize = 64;
+
 /// The parameters of a control sequence. A missing one is 0.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Params {
@@ -123,8 +126,8 @@ impl Intermediates {
 pub(crate) trait Actions {
     /// A run of printable ASCII, never empty.
     fn print_ascii(&mut self, text: &[u8]);
-    /// Any other character that isn't a C0 control or DEL.
-    fn print(&mut self, ch: char);
+    /// A run of any characters but C0 controls and DEL, never empty.
+    fn print(&mut self, text: &[char]);
     /// A C0 control.
     fn control(&mut self, byte: u8);
     /// An escape sequence.
@@ -202,6 +205,19 @@ impl Parser {
                     at += run;
                     continue;
                 }
+                let mut text = [' '; MAX_RUN];
+                let mut len = 0;
+                while len < MAX_RUN
+                    && let Some((ch, size)) = decode(&bytes[at..])
+                {
+                    text[len] = ch;
+                    len += 1;
+                    at += size;
+                }
+                if len > 0 {
+                    actions.print(&text[..len]);
+                    continue;
+                }
             }
             self.byte(actions, bytes[at]);
             at += 1;
@@ -245,7 +261,7 @@ impl Parser {
                 let bits = (self.partial.bits << 6) | u32::from(byte & 0x3f);
                 if self.partial.missing == 1 {
                     self.partial = NO_PARTIAL;
-                    actions.print(char::from_u32(bits).unwrap_or(char::REPLACEMENT_CHARACTER));
+                    actions.print(&[char::from_u32(bits).unwrap_or(char::REPLACEMENT_CHARACTER)]);
                 } else {
                     self.partial = Partial {
                         missing: self.partial.missing - 1,
@@ -256,7 +272,7 @@ impl Parser {
                 return;
             }
             self.partial = NO_PARTIAL;
-            actions.print(char::REPLACEMENT_CHARACTER);
+            actions.print(&[char::REPLACEMENT_CHARACTER]);
         }
         let (missing, bits, low, high) = match byte {
             0x1b => return self.enter_escape(),
@@ -270,7 +286,7 @@ impl Parser {
             0xf0 => (3, 0, 0x90, 0xbf),
             0xf1..=0xf3 => (3, byte & 0x07, 0x80, 0xbf),
             0xf4 => (3, 4, 0x80, 0x8f),
-            _ => return actions.print(char::REPLACEMENT_CHARACTER),
+            _ => return actions.print(&[char::REPLACEMENT_CHARACTER]),
         };
         self.partial = Partial {
             missing,
@@ -374,6 +390,32 @@ impl Parser {
     }
 }
 
+/// The first character and its number of bytes, if it is well-formed, complete, and not a control. Whatever else comes is
+/// left to [`Parser::ground`].
+fn decode(bytes: &[u8]) -> Option<(char, usize)> {
+    let is_tail = |byte: u8| byte & 0xc0 == 0x80;
+    let bits = |byte: u8, mask: u8| u32::from(byte & mask);
+    match *bytes {
+        [a @ 0x20..=0x7e, ..] => Some((char::from(a), 1)),
+        [a @ 0xc2..=0xdf, b, ..] if is_tail(b) => {
+            let point = bits(a, 0x1f) << 6 | bits(b, 0x3f);
+            Some((char::from_u32(point)?, 2))
+        }
+        [a @ 0xe0..=0xef, b, c, ..] if is_tail(b) && is_tail(c) => {
+            let point = bits(a, 0x0f) << 12 | bits(b, 0x3f) << 6 | bits(c, 0x3f);
+            let ch = char::from_u32(point)?;
+            (point >= 0x800).then_some((ch, 3))
+        }
+        [a @ 0xf0..=0xf4, b, c, d, ..] if is_tail(b) && is_tail(c) && is_tail(d) => {
+            let point =
+                bits(a, 0x07) << 18 | bits(b, 0x3f) << 12 | bits(c, 0x3f) << 6 | bits(d, 0x3f);
+            let ch = char::from_u32(point)?;
+            (point >= 0x10000).then_some((ch, 4))
+        }
+        _ => None,
+    }
+}
+
 /// How many of the first bytes are printable ASCII.
 fn ascii_run(bytes: &[u8]) -> usize {
     bytes
@@ -392,12 +434,12 @@ mod tests {
     impl Actions for Log {
         fn print_ascii(&mut self, text: &[u8]) {
             for &byte in text {
-                self.print(char::from(byte));
+                self.print(&[char::from(byte)]);
             }
         }
 
-        fn print(&mut self, ch: char) {
-            self.0.push(ch);
+        fn print(&mut self, text: &[char]) {
+            self.0.extend(text);
         }
 
         fn control(&mut self, byte: u8) {

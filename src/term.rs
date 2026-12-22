@@ -456,6 +456,30 @@ impl Screen {
         }
     }
 
+    /// Whether characters can go straight into the cursor's row, as far as they fit.
+    fn is_plain(&mut self) -> bool {
+        let insert = self.modes.insert;
+        let cursor = self.cursor();
+        !insert
+            && !cursor.pending_wrap
+            && cursor.single_shift.is_none()
+            && cursor.charsets[cursor.active_charset] == Charset::Ascii
+    }
+
+    fn print_one(&mut self, ch: char) {
+        if ch.is_ascii() {
+            let ch = match self.charset() {
+                Charset::Ascii => ch,
+                Charset::LineDrawing => line_drawing(ch as u8),
+            };
+            self.put(ch, 1);
+        } else if ch >= '\u{a0}' {
+            self.cursor().single_shift = None;
+            self.put_or_stack(ch);
+        }
+        // What is left are C1 controls, which mean nothing in UTF-8 text.
+    }
+
     fn put_or_stack(&mut self, ch: char) {
         match char_width(ch) {
             0 => self.stack(ch),
@@ -848,20 +872,8 @@ impl Actions for Screen {
     fn print_ascii(&mut self, text: &[u8]) {
         let mut at = 0;
         while at < text.len() {
-            let Cursor {
-                col,
-                pen,
-                pending_wrap,
-                single_shift,
-                active_charset,
-                charsets,
-                ..
-            } = *self.cursor();
-            let plain = !pending_wrap
-                && !self.modes.insert
-                && single_shift.is_none()
-                && charsets[active_charset] == Charset::Ascii;
-            if plain {
+            if self.is_plain() {
+                let Cursor { col, pen, .. } = *self.cursor();
                 let run = (text.len() - at).min(self.cols - col);
                 let part = &text[at..at + run];
                 self.grid()
@@ -871,21 +883,28 @@ impl Actions for Screen {
                 self.last_printed = Some(char::from(part[run - 1]));
                 at += run;
             } else {
-                let ch = match self.charset() {
-                    Charset::Ascii => char::from(text[at]),
-                    Charset::LineDrawing => line_drawing(text[at]),
-                };
-                self.put(ch, 1);
+                self.print_one(char::from(text[at]));
                 at += 1;
             }
         }
     }
 
-    fn print(&mut self, ch: char) {
-        // C1 controls mean nothing in UTF-8 text.
-        if ch >= '\u{a0}' {
-            self.cursor().single_shift = None;
-            self.put_or_stack(ch);
+    fn print(&mut self, text: &[char]) {
+        let mut at = 0;
+        while at < text.len() {
+            if self.is_plain() {
+                let Cursor { col, pen, .. } = *self.cursor();
+                let line = self.grid().cursor_line();
+                let (count, end) = line.put_text(col, &text[at..], Style::new(pen));
+                if count > 0 {
+                    self.advance(end - col);
+                    at += count;
+                    self.last_printed = Some(text[at - 1]);
+                    continue;
+                }
+            }
+            self.print_one(text[at]);
+            at += 1;
         }
     }
 

@@ -2,6 +2,7 @@
 
 use crate::cell::{Cell, CellWidth, Style};
 use crate::packed::Packed;
+use crate::width::char_width;
 
 /// In place of a character: the second half of the wide one before it.
 pub(crate) const CONTINUATION: char = '\0';
@@ -237,6 +238,37 @@ impl Line {
             *ch = char::from(byte);
         }
         self.styles[col..end].fill(style);
+    }
+
+    /// Puts characters at `col` for as long as they fit and take a column. Returns how many it put, and the column after
+    /// them.
+    pub(crate) fn put_text(&mut self, col: usize, text: &[char], style: Style) -> (usize, usize) {
+        let mut end = col;
+        let mut count = 0;
+        for &ch in text {
+            let width = char_width(ch);
+            if width == 0 || end + width > self.cols() {
+                break;
+            }
+            if count == 0 {
+                self.cut(col);
+            }
+            self.chars[end] = ch;
+            if width == 2 {
+                self.chars[end + 1] = CONTINUATION;
+            }
+            end += width;
+            count += 1;
+        }
+        if count > 0 {
+            // The first half of a wide character here has been replaced.
+            if self.is_continuation(end) {
+                self.chars[end] = ' ';
+            }
+            self.styles[col..end].fill(style);
+            self.open(col, end);
+        }
+        (count, end)
     }
 
     /// Shifts the cells from `col` on to the right by `count` and blanks the gap. What passes the end is lost.
