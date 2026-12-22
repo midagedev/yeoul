@@ -1606,82 +1606,11 @@ impl Screen {
             _ => {}
         }
     }
-}
 
-impl Actions for Screen {
-    #[inline]
-    fn print(&mut self, bytes: &[u8]) -> usize {
-        if self.modes.grapheme_clusters {
-            self.print_clusters(bytes)
-        } else {
-            self.print_text(bytes).0
-        }
-    }
-
-    fn control(&mut self, byte: u8) {
-        if byte == 0x07 {
-            self.events.push(Event::Bell);
-            return;
-        }
-        self.cluster = None;
-        match byte {
-            0x08 => self.backspace(),
-            0x09 => self.tab_forward(1),
-            0x0a..=0x0c => self.line_feed(),
-            0x0d => self.carriage_return(),
-            0x0e => self.cursor().active_charset = 1,
-            0x0f => self.cursor().active_charset = 0,
-            _ => {}
-        }
-    }
-
-    fn escape(&mut self, intermediates: &[u8], last: u8) {
-        // Not after ST, which only ends a string.
-        if last != b'\\' {
-            self.cluster = None;
-        }
-        match (intermediates, last) {
-            ([], b'6') => self.back_index(),
-            ([], b'7') => self.save_cursor(),
-            ([], b'8') => self.restore_cursor(),
-            ([], b'9') => self.forward_index(),
-            ([], b'=') => self.modes.application_keypad = true,
-            ([], b'>') => self.modes.application_keypad = false,
-            ([], b'D') => self.index(),
-            ([], b'E') => {
-                self.carriage_return();
-                self.index();
-            }
-            ([], b'H') => {
-                let col = self.cursor().col;
-                self.tabs[col] = true;
-            }
-            ([], b'M') => self.reverse_index(),
-            ([], b'N') => self.cursor().single_shift = Some(2),
-            ([], b'O') => self.cursor().single_shift = Some(3),
-            ([], b'c') => self.reset(),
-            ([], b'n') => self.cursor().active_charset = 2,
-            ([], b'o') => self.cursor().active_charset = 3,
-            ([b'#'], b'8') => self.alignment_pattern(),
-            ([slot @ b'('..=b'+', rest @ ..], _) => {
-                let set = match (rest, last) {
-                    ([], b'0') => Charset::LineDrawing,
-                    ([], b'A') => Charset::British,
-                    _ => Charset::Ascii,
-                };
-                self.cursor().charsets[usize::from(slot - b'(')] = set;
-            }
-            _ => {}
-        }
-    }
-
-    fn csi(&mut self, private: u8, params: &Params, intermediates: &[u8], last: u8) {
-        // SGR moves nothing, and REP goes on with what was printed.
+    /// Every CSI sequence but SGR.
+    fn any_csi(&mut self, private: u8, params: &Params, intermediates: &[u8], last: u8) {
         if private == 0 && intermediates.is_empty() {
-            if last == b'm' {
-                sgr::apply(&mut self.cursor().pen, params);
-                return;
-            }
+            // REP goes on with what was printed.
             if last != b'b' {
                 self.cluster = None;
             }
@@ -1755,6 +1684,84 @@ impl Actions for Screen {
             }
             (b'<' | b'=' | b'>', b'u') => self.kitty(private, params),
             _ => {}
+        }
+    }
+}
+
+impl Actions for Screen {
+    #[inline]
+    fn print(&mut self, bytes: &[u8]) -> usize {
+        if self.modes.grapheme_clusters {
+            self.print_clusters(bytes)
+        } else {
+            self.print_text(bytes).0
+        }
+    }
+
+    fn control(&mut self, byte: u8) {
+        if byte == 0x07 {
+            self.events.push(Event::Bell);
+            return;
+        }
+        self.cluster = None;
+        match byte {
+            0x08 => self.backspace(),
+            0x09 => self.tab_forward(1),
+            0x0a..=0x0c => self.line_feed(),
+            0x0d => self.carriage_return(),
+            0x0e => self.cursor().active_charset = 1,
+            0x0f => self.cursor().active_charset = 0,
+            _ => {}
+        }
+    }
+
+    fn escape(&mut self, intermediates: &[u8], last: u8) {
+        // Not after ST, which only ends a string.
+        if last != b'\\' {
+            self.cluster = None;
+        }
+        match (intermediates, last) {
+            ([], b'6') => self.back_index(),
+            ([], b'7') => self.save_cursor(),
+            ([], b'8') => self.restore_cursor(),
+            ([], b'9') => self.forward_index(),
+            ([], b'=') => self.modes.application_keypad = true,
+            ([], b'>') => self.modes.application_keypad = false,
+            ([], b'D') => self.index(),
+            ([], b'E') => {
+                self.carriage_return();
+                self.index();
+            }
+            ([], b'H') => {
+                let col = self.cursor().col;
+                self.tabs[col] = true;
+            }
+            ([], b'M') => self.reverse_index(),
+            ([], b'N') => self.cursor().single_shift = Some(2),
+            ([], b'O') => self.cursor().single_shift = Some(3),
+            ([], b'c') => self.reset(),
+            ([], b'n') => self.cursor().active_charset = 2,
+            ([], b'o') => self.cursor().active_charset = 3,
+            ([b'#'], b'8') => self.alignment_pattern(),
+            ([slot @ b'('..=b'+', rest @ ..], _) => {
+                let set = match (rest, last) {
+                    ([], b'0') => Charset::LineDrawing,
+                    ([], b'A') => Charset::British,
+                    _ => Charset::Ascii,
+                };
+                self.cursor().charsets[usize::from(slot - b'(')] = set;
+            }
+            _ => {}
+        }
+    }
+
+    #[inline]
+    fn csi(&mut self, private: u8, params: &Params, intermediates: &[u8], last: u8) {
+        // SGR moves nothing, and is more common than the rest together.
+        if last == b'm' && private == 0 && intermediates.is_empty() {
+            sgr::apply(&mut self.cursor().pen, params);
+        } else {
+            self.any_csi(private, params, intermediates, last);
         }
     }
 

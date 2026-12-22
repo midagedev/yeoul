@@ -494,14 +494,23 @@ impl Line {
         if len == 0 {
             return (0, col);
         }
-        let text = &text[..len];
         let end = col + cols;
         if self.takes_text(col) {
             self.pad(col);
-            self.text.extend_from_slice(text);
+            if len <= 16
+                && let Some(more) = text.first_chunk::<16>()
+            {
+                // For a word this takes less time than a call that copies any number of bytes.
+                let end = self.text.len() + len;
+                self.text.extend_from_slice(more);
+                self.text.truncate(end);
+            } else {
+                self.text.extend_from_slice(&text[..len]);
+            }
             self.end_run(end, style);
             return (len, end);
         }
+        let text = &text[..len];
         self.spread();
         self.open(col, end);
         let cells = &mut self.chars[col..end];
