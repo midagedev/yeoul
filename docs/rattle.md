@@ -1,0 +1,45 @@
+# The same source under rustc and Rattle
+
+The library and `examples/screen.rs` compile unchanged with a stable `rustc` and with
+[Rattle](https://github.com/anthropics/rattle). Rattle reads a `.rs` file in its Rust dialect, where overflow and a bad
+index panic, as in a debug build of `rustc`.
+
+```text
+RATTLE_HOME=/opt/rattle bash tools/rattle-build.sh screen.rattle
+RATTLE_HOME=/opt/rattle bash tools/rattle-build.sh screen.rattle-O3 -O3
+```
+
+The build is made with `--unproved`: no theorem covers it yet. It targets x86-64-v3 Linux.
+
+## Comparing the two builds
+
+```text
+cargo run --release -p differential --bin inputs inputs 300
+cargo build --release --example screen
+bash tools/screen-states.sh inputs target/release/examples/screen > rustc.txt
+bash tools/screen-states.sh inputs ./screen.rattle > rattle.txt
+cmp rustc.txt rattle.txt
+```
+
+Each input runs at one size and with resizes, once as text and once with `--state`, which prints every cell, both cursors
+of each screen, modes, margins, tab stops and scrollback. The result was the same, byte for byte, with Rattle at commit
+`3237c1496bb7566637d2bacf51c67d8c984d4e56`, for its default build and for `-O3`.
+
+That comparison matters because of how the dialect finds methods. A call takes the first method that fits by Rattle's
+library, which can be another one than `rustc` takes, and no warning says so.
+
+## What this means for the code
+
+Rattle refused nothing that the library uses. These rules come from its description of the dialect
+(`rattle/tests/dialect/README.md`) and keep it that way:
+
+- **No dependencies.** Rattle's build takes crates one by one, not a `Cargo.toml`, so each dependency would have to
+  compile in the dialect too.
+- **No extension traits on library types.** A method that Rattle's library adds comes before one of our traits.
+- **No order that depends on a `HashMap`.** Its seed is fixed there and random in `std`, so output would differ.
+- **No `impl` for `str`, `[T]` or a `dyn` type, and no generic `?Sized` parameters.** They have no size and aren't types
+  there; impls for them only partly work. The parser's one generic trait is only implemented for a struct.
+- **No reliance on wrapping.** A release build of `rustc` wraps on overflow and Rattle aborts, so numbers in the input
+  saturate at 65535, and sums of them are made as `usize`.
+- **Edition 2024**, which is the dialect's default.
+- **Lints and tests are for `cargo` only.** Rattle ignores `allow` and the like. The test suites weren't built with it.

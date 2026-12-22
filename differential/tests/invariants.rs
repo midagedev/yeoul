@@ -1,0 +1,150 @@
+//! What has to hold for the library alone, on random programs.
+
+use differential::program::{self, Kinds, Op, Random};
+use differential::raw;
+use rattle_vt::{CellWidth, Grid, Term};
+
+const PROGRAMS: u64 = 4_000;
+
+/// Feeds `bytes` in chunks of random sizes, empty ones included.
+fn feed_in_chunks(term: &mut Term, mut bytes: &[u8], random: &mut Random) {
+    while !bytes.is_empty() {
+        let (chunk, rest) = bytes.split_at(random.below(6).min(bytes.len()));
+        term.feed(chunk);
+        bytes = rest;
+    }
+}
+
+fn check_grid(grid: &Grid, cols: usize, rows: usize, scrollback: usize) {
+    assert!(grid.history_len() <= scrollback);
+    for cursor in [grid.cursor(), grid.saved_cursor()] {
+        assert!(cursor.row < rows && cursor.col < cols);
+        assert!(!cursor.pending_wrap || cursor.col + 1 == cols);
+    }
+    for line in -(grid.history_len() as isize)..rows as isize {
+        let row = grid.row(line).expect("a row");
+        let cells = row.cells();
+        assert_eq!(cells.len(), cols);
+        for (col, cell) in cells.iter().enumerate() {
+            let next = cells.get(col + 1).map(|cell| cell.width);
+            assert_eq!(
+                cell.width == CellWidth::Wide,
+                next == Some(CellWidth::Continuation),
+                "column {col} of {line}"
+            );
+        }
+        assert_ne!(cells[0].width, CellWidth::Continuation);
+        if row.is_wide_pushed() {
+            assert!(row.is_wrapped() && cells[cols - 1].ch == ' ');
+        }
+    }
+    assert!(grid.row(rows as isize).is_none());
+    assert!(grid.row(-(grid.history_len() as isize) - 1).is_none());
+}
+
+fn check(term: &Term, scrollback: usize) {
+    let (cols, rows) = (term.cols(), term.rows());
+    check_grid(term.main_grid(), cols, rows, scrollback);
+    if term.modes().alt_screen {
+        check_grid(term.grid(), cols, rows, 0);
+    }
+    let (top, bottom) = term.scroll_region();
+    assert!(top < bottom && bottom <= rows);
+}
+
+/// `Debug` shows every field, also those that the API doesn't.
+fn state(term: &Term) -> String {
+    format!("{term:?}")
+}
+
+#[test]
+fn the_screen_stays_whole_and_cuts_do_not_matter() {
+    for seed in 0..PROGRAMS {
+        let program = program::random(seed, Kinds::ALL, 80);
+        let new = || Term::new(program.cols, program.rows, program.scrollback);
+        let (mut term, mut whole, mut cut) = (new(), new(), new());
+        let mut random = Random::new(seed);
+        let mut pending = Vec::new();
+        for op in &program.ops {
+            if let Op::Resize(cols, rows) = *op {
+                whole.feed(&pending);
+                feed_in_chunks(&mut cut, &pending, &mut random);
+                pending.clear();
+                for term in [&mut term, &mut whole, &mut cut] {
+                    term.resize(cols, rows);
+                }
+            } else {
+                term.feed(&op.bytes());
+                pending.extend(op.bytes());
+            }
+            check(&term, program.scrollback);
+        }
+        whole.feed(&pending);
+        feed_in_chunks(&mut cut, &pending, &mut random);
+        assert_eq!(state(&whole), state(&term), "seed {seed}: {program:?}");
+        assert_eq!(state(&cut), state(&term), "seed {seed}: {program:?}");
+    }
+}
+
+#[test]
+fn cuts_do_not_matter_in_random_bytes() {
+    for seed in 0..20_000 {
+        let bytes = raw::random(seed).concat();
+        let mut whole = Term::new(7, 3, 5);
+        whole.feed(&bytes);
+        check(&whole, 5);
+        for at in 0..=bytes.len() {
+            let mut cut = Term::new(7, 3, 5);
+            cut.feed(&bytes[..at]);
+            cut.feed(&bytes[at..]);
+            assert_eq!(
+                state(&cut),
+                state(&whole),
+                "{:?} at {at}",
+                bytes.escape_ascii().to_string()
+            );
+        }
+    }
+}
+
+#[test]
+fn widening_brings_back_what_narrowing_wrapped() {
+    for seed in 0..PROGRAMS {
+        let mut random = Random::new(seed);
+        let mut term = Term::new(40, 10, 1000);
+        for _ in 0..1 + random.below(9) {
+            for _ in 0..random.below(60) {
+                term.feed(
+                    random
+                        .pick(&["a", "b", " c", "漢", "e\u{301}", "字"])
+                        .as_bytes(),
+                );
+            }
+            term.feed(b"\r\n");
+        }
+        let logical = |term: &Term| {
+            let mut text = String::new();
+            for line in -(term.grid().history_len() as isize)..term.rows() as isize {
+                let row = term.row(line).expect("a row");
+                let blank = usize::from(row.is_wide_pushed());
+                for cell in &row.cells()[..row.cells().len() - blank] {
+                    if cell.width != CellWidth::Continuation {
+                        text.push(cell.ch);
+                        text.push_str(cell.marks());
+                    }
+                }
+                if !row.is_wrapped() {
+                    text.truncate(text.trim_end_matches(' ').len());
+                    text.push('\n');
+                }
+            }
+            text.trim_end().to_owned()
+        };
+        let before = logical(&term);
+        for _ in 0..4 {
+            term.resize(2 + random.below(50), 1 + random.below(20));
+            check(&term, 1000);
+            assert_eq!(logical(&term), before, "seed {seed}");
+        }
+    }
+}

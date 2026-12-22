@@ -46,9 +46,10 @@ fn print_cursor(name: &str, cursor: &Cursor) {
 
 fn print_grid(name: &str, grid: &Grid, rows: usize) {
     println!(
-        "{name} history {} kitty {}",
+        "{name} history {} kitty {} saved origin {}",
         grid.history_len(),
-        grid.kitty_keyboard()
+        grid.kitty_keyboard(),
+        grid.saved_origin()
     );
     print_cursor("cursor", grid.cursor());
     print_cursor("saved", grid.saved_cursor());
@@ -133,6 +134,10 @@ fn main() -> ExitCode {
     if state {
         println!("{} {} {:?}", term.cols(), term.rows(), term.scroll_region());
         println!("{:?}", term.modes());
+        let stops: Vec<usize> = (0..term.cols())
+            .filter(|&col| term.is_tab_stop(col))
+            .collect();
+        println!("tab stops {stops:?}");
         print_grid("main", term.main_grid(), term.rows());
         if term.modes().alt_screen {
             print_grid("alt", term.grid(), term.rows());
