@@ -34,7 +34,7 @@ const fn set(widths: &mut [u64; COMMON / 32], table: &[(u32, u32)], width: u64) 
     }
 }
 
-pub(crate) fn contains(table: &[(u32, u32)], point: u32) -> bool {
+fn contains(table: &[(u32, u32)], point: u32) -> bool {
     table
         .binary_search_by(|&(first, last)| {
             if last < point {

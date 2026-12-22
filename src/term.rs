@@ -948,52 +948,55 @@ impl Screen {
 
     // Clusters, for mode 2027.
 
-    /// Goes on with the cluster before the cursor for as long as the text belongs to it. Returns how much that was.
-    fn join_all(&mut self, text: &[char]) -> usize {
-        let mut count = 0;
-        while let Some(&ch) = text.get(count)
-            && let Some(cluster) = self.cluster
-            && cluster.takes(cluster::class(ch))
-        {
+    /// Adds `ch` to the cluster before the cursor if it belongs there.
+    fn join_next(&mut self, ch: char, class: Class) -> bool {
+        let Some(cluster) = self.cluster else {
+            return false;
+        };
+        let joins = cluster.takes(class);
+        if joins {
             let ch = self.translate(ch);
-            self.join(cluster, ch);
-            count += 1;
+            self.join(cluster, ch, class);
         }
-        count
+        joins
     }
 
     fn print_clusters(&mut self, text: &[char]) {
         let mut at = 0;
-        while at < text.len() {
-            at += self.join_all(&text[at..]);
-            let start = at;
-            // Most text has no clusters of several characters, so it can go the short way.
-            while at < text.len() && cluster::is_apart(cluster::class(text[at])) {
+        while let Some(&ch) = text.get(at) {
+            let mut class = cluster::class(ch);
+            if self.join_next(ch, class) {
                 at += 1;
+                continue;
             }
-            let drawn = if at > start {
-                self.print_text(&text[start..at])
-            } else if at < text.len() {
+            // Most text has no clusters of several characters, so it can go the short way.
+            let run = &text[at..at + cluster::apart(&text[at..])];
+            let drawn = if let Some(&last) = run.last() {
+                at += run.len();
+                class = cluster::class(last);
+                self.print_text(run)
+            } else {
                 at += 1;
-                if ('\u{80}'..'\u{a0}').contains(&text[start]) {
+                if ('\u{80}'..'\u{a0}').contains(&ch) {
+                    self.cluster = None;
                     continue;
                 }
-                self.print_one(text[start])
-            } else {
-                return;
+                self.print_one(ch)
             };
-            self.start_cluster(drawn);
+            self.start_cluster(class, drawn);
         }
     }
 
-    /// The last character that was printed starts a cluster.
-    fn start_cluster(&mut self, drawn: bool) {
-        self.cluster = self.last_printed.and_then(|ch| Cluster::new(ch, drawn));
+    /// The last character that was printed, which is of the class `class`, starts a cluster.
+    fn start_cluster(&mut self, class: Class, drawn: bool) {
+        self.cluster = match self.last_printed {
+            Some(ch) => Cluster::new(ch, class, drawn),
+            None => None,
+        };
     }
 
     /// Adds `ch` to the cluster before the cursor.
-    fn join(&mut self, cluster: Cluster, ch: char) {
-        let class: Class = cluster::class(ch);
+    fn join(&mut self, cluster: Cluster, ch: char, class: Class) {
         self.last_printed = Some(ch);
         self.cluster = Some(cluster.with(ch, class));
         if !cluster.drawn {
@@ -1006,7 +1009,7 @@ impl Screen {
         let line = self.grid().cursor_line();
         line.mark(last, ch);
         line.clusters |= char_width(ch) > 0;
-        if cluster.widens(ch, class) && !line.is_continuation(last) {
+        if !line.is_continuation(last) && cluster.widens(ch, class) {
             self.widen(last);
         }
     }
@@ -1050,11 +1053,12 @@ impl Screen {
             self.put_or_stack(ch);
             return;
         }
+        let class = cluster::class(ch);
         match self.cluster {
-            Some(cluster) if cluster.takes(cluster::class(ch)) => self.join(cluster, ch),
+            Some(cluster) if cluster.takes(class) => self.join(cluster, ch, class),
             _ => {
                 let drawn = self.put_or_stack(ch);
-                self.start_cluster(drawn);
+                self.start_cluster(class, drawn);
             }
         }
     }
@@ -1598,10 +1602,12 @@ impl Actions for Screen {
             return;
         }
         // Only the first character can belong to a cluster, one that starts with a Prepend.
-        let joined = self.join_all(&[char::from(text[0])]);
+        let first = char::from(text[0]);
+        let class = cluster::class(first);
+        let joined = usize::from(self.join_next(first, class));
         if joined < text.len() {
             self.print_ascii_text(&text[joined..]);
-            self.start_cluster(true);
+            self.start_cluster(class, true);
         }
     }
 

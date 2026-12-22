@@ -185,6 +185,9 @@ fn where_clusters_end() {
         &["\u{ad}|\u{ff9e}|"],
         (0, 2, false),
     );
+    // So do those in UTF-8 that are ignored otherwise.
+    check((12, 1), "🇰\u{85}🇷b", &["🇰|<|🇷|<|b|"], (0, 5, false));
+    check((12, 1), "🇰🇷\u{9b}🇯b", &["🇰🇷|<|🇯|<|b|"], (0, 5, false));
 }
 
 /// "Consecutively written": what moves the cursor starts anew, and what doesn't doesn't.
