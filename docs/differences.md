@@ -62,22 +62,22 @@ alacritty_terminal:
      cursor (1, 1, false)
 ```
 
-## 3. HT at a pending wrap does nothing
+## 3. HT and DECAWM off end a pending wrap
 
-wraptest: no terminal in its table wraps at a tab ("TAB wraps at margin"), and the VT510 and xterm keep the pending wrap ("TAB cancels wrap"). ECMA-48 8.3.60 moves to the next stop, and there is none.
+DEC STD 070, D-13: the last column flag "should also be reset by executing any control which potentially changes the Active Position from the end-of-line position", and its list has HORIZONTAL_TAB and RESET_MODE (AUTO_WRAP_MODE). It adds that "existing products vary widely", and wraptest has the VT510 and xterm keep the flag at a tab. The other library goes to the next row.
 
 ```text
-input: 4x2 "abcd\t"
+input: 4x2 "abcd\tX"
 
 here:
-   0 |abcd|
+   0 |abcX|
    1 |    |
      cursor (0, 3, true)
 
 alacritty_terminal:
    0 |abcd| wrapped
-   1 |    |
-     cursor (1, 0, false)
+   1 |X   |
+     cursor (1, 1, false)
 ```
 
 ## 4. DECALN resets the margins and homes the cursor
@@ -953,6 +953,44 @@ alacritty_terminal:
    0 |ab$ |
    1 |    |
      cursor (0, 3, false)
+```
+
+## 51. DECSTBM with a bottom margin beyond the page is ignored
+
+DEC STD 070, 5-25, note 3: "If the value specified for the Bottom Margin is greater than the number of lines in the Logical Display Page, this control will be ignored (not executed)."
+
+```text
+input: 4x3 "ab\x1b[2;9r"
+
+here:
+   0 |ab  |
+   1 |    |
+   2 |    |
+     cursor (0, 2, false)
+
+alacritty_terminal:
+   0 |ab  |
+   1 |    |
+   2 |    |
+     cursor (0, 0, false)
+```
+
+## 52. `CSI ^` scrolls down
+
+ctlseqs: "CSI Ps ^  Scroll down Ps lines (default = 1) (SD), ECMA-48." The first print of ECMA-48 has this final byte for SD.
+
+```text
+input: 4x2 "ab\x1b[^"
+
+here:
+   0 |    |
+   1 |ab  |
+     cursor (0, 2, false)
+
+alacritty_terminal:
+   0 |ab  |
+   1 |    |
+     cursor (0, 2, false)
 ```
 
 ## The same in both, without a reference

@@ -358,15 +358,12 @@ impl Screen {
     }
 
     fn tab_forward(&mut self, count: usize) {
+        let Cursor { row, mut col, .. } = *self.cursor();
         for _ in 0..count.min(self.cols) {
-            let col = self.cursor().col;
-            if col + 1 == self.cols {
-                // Already at the end: a pending wrap stays, as on a VT510 and in xterm.
-                return;
-            }
-            let next = (col + 1..self.cols - 1).find(|&col| self.tabs[col]);
-            self.cursor().col = next.unwrap_or(self.cols - 1);
+            let next = (col + 1..self.cols).find(|&col| self.tabs[col]);
+            col = next.unwrap_or(self.cols - 1);
         }
+        self.move_to(row, col);
     }
 
     fn tab_back(&mut self, count: usize) {
@@ -817,7 +814,12 @@ impl Screen {
                 self.modes.origin = on;
                 self.address(0, 0);
             }
-            7 => self.modes.autowrap = on,
+            7 => {
+                self.modes.autowrap = on;
+                if !on {
+                    self.cursor().pending_wrap = false;
+                }
+            }
             25 => self.modes.cursor_visible = on,
             47 if on != self.modes.alt_screen => self.swap(),
             1000 | 1002 | 1003 => {
@@ -861,8 +863,7 @@ impl Screen {
     }
 
     fn margins(&mut self, top: usize, bottom: usize) {
-        let bottom = bottom.min(self.rows);
-        if top < bottom {
+        if top < bottom && bottom <= self.rows {
             self.top = top - 1;
             self.bottom = bottom;
             self.address(0, 0);
@@ -1184,6 +1185,8 @@ impl Screen {
             b'L' => self.change_lines(count, true),
             b'M' => self.change_lines(count, false),
             b'S' => self.scroll_up(self.top, count),
+            // SD too, in the first print of ECMA-48.
+            b'^' => self.scroll_down(self.top, count),
             // With five parameters this is xterm's highlight tracking.
             b'T' if params.len() < 5 => self.scroll_down(self.top, count),
             b'Z' => self.tab_back(count),

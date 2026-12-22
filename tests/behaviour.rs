@@ -409,3 +409,35 @@ fn extreme_sizes_and_counts() {
     }
     assert_eq!((term.cols(), term.rows()), (300, 1));
 }
+
+/// DEC STD 070, D-13: "The Last Column Flag should also be reset by executing any control which potentially changes the
+/// Active Position from the end-of-line position". HORIZONTAL_TAB and RESET_MODE (AUTO_WRAP_MODE) are in its list, and
+/// SET_MODE (AUTO_WRAP_MODE) isn't.
+#[test]
+fn tabs_and_autowrap_off_end_a_pending_wrap() {
+    check((4, 2), "abcd\tX", "abcX/", (0, 3, true));
+    check((4, 2), "abcd\x1b[IX", "abcX/", (0, 3, true));
+    check((4, 2), "abcd\x1b[?7l\x1b[?7hX", "abcX/", (0, 3, true));
+    check((4, 2), "abcd\x1b[?7hX", "abcd/X", (1, 1, false));
+}
+
+/// DEC STD 070, 5-25: "If the value specified for the Bottom Margin is greater than the number of lines in the Logical
+/// Display Page, this control will be ignored".
+#[test]
+fn margins_beyond_the_page_are_ignored() {
+    let mut term = Term::new(4, 5, 0);
+    term.feed(b"\x1b[2;4rab\x1b[3;6r");
+    assert_eq!(term.scroll_region(), (1, 4));
+    assert_eq!(term.cursor().col, 2);
+    term.feed(b"\x1b[3;5r");
+    assert_eq!((term.scroll_region(), term.cursor().col), ((2, 5), 0));
+}
+
+/// ctlseqs: "CSI Ps ^  Scroll down Ps lines (default = 1) (SD), ECMA-48. This was a publication error in the original
+/// ECMA-48 5th edition (1991) corrected in 2003."
+#[test]
+fn scroll_down_as_first_published() {
+    check((4, 3), "a\r\nb\r\nc\x1b[^", "/a/b", (2, 1, false));
+    check((4, 3), "a\r\nb\r\nc\x1b[2^", "//a", (2, 1, false));
+    check((4, 3), "a\r\nb\r\nc\x1b[?2^", "a/b/c", (2, 1, false));
+}

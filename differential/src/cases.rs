@@ -190,11 +190,13 @@ pub const CASES: &[Case] = &[
     },
     Case {
         number: 3,
-        title: "HT at a pending wrap does nothing",
+        title: "HT and DECAWM off end a pending wrap",
         size: (4, 2),
-        steps: &[Feed("abcd\t")],
-        reason: "wraptest: no terminal in its table wraps at a tab (\"TAB wraps at margin\"), and the VT510 and xterm \
-                 keep the pending wrap (\"TAB cancels wrap\"). ECMA-48 8.3.60 moves to the next stop, and there is none.",
+        steps: &[Feed("abcd\tX")],
+        reason: "DEC STD 070, D-13: the last column flag \"should also be reset by executing any control which potentially \
+                 changes the Active Position from the end-of-line position\", and its list has HORIZONTAL_TAB and \
+                 RESET_MODE (AUTO_WRAP_MODE). It adds that \"existing products vary widely\", and wraptest has the VT510 \
+                 and xterm keep the flag at a tab. The other library goes to the next row.",
     },
     Case {
         number: 4,
@@ -594,5 +596,21 @@ pub const CASES: &[Case] = &[
         steps: &[Feed("ab\x1b]133;A\x07$")],
         reason: "Per Bothner's text on OSC 133 (<https://gitlab.freedesktop.org/Per_Bothner/specifications>): A, N and L do \
                  a \"fresh-line\", which is a CR and LF if the cursor isn't in the first column.",
+    },
+    Case {
+        number: 51,
+        title: "DECSTBM with a bottom margin beyond the page is ignored",
+        size: (4, 3),
+        steps: &[Feed("ab\x1b[2;9r")],
+        reason: "DEC STD 070, 5-25, note 3: \"If the value specified for the Bottom Margin is greater than the number of \
+                 lines in the Logical Display Page, this control will be ignored (not executed).\"",
+    },
+    Case {
+        number: 52,
+        title: "`CSI ^` scrolls down",
+        size: (4, 2),
+        steps: &[Feed("ab\x1b[^")],
+        reason: "ctlseqs: \"CSI Ps ^  Scroll down Ps lines (default = 1) (SD), ECMA-48.\" The first print of ECMA-48 has \
+                 this final byte for SD.",
     },
 ];

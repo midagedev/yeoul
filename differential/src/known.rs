@@ -215,6 +215,7 @@ impl Known {
                     'J' if op.param(0) == 2 && self.any_resize => Avoid::Skip(16),
                     'J' if op.param(0) == 2 && term.text().trim().is_empty() => Avoid::Skip(16),
                     'J' if op.param(0) == 1 && cursor.row == 1 => Avoid::Skip(18),
+                    'I' if cursor.pending_wrap => Avoid::Skip(3),
                     'Z' if !term.is_tab_stop(0) => Avoid::Skip(17),
                     '@' if self.any_resize => Avoid::Skip(14),
                     '@' | 'P' | 'X' | 'K' | 'J' | 'Z' => settle(2),
@@ -226,6 +227,7 @@ impl Known {
                     'b' if self.any_resize && term.modes().insert => Avoid::Skip(14),
                     'b' => text_difference(term, self.width),
                     'r' if count >= rows && op.param(1) > count => Avoid::Skip(11),
+                    'r' if op.param(1) > rows => Avoid::Skip(51),
                     'u' if restores => Avoid::Skip(5),
                     'u' => {
                         self.stale = true;
@@ -242,6 +244,7 @@ impl Known {
                 params,
                 last: 'l',
             } => match params.as_str() {
+                "7" => settle(3),
                 "6" if top == 0 => Avoid::After(12, b"\x1b[H".to_vec()),
                 "6" => Avoid::Skip(12),
                 "1049" if restores => Avoid::Skip(5),
