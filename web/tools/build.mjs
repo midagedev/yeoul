@@ -1,0 +1,19 @@
+// node build.mjs: puts the demo and the benchmark into web/out. The module has to be there already, see build-wasm.sh.
+import { build } from 'esbuild'
+import { cpSync, existsSync, mkdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const web = resolve(import.meta.dirname, '..')
+const out = resolve(web, 'out')
+mkdirSync(out, { recursive: true })
+if (!existsSync(`${out}/rattle-vt.wasm`)) throw new Error('run tools/build-wasm.sh out/rattle-vt.wasm first')
+const common = { bundle: true, format: 'esm', target: 'es2022', minify: true, logLevel: 'warning' }
+await build({ ...common, entryPoints: [`${web}/demo/main.ts`], outfile: `${out}/main.js` })
+// By itself, for its size.
+await build({ ...common, entryPoints: [`${web}/view/src/index.ts`], outfile: `${out}/view.js` })
+cpSync(`${web}/demo/index.html`, `${out}/index.html`)
+if (existsSync(`${web}/bench/compare.ts`)) {
+  await build({ ...common, entryPoints: [`${web}/bench/compare.ts`], outfile: `${out}/compare.js` })
+  cpSync(`${web}/bench/compare.html`, `${out}/compare.html`)
+  cpSync(`${web}/node_modules/@xterm/xterm/css/xterm.css`, `${out}/xterm.css`)
+}

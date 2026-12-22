@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>rattle-vt in a page</title>
+<style>
+  :root { color-scheme: dark; font: 13px system-ui, sans-serif }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #1a1d20; color: #c9cccb }
+  header { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px }
+  button, select, input { font: inherit; background: #24282c; color: inherit; border: 1px solid #3a3f45; border-radius: 4px; padding: 3px 9px }
+  output { margin-left: auto; color: #8d9290 }
+  main { flex: 1; min-height: 0 }
+  .rvt { padding: 6px 12px 0 }
+</style>
+<header>
+  <button data-stream="sampler">Sampler</button>
+  <button data-stream="log">Log</button>
+  <button data-stream="korean">Korean</button>
+  <button data-stream="screens">Screens</button>
+  <label>Size <input id="size" type="number" min="6" max="40" value="13" style="width: 4em"></label>
+  <select id="cursor"><option>block<option>bar<option>underline</select>
+  <label><input id="blink" type="checkbox"> Blink</label>
+  <label><input id="light" type="checkbox"> Light</label>
+  <label><input id="reader" type="checkbox"> Screen reader</label>
+  <output id="state"></output>
+</header>
+<main id="host"></main>
+<script type="module" src="main.js"></script>
