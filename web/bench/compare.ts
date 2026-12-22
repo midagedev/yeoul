@@ -34,7 +34,9 @@ async function ours(): Promise<Side> {
   const module = await loadEngine(new URL(query.get('wasm') ?? 'yeoul.wasm', import.meta.url))
   let painted: (() => void)[] = []
   let listener = (_: string) => {}
-  const view = new TerminalView(module, { ...font, cols: COLS, rows: ROWS, scrollback: 10000 }, {
+  // Without a choice it is as the view has it.
+  const canvas = query.has('canvas') ? { canvasInMemory: query.get('canvas') === 'memory' } : {}
+  const view = new TerminalView(module, { ...font, cols: COLS, rows: ROWS, scrollback: 10000, ...canvas }, {
     paint: () => painted.splice(0).forEach((done) => done()),
     data: (data) => listener(data),
   })
