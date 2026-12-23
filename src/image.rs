@@ -400,7 +400,7 @@ impl Pictures {
     }
 
     /// The rows move by `count` within `rows` and `cols`, and so do the pictures that are only there. What leaves is gone.
-    /// `open` says that nothing is below, so that pictures can go on there.
+    /// `open` says that nothing is below, so that pictures can go on there. What of them is there moves too.
     pub(crate) fn scroll(
         &mut self,
         rows: Range<u64>,
@@ -418,7 +418,7 @@ impl Pictures {
         for place in &mut self.places {
             let inside = !place.is_virtual
                 && place.row >= rows.start
-                && (place.end() <= rows.end || open && place.row < rows.end)
+                && (open || place.end() <= rows.end)
                 && place.col >= cols.start
                 && place.col + place.cols <= cols.end;
             if !inside {
@@ -435,7 +435,7 @@ impl Pictures {
                     if open { end } else { end.min(rows.end) },
                 )
             };
-            if row >= end || row >= rows.end {
+            if row >= end || !up && row >= rows.end {
                 place.rows = 0;
                 lost = true;
                 continue;

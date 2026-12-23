@@ -446,6 +446,28 @@ fn a_new_one_takes_the_cells_of_the_old() {
     }
 }
 
+/// What is left of a picture below the screen moves with the rest of it.
+#[test]
+fn pieces_below_the_screen_scroll_too() {
+    let mut term = term(3, 3, 0);
+    // Three columns and four rows, from the second row on.
+    let data = base64(b"GIF89a\x1e\0\x50\0");
+    let file = format!("\x1b[2H\x1b]1337;File=inline=1;doNotMoveCursor=1:{data}\x07\x1b[3Habc");
+    term.feed(file.as_bytes());
+    assert_eq!(places(&term), [(1, 0, 1, 3)]);
+    let pieces = |term: &Term| -> Vec<_> {
+        let all = term.grid().placements();
+        all.iter().map(|it| (it.line, it.rows, it.y)).collect()
+    };
+    assert_eq!(pieces(&term), [(1, 1, 0.0), (3, 2, -2.0)]);
+    let mut down = term.clone();
+    term.feed(b"\x1b[S");
+    assert_eq!(pieces(&term), [(0, 1, 0.0), (2, 2, -2.0)]);
+    // As with the text there, what leaves the screen is gone.
+    down.feed(b"\x1b[T");
+    assert_eq!(pieces(&down), [(2, 1, 0.0)]);
+}
+
 #[test]
 fn files() {
     let mut term = term(20, 6, 10);
