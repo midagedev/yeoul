@@ -3,4 +3,8 @@ utf8@@run += 8;@@run += 9;
 utf8@@trailing_zeros() as usize / 8@@trailing_zeros() as usize
 utf8@@len += 3;@@len += 4;
 utf8@@rest.len().min(room - cols)@@room - cols
+cluster@@at += 3;@@at += 4;
+cluster@@ROOTS[point / 128]@@ROOTS[point / 64]
+packed@@&text[end + len..]@@&text[end + len + 1..]
+packed@@&text[len..end], &text[end..]@@&text[end..len], &text[end..]
 width@@point < COMMON as u32@@point < COMMON as u32 * 2

@@ -122,8 +122,9 @@ pub(crate) fn requests(command: usize, text: &[u8]) -> Vec<Request> {
             next = 4;
             (4, slot.map(Slot::Indexed))
         } else {
-            next += 1;
-            (next - 1, Slot::dynamic(next - 1))
+            let shown = next;
+            next = shown.saturating_add(1);
+            (shown, Slot::dynamic(shown))
         };
         if let Some(slot) = slot {
             if part == b"?" {
@@ -158,20 +159,16 @@ pub(crate) fn reset_dynamic(colors: &mut Colors, number: usize) {
     }
 }
 
-fn hex(byte: u8) -> Option<u32> {
-    char::from(byte).to_digit(16)
-}
-
 /// 1 to 4 digits, and how many they were.
 fn digits(text: &[u8]) -> Option<(u32, usize)> {
     if text.is_empty() || text.len() > 4 {
         return None;
     }
-    let mut value = 0;
+    let mut value = 0u16;
     for &byte in text {
-        value = value * 16 + hex(byte)?;
+        value = value << 4 | char::from(byte).to_digit(16)? as u16;
     }
-    Some((value, text.len()))
+    Some((value.into(), text.len()))
 }
 
 /// A colour in one of the two forms with digits that `XParseColor` has. Names are the host's window system's, so there are
@@ -179,13 +176,12 @@ fn digits(text: &[u8]) -> Option<(u32, usize)> {
 fn parse(text: &[u8]) -> Option<Rgb> {
     let mut parts = [0; 3];
     if let [b'#', rest @ ..] = text {
-        // The highest digits of each part.
-        let len = rest.len() / 3;
         if !matches!(rest.len(), 3 | 6 | 9 | 12) {
             return None;
         }
-        for (at, part) in parts.iter_mut().enumerate() {
-            let (value, _) = digits(&rest[at * len..(at + 1) * len])?;
+        // The highest digits of each part.
+        for (part, text) in parts.iter_mut().zip(rest.chunks_exact(rest.len() / 3)) {
+            let (value, len) = digits(text)?;
             *part = (value << (16 - 4 * len) >> 8) as u8;
         }
     } else {

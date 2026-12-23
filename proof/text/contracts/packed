@@ -1,0 +1,16 @@
+only
+use crate::utf8
+use crate::width::char_width
+pub(crate) const ONE
+pub(crate) const TWO
+pub(crate) const END
+pub(crate) fn first_cell(text: &[u8]) -> (char, usize, &[u8], &[u8])
+pub(crate) fn starts_apart(text: &[u8]) -> bool
+fn marked_cell(width: usize, text: &[u8]) -> (char, usize, &[u8], &[u8])
+
+-- What is left is shorter, which is why going through a row ends.
+pub(crate) fn first_cell(text: &[u8]) -> (char, usize, &[u8], &[u8])
+    ensures { 0 < length text.now → length result.3.now < length text.now }
+
+fn marked_cell(width: usize, text: &[u8]) -> (char, usize, &[u8], &[u8])
+    ensures { length result.3.now ≤ length text.now }

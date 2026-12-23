@@ -3,6 +3,9 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.yeoul.crate.given use
+    cluster-apart-given,
+    packed-first_cell-given,
+    packed-marked_cell-given,
     utf8-ascii_run-given,
     utf8-fit_any-given,
     utf8-last_of_any-given,
@@ -35,4 +38,24 @@ width-set = record {
   loop-at-measure = λ now. length now.table - now.at;
   loop-point = λ now. ⊤;
   loop-point-measure = λ now. now.last + 1 - now.point;
+}
+
+abbrev pub cluster-apart {𝓁} : cluster-apart-given {𝓁, _}
+cluster-apart = record {
+  loop-text = λ now. now.at ≤ length now.text.now;
+  loop-text-measure = λ now. length now.text - now.at;
+  loop-text-2 = λ now. (now.at-initial ≤ now.at) × (now.at ≤ length now.text.now);
+  loop-text-2-measure = λ now. length now.text - now.at;
+}
+
+abbrev pub packed-marked_cell {𝓁} : packed-marked_cell-given {𝓁, _}
+packed-marked_cell = record {
+  loop-mark = λ now. (now.first ≤ now.end) × (now.end ≤ length now.text.now);
+  loop-mark-measure = λ now. length now.text - now.end;
+}
+
+abbrev pub packed-first_cell {𝓁} : packed-first_cell-given {𝓁, _}
+packed-first_cell = record {
+  loop-text = λ now. (now.len ≤ now.end) × (now.end ≤ length now.text.now);
+  loop-text-measure = λ now. length now.text - now.end;
 }

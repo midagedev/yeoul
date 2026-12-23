@@ -55,7 +55,9 @@ pub(crate) fn class(ch: char) -> Class {
         _ => return OTHER,
     };
     let middle = usize::from(ROOTS[point / 128]) * 8 + point / 16 % 8;
-    LEAVES[usize::from(MIDDLE[middle]) * 16 + point % 16]
+    let leaf = MIDDLE.get(middle).copied().unwrap_or(0);
+    let class = LEAVES.get(usize::from(leaf) * 16 + point % 16);
+    class.copied().unwrap_or(OTHER)
 }
 
 /// How many bytes the first characters take that each start a cluster, whatever is before them among these.
@@ -76,9 +78,10 @@ pub(crate) fn apart(text: &[u8]) -> usize {
 /// Whether a character starts a cluster after every one for which this holds too.
 #[inline]
 fn is_apart(class: Class) -> bool {
-    const APART: u32 =
-        1 << OTHER | 1 << LV | 1 << LVT | 1 << PICTOGRAPH | 1 << TEXT_PICTOGRAPH | 1 << CONSONANT;
-    APART >> class & 1 != 0
+    matches!(
+        class,
+        OTHER | LV | LVT | PICTOGRAPH | TEXT_PICTOGRAPH | CONSONANT
+    )
 }
 
 fn is_pictograph(class: Class) -> bool {

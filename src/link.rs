@@ -105,7 +105,7 @@ impl Links {
             return None;
         }
         let at = self.all.iter().rposition(|other| other == link)?;
-        Some(LinkId(at as u16 + 1))
+        Some(LinkId((at + 1) as u16))
     }
 
     /// Adds a link. The table must not be full.
@@ -116,12 +116,14 @@ impl Links {
 
     /// Keeps the newest of the links that `used` marks, and returns the new number of every old one.
     pub(crate) fn keep(&mut self, used: &Used) -> Moved {
-        let count = used.0[1..].iter().filter(|&&used| used).count();
+        let count = used.0.iter().skip(1).filter(|&&used| used).count();
         let mut dropped = count.saturating_sub(KEPT_LINKS);
         let mut moved = vec![LinkId::default(); self.all.len() + 1];
         let mut kept = Vec::new();
-        for (index, link) in std::mem::take(&mut self.all).into_iter().enumerate() {
-            if !used.0[index + 1] {
+        // The first of both is for no link.
+        let marks = used.0.iter().zip(&mut moved).skip(1);
+        for (link, (&used, moved)) in std::mem::take(&mut self.all).into_iter().zip(marks) {
+            if !used {
                 continue;
             }
             if dropped > 0 {
@@ -129,7 +131,7 @@ impl Links {
                 continue;
             }
             kept.push(link);
-            moved[index + 1] = LinkId(kept.len() as u16);
+            *moved = LinkId(kept.len() as u16);
         }
         self.all = kept;
         Moved(moved)

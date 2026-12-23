@@ -1,0 +1,11 @@
+fn index(self) -> usize
+    ensures { result < 259 }
+
+pub struct Colors
+    ghost all: { (length values ≡ 0) ⊎ (length values ≡ 259) },
+
+fn digits(text: &[u8]) -> Option<(u32, usize)>
+    ensures { elim result [ None ↦ ⊤ | Some it ↦ (1 ≤ it.1) × (it.1 ≤ 4) × (it.0 < 65536) ] }
+
+fn number(text: &[u8]) -> Option<usize>
+    ensures { elim result [ None ↦ ⊤ | Some it ↦ it < 100000 ] }

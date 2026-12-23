@@ -10,3 +10,6 @@ pub(crate) fn fit(bytes: &[u8], room: usize) -> (usize, usize)
 fn fit_any(bytes: &[u8], room: usize, ascii: usize) -> (usize, usize)
     requires { (ascii ≤ length bytes.now) × (ascii ≤ room) }
     ensures { (result.0 ≤ length bytes.now) × (result.1 ≤ room) }
+
+pub(crate) fn is_common(bytes: &[u8]) -> bool
+    ensures { result ≡ true → 3 ≤ length bytes.now }

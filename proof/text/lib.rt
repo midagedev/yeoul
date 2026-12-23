@@ -1,5 +1,8 @@
 #![total]
 
+mod break_table;
+mod cluster;
+mod packed;
 mod utf8;
 mod width;
 mod width_table;

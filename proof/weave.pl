@@ -17,7 +17,7 @@ $code =~ s/^#\[cfg\(test\)\]\nmod tests \{\n.*?^\}\n//ms;
 if (-e $contracts && text($contracts) =~ /^only\n((?:.+\n)+)/m) {
     my $taken = '';
     for my $item (split /\n/, $1) {
-        $code =~ /((?:^(?:\/\/\/|#\[)[^\n]*\n)*^\Q$item\E(?:[^{\n]*;\n| \{\n.*?^\}\n))/ms or die "$contracts: no '$item'\n";
+        $code =~ /((?:^(?:\/\/\/|#\[)[^\n]*\n)*^\Q$item\E(?:[^\n]*;\n| \{\n.*?^\}\n))/ms or die "$contracts: no '$item'\n";
         $taken .= "$1\n";
     }
     $code = $taken;

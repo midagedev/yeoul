@@ -1,0 +1,2 @@
+pub(crate) fn apart(text: &[u8]) -> usize
+    ensures { result ≤ length text.now }

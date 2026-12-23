@@ -99,12 +99,13 @@ been tried. It lacks blinking text and the keypad's application mode.
 
 ## Rattle and WebAssembly
 
-The same source also builds with Rattle: for x86-64 Linux, and through LLVM, by an unofficial tool, to WebAssembly. gadak ships
-that module. A [workflow](.github/workflows/wasm.yml) makes it on every push and compares its answers with those of `rustc`'s
-module. Those builds check no proof, but seven modules are proved apart from them, given what
-[docs/proofs.md](docs/proofs.md) lists as assumed: the parser, SGR and the readers of UTF-8, widths, base64, deflate and sixel
-never panic and always end, whatever a program sends. [docs/rattle.md](docs/rattle.md) has the commands, the speed and what the
-code avoids so that both compilers accept it.
+The same source also builds with Rattle: for x86-64 Linux, and through LLVM, by an unofficial tool, to WebAssembly.
+gadak ships that module. A [workflow](.github/workflows/wasm.yml) makes it on every push and compares its answers with
+those of `rustc`'s module. Those builds check no proof, but some modules are proved apart from them, given what
+[docs/proofs.md](docs/proofs.md) lists as assumed and as asked of their callers: the parser, SGR and the readers of
+UTF-8, widths, clusters, colours, links, base64, deflate and sixel never panic and always end, whatever a program
+sends. [docs/rattle.md](docs/rattle.md) has the commands, the speed and what the code avoids so that both compilers
+accept it.
 
 ## What it does
 
