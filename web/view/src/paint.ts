@@ -10,6 +10,7 @@
 import { ANY_UNDERLINE, Attr, CHAR, CLUSTER, CONTINUATION, RUN, WIDE, clusterText, type RowData } from './engine'
 import { drawBox, isBox } from './boxes'
 import { isWide, type Fit, type Metrics, type Style } from './font'
+import type { Shown } from './pictures'
 import { css, faint, mix, readable, type Colors } from './theme'
 
 export type CursorShape = 'block' | 'underline' | 'bar' | 'outline'
@@ -20,10 +21,17 @@ export interface Overlay {
   link: [number, number] | null
   /** The parts that are links, if the view marks them all. */
   marks: readonly [number, number][]
+  /** Those that are in this row, from the back to the front. */
+  pictures: readonly Shown[]
   cursor: { col: number; shape: CursorShape } | null
   /** Text of an input method that isn't in the terminal yet. */
   draft: { col: number; text: string } | null
 }
+
+/** Kitty's character for a part of a picture, which isn't drawn itself. */
+const PLACEHOLDER = 0x10eeee
+/** Pictures below this are also under backgrounds. */
+const DEEP = -1_073_741_824
 
 export class Painter {
   metrics: Metrics
@@ -88,6 +96,7 @@ export class Painter {
     c.fillStyle = css(ground)
     c.fillRect(0, y, width, h)
 
+    this.#pictures(over.pictures, at, -Infinity, DEEP)
     let start = 0
     const { runs } = row
     // First everything behind the text, as a slanted character can reach into the next run.
@@ -100,6 +109,7 @@ export class Painter {
       }
       start = end
     }
+    this.#pictures(over.pictures, at, DEEP, 0)
     if (over.selection) {
       const [from, to] = over.selection
       c.fillStyle = css(this.colors.selection)
@@ -113,12 +123,32 @@ export class Painter {
       this.#run(row, i, start, end, y, null)
       start = end
     }
+    this.#pictures(over.pictures, at, 0, Infinity)
     for (const [start, end] of over.marks) this.#underline(start, end, y, 0, this.palette[256]!)
     if (over.link) this.#underline(over.link[0], over.link[1], y, 0, this.palette[256]!)
     if (over.draft) this.#draft(over.draft.col, over.draft.text, y, row.cells.length)
     else if (over.cursor) this.#cursor(row, over.cursor.col, over.cursor.shape, y)
     c.restore()
     ;[this.#font, this.#spacing] = [font, spacing]
+  }
+
+  /** What this row has of the pictures with an order from `from` up to `to`. */
+  #pictures(all: readonly Shown[], at: number, from: number, to: number): void {
+    const { cellWidth: w, cellHeight: h } = this.metrics
+    const c = this.#c
+    for (const { place, bitmap } of all) {
+      if (place.z < from || place.z >= to) continue
+      const [x, y, width, height] = place.source
+      const [across, down] = [bitmap.width / place.width, bitmap.height / place.height]
+      c.save()
+      c.beginPath()
+      c.rect(place.col * w, at * h, place.cols * w, h)
+      c.clip()
+      c.imageSmoothingQuality = 'high'
+      c.drawImage(bitmap, x * across, y * down, width * across, height * down,
+        (place.col + place.x) * w, (place.row + place.y) * h, place.w * w, place.h * h) // prettier-ignore
+      c.restore()
+    }
   }
 
   #back(runs: Uint32Array, i: number): number {
@@ -206,7 +236,7 @@ export class Painter {
         continue
       }
       const glyph = cell & CLUSTER ? clusterText(row, cell) : String.fromCodePoint(code)
-      this.#glyph(glyph, style, col, cell & WIDE ? 2 : 1, y)
+      if (glyph.codePointAt(0) !== PLACEHOLDER) this.#glyph(glyph, style, col, cell & WIDE ? 2 : 1, y)
     }
     flush()
     if (attrs & ANY_UNDERLINE || runs[i + 4]! >>> 16) {

@@ -1,5 +1,6 @@
 // A terminal in an element of a page.
 
+import { Pictures, toBlob, type Shown } from './pictures'
 import { Engine, RUN, cellText, type EngineModule, type Info, type RowData } from './engine'
 import { Metrics } from './font'
 import { TextInput } from './input'
@@ -41,6 +42,11 @@ export interface Settings {
   interactive: boolean
   /** Has a line under every link that is on screen, for who has no pointer to find them with. */
   markLinks: boolean
+  /**
+   * Show the pictures of programs, at most so many bytes of them. The cell is the one that the program was told, in pixels: it
+   * says how many cells a picture takes. Null: the terminal knows none.
+   */
+  pictures: { bytes: number; cell: [width: number, height: number] } | null
   /** Offers the text to screen readers, as they can't read a canvas. */
   screenReader: boolean
   /** What a program is told that asks for the terminal's name (XTVERSION). */
@@ -66,6 +72,7 @@ const DEFAULTS: Settings = {
   wheelRows: 3,
   interactive: true,
   markLinks: false,
+  pictures: null,
   screenReader: false,
   hostName: 'yeoul',
   label: 'Terminal',
@@ -269,6 +276,10 @@ export class TerminalView {
     const engine = new Engine(this.#module, cols, rows, this.settings.scrollback)
     engine.setName(this.settings.hostName)
     engine.setColors(this.#painter.colors.host)
+    // It counts its pictures from the start.
+    this.#pictures.clear()
+    const { pictures } = this.settings
+    if (pictures) engine.setPictures(pictures.bytes, ...pictures.cell)
     return engine
   }
 
@@ -455,6 +466,13 @@ export class TerminalView {
     this.#schedule()
   }
 
+  /** What comes from here on can have pictures. Those that are there stay as many cells large as they are. */
+  setPictures(pictures: Settings['pictures']): void {
+    this.settings.pictures = pictures
+    this.#engine.setPictures(pictures?.bytes ?? 0, ...(pictures?.cell ?? [0, 0]))
+    this.#schedule()
+  }
+
   setFont(font: Partial<Pick<Settings, 'fontFamily' | 'fontSize' | 'lineHeight'>>): void {
     Object.assign(this.settings, font)
     this.#remeasure()
@@ -589,6 +607,9 @@ export class TerminalView {
       this.#cursorRow = cursor.row
     }
 
+    const pictures = this.settings.pictures ? this.#pictures.look(engine.pictures()) : []
+    this.#placePictures(pictures, rows)
+
     const drawn: number[] = []
     for (let at = 0; at < rows; at++) {
       const row = engine.row(at)
@@ -602,6 +623,7 @@ export class TerminalView {
         link: this.#linked(at, row.cells.length),
         cursor: here && shape ? { col: cursor.col, shape } : null,
         draft: here && text ? { col: cursor.col, text } : null,
+        pictures: pictures.filter(({ place }) => at >= place.row && at < place.row + place.rows),
         marks: (!row.changed && this.#marks.get(this.#top + at)) || [],
       }
       this.#painter.row(at, row, over)
@@ -618,6 +640,56 @@ export class TerminalView {
     if (drawn.length && this.#pointer && !this.#drag) this.#point()
     if (drawn.length) this.#tell()
     this.#on.paint?.()
+  }
+
+  readonly #pictures = new Pictures(() => this.#schedule())
+  /** For each row what it had of pictures when it was drawn. */
+  #pictured: string[] = []
+
+  /** Rows whose pictures came, went or moved are drawn again. */
+  #placePictures(pictures: Shown[], rows: number): void {
+    const now: string[] = Array(rows).fill('')
+    for (const { place } of pictures) {
+      const { key, row, col, cols, x, y, w, h, source, z } = place
+      const what = `${[key, col, cols, x, w, h, source, z]};`
+      for (let at = Math.max(0, row); at < Math.min(rows, row + place.rows); at++) now[at] += `${y - (at - row)},${what}`
+    }
+    for (let at = 0; at < rows; at++) if (now[at] !== (this.#pictured[at] ?? '')) this.#stale.add(at)
+    this.#pictured = now
+  }
+
+  /** The picture under a point of the page, the front one, as a file. */
+  pictureAt(x: number, y: number): { width: number; height: number; file: Promise<Blob> } | null {
+    const cell = this.#cellAt(x, y)
+    if (!cell.inside || !this.settings.pictures) return null
+    const { col } = cell
+    const places = this.#engine.pictures()
+    for (const it of places.reverse()) {
+      if (cell.row < it.row || cell.row >= it.row + it.rows || col < it.col || col >= it.col + it.cols) continue
+      return { width: it.width, height: it.height, file: toBlob(it) }
+    }
+    return null
+  }
+
+  /** The line that a point of the page is on, as the program wrote it, with the place in its text. */
+  lineAt(x: number, y: number): { text: string; at: number; row: number; rows: number } | null {
+    const cell = this.#cellAt(x, y)
+    if (!cell.inside) return null
+    const line = this.lineOn(cell.row)
+    if (!line) return null
+    const target = (cell.row - line.row) * this.#info.cols + cell.col
+    // The second half of a wide character has no text of its own.
+    const near = line.cells.findLast((it) => it <= target)
+    if (near === undefined || target - near > 1) return null
+    return { text: line.text, at: line.cells.indexOf(near), row: line.row, rows: line.rows }
+  }
+
+  /** The line that a row of the view belongs to. */
+  lineOn(row: number): { text: string; cells: number[]; row: number; rows: number } | null {
+    const top = this.#lineOf(this.#top)
+    if (row < 0 || row >= this.#info.rows) return null
+    const line = readLine(this.#engine, top + row, this.#info.cols)
+    return line && { text: line.text, cells: line.cells, row: line.row - top, rows: line.rows }
   }
 
   #cursorShape(): CursorShape | null {

@@ -281,3 +281,68 @@ test('links have a line under them if the page asks for that, and can be found u
   const own = { uri: 'https://b.example/', text: 'hereand on', marked: true, end: { row: 3, col: 5 } }
   expect(got).toEqual({ found: [null, long, long, own, own, null], lines: [false, true, true, true, true, false] })
 })
+
+test('pictures of kitty, sixel and iTerm2 are drawn in their cells, over and under text', async ({ page }) => {
+  const errors = await open(page)
+  const got = await page.evaluate(async (png) => {
+    const { view } = window.demo
+    const rest = (time: number) => new Promise((done) => setTimeout(done, time))
+    const { width, height } = view.cell
+    view.setPictures({ bytes: 1 << 24, cell: [10, 20] })
+    view.resize(20, 10)
+    const red = btoa(String.fromCharCode(...Array.from({ length: 20 * 20 * 3 }, (_, at) => (at % 3 ? 0 : 255))))
+    const kitty = `\x1b_Ga=T,f=24,s=20,v=20,C=1;${red}\x1b\\`
+    const behind = `\x1b_Ga=T,f=24,s=20,v=20,C=1,z=-1;${red}\x1b\\`
+    const sixel = `\x1bPq"1;1;20;20#1;2;0;0;100${'#1!20~-'.repeat(3)}\x1b\\`
+    const iterm = `\x1b]1337;File=inline=1;width=2;height=1:${png}\x07`
+    const all = `\x1bc\x1b[?25l\x1b[H${kitty}\x1b[1;1Hx\x1b[3;1H${behind}\x1b[3;1H█\x1b[5;1H${sixel}\x1b[8;1H${iterm}`
+    /** The colour near the right edge of a cell, as red, green and blue. */
+    const look = (row: number, col: number) => {
+      const copy = document.createElement('canvas')
+      copy.width = view.screen.width
+      copy.height = view.screen.height
+      const context = copy.getContext('2d')!
+      context.drawImage(view.screen, 0, 0)
+      const { data } = context.getImageData(((col + 0.9) * copy.width) / view.cols, ((row + 0.1) * copy.height) / view.rows, 1, 1)
+      return [...data.slice(0, 3)].map((it) => (it > 180 ? 1 : 0)).join('')
+    }
+    const here = () => [look(0, 1), look(0, 2), look(2, 1), look(2, 0), look(4, 0), look(7, 1)]
+    view.write(all)
+    await rest(300)
+    const first = here()
+    view.replace(20, 10, new TextEncoder().encode(all))
+    await rest(300)
+    const again = here()
+    // Up by two rows, and with one gone.
+    view.write('\x1b[10;1H\r\n\r\n')
+    await rest(100)
+    const moved = [look(0, 1), look(2, 0), look(5, 1), look(7, 1)]
+    const box = view.screen.getBoundingClientRect()
+    const at = (row: number, col: number) => view.pictureAt(box.left + (col + 0.5) * width, box.top + (row + 0.5) * height)
+    const file = await at(5, 1)!.file
+    const pixels = await at(2, 0)!.file
+    const none = at(9, 9)
+    view.write('\x1b[2J')
+    await rest(100)
+    return { first, again, moved, files: [file.type, file.size, pixels.type, pixels.size > 0], none, gone: look(5, 1) }
+  }, 'iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAIAAAAC64paAAAAGUlEQVR4nGNg+M9APhrVPKp5VPOo5oHVDACjP46AujfqtQAAAABJRU5ErkJggg==')
+  const shown = ['100', '000', '100', '111', '001', '010']
+  expect(got).toEqual({ first: shown, again: shown, moved: ['100', '001', '010', '000'], files: ['image/png', 82, 'image/png', true], none: null, gone: '000' })
+  expect(errors).toEqual([])
+})
+
+test('the line under a point is whole, with the place in it', async ({ page }) => {
+  await open(page)
+  const got = await page.evaluate(async () => {
+    const { view } = window.demo
+    view.write('\x1bc\x1b[H가나 out/a long name.png\r\nb')
+    // Draws at once, and the page fits it again soon.
+    view.resize(10, 5)
+    const { width, height } = view.cell
+    const box = view.screen.getBoundingClientRect()
+    const at = (row: number, col: number) => view.lineAt(box.left + (col + 0.5) * width, box.top + (row + 0.5) * height)
+    return [at(0, 1), at(1, 2), at(3, 0), at(3, 5)].map((it) => it && [it.text, it.at, it.row, it.rows])
+  })
+  const text = '가나 out/a long name.png'
+  expect(got).toEqual([[text, 0, 0, 3], [text, 10, 0, 3], ['b', 0, 3, 1], null])
+})

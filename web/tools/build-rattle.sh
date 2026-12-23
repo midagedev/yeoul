@@ -28,7 +28,7 @@ case $stage in
     # The library's MIR, which a release of Rattle doesn't have. The paths have to be relative: they end up in messages.
     cd "$work/upstream/rattle"
     for it in "${crates[@]}"; do
-      rattle mir --library-crates $names --crate-name "$it" --output "$work/$it.rtm" "${given[@]}" "library/$it/src/lib.rt"
+      rattle mir --library-crates $names --crate-name "$it" --output "$work/$it.rtm" ${given[@]+"${given[@]}"} "library/$it/src/lib.rt"
       given+=(--interface "$lib/$it.rti" --codegen-interface "$lib/$it.rtc")
     done
     cd "$OLDPWD"
@@ -36,8 +36,8 @@ case $stage in
       local name=$1 root=$2
       shift 2
       rattle interface --library-crates $names --crate-name "$name" "$@" --output "$work/$name.rti" \
-        --codegen-output "$work/$name.rtc" "${given[@]}" "$root"
-      rattle mir --library-crates $names --crate-name "$name" "$@" --output "$work/$name.rtm" "${given[@]}" "$root"
+        --codegen-output "$work/$name.rtc" ${given[@]+"${given[@]}"} "$root"
+      rattle mir --library-crates $names --crate-name "$name" "$@" --output "$work/$name.rtm" ${given[@]+"${given[@]}"} "$root"
       given+=(--interface "$work/$name.rti" --codegen-interface "$work/$name.rtc")
     }
     one yeoul src/lib.rs

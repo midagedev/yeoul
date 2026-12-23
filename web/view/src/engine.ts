@@ -38,6 +38,8 @@ type Exports = {
   | 'yeoul_set_name'
   | 'yeoul_set_colors'
   | 'yeoul_set_scrollback'
+  | 'yeoul_set_pictures'
+  | 'yeoul_pictures'
   | 'yeoul_resize'
   | 'yeoul_reset'
   | 'yeoul_scroll_to'
@@ -68,6 +70,32 @@ export interface RowData {
   pushed: boolean
   changed: boolean
 }
+
+/** Where a picture is, or a piece of one. All but `source` is in cells. */
+export interface Place {
+  /** The picture's own number. No other one of the same engine gets it. */
+  key: number
+  /** Pixels of 3 or 4 bytes, or a PNG, JPEG or GIF file. */
+  format: number
+  width: number
+  height: number
+  /** A window into the module's memory, as the lists of a row. */
+  data: Uint8Array
+  /** What it covers, the row counted from the top of the view. */
+  row: number
+  col: number
+  rows: number
+  cols: number
+  /** Where the part `source` of the picture goes, seen from there, and how large. */
+  x: number
+  y: number
+  w: number
+  h: number
+  source: [x: number, y: number, width: number, height: number]
+  z: number
+}
+/** Numbers for each place. */
+const PLACE = 19
 
 export interface Modes {
   bracketedPaste: boolean
@@ -305,6 +333,40 @@ export class Engine {
   /** A row as it is now: `0..rows` are the screen, -1 is the newest one in the scrollback. */
   read(line: number): RowData | null {
     return this.#row(this.#wasm.yeoul_read(this.#handle, line))
+  }
+
+  /** Has the terminal keep pictures, with a cell of this many pixels, which says how many cells they take. */
+  setPictures(bytes: number, width: number, height: number): void {
+    this.#wasm.yeoul_set_pictures(this.#handle, bytes, width, height)
+  }
+
+  /** The pictures in view, from the back to the front. */
+  pictures(): Place[] {
+    const at = this.#wasm.yeoul_pictures(this.#handle) >>> 2
+    this.#refresh()
+    const count = this.#words[at]!
+    const n = this.#words.subarray(at + 1, at + 1 + count * PLACE)
+    const floats = new Float32Array(n.buffer, n.byteOffset, n.length)
+    return Array.from({ length: count }, (_, index) => {
+      const i = index * PLACE
+      return {
+        key: n[i]!,
+        format: n[i + 1]!,
+        width: n[i + 2]!,
+        height: n[i + 3]!,
+        data: this.#bytes.subarray(n[i + 4]!, n[i + 4]! + n[i + 5]!),
+        row: n[i + 6]! | 0,
+        col: n[i + 7]!,
+        rows: n[i + 8]!,
+        cols: n[i + 9]!,
+        x: floats[i + 10]!,
+        y: floats[i + 11]!,
+        w: floats[i + 12]!,
+        h: floats[i + 13]!,
+        source: [n[i + 14]!, n[i + 15]!, n[i + 16]!, n[i + 17]!],
+        z: n[i + 18]! | 0,
+      }
+    })
   }
 
   copy(from: [number, number], to: [number, number], block: boolean): string {
