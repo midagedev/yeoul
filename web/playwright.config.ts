@@ -1,12 +1,16 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// Another one for each of those that run at the same time on a machine.
+const port = Number(process.env.YEOUL_TEST_PORT ?? 8123)
+const url = `http://127.0.0.1:${port}`
+
 export default defineConfig({
   testDir: 'tests',
   fullyParallel: true,
   workers: 4,
   reporter: 'list',
-  use: { baseURL: 'http://127.0.0.1:8123', viewport: { width: 1000, height: 640 } },
-  webServer: { command: 'node tools/serve.mjs 8123', url: 'http://127.0.0.1:8123' },
+  use: { baseURL: url, viewport: { width: 1000, height: 640 } },
+  webServer: { command: `node tools/serve.mjs ${port}`, url },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1000, height: 640 } } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: { width: 1000, height: 640 } } },
