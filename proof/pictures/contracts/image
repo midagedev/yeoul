@@ -1,15 +1,41 @@
 only
+use std::ops::Range
 pub(crate) const MAX_SIDE
+pub(crate) const MAX_CELLS
 pub enum ImageFormat
 pub struct Image
+pub struct Source
+pub(crate) struct Place
+impl Place
 pub(crate) fn identify(data: &[u8]) -> Option<(ImageFormat, u32, u32)>
 fn two(data: &[u8], at: usize) -> Option<u16>
 fn jpeg_size(data: &[u8]) -> Option<(u32, u32)>
 
 pub(crate) fn identify(data: &[u8]) -> Option<(ImageFormat, u32, u32)>
     ensures {
-        elim result [ None ↦ ⊤ | Some it ↦ (1 ≤ it.1) × (it.1 ≤ 10000) × (1 ≤ it.2) × (it.2 ≤ 10000) ]
+        elim result [ None ↦ ⊤ | Some it ↦ specs.IsFile it.0 × (1 ≤ it.1) × (it.1 ≤ 10000) × (1 ≤ it.2) × (it.2 ≤ 10000) ]
     }
 
 fn two(data: &[u8], at: usize) -> Option<u16>
     requires { at ≤ length data.now + 7 }
+
+pub(crate) struct Place
+    ghost few: { (rows ≤ 1000) × (cols ≤ 1000) },
+    ghost far: { (row + rows < 2 ^ 64) × (col + cols < 2 ^ 32) },
+
+pub(crate) fn end(&self) -> u64
+    ensures { result ≡ self.now.row + self.now.rows }
+
+pub(crate) fn meets(&self, rows: &Range<u64>, cols: &Range<usize>) -> bool
+    ensures {
+        result ≡ true → (self.now.row < rows.now.end) × (rows.now.start < self.now.row + self.now.rows)
+            × (self.now.col < cols.now.end) × (cols.now.start < self.now.col + self.now.cols)
+    }
+
+fn part(&self, rows: Range<u64>, cols: Range<usize>) -> Place
+    requires down { (self.now.row ≤ rows.start) × (rows.start ≤ rows.end) × (rows.end ≤ self.now.row + self.now.rows) }
+    requires across { (self.now.col ≤ cols.start) × (cols.start ≤ cols.end) × (cols.end ≤ self.now.col + self.now.cols) }
+
+fn without(&self, rows: &Range<u64>, cols: &Range<usize>, out: &mut Vec<Place>)
+    requires down { (rows.now.start ≤ rows.now.end) × (self.now.row < rows.now.end) × (rows.now.start < self.now.row + self.now.rows) }
+    requires across { (cols.now.start ≤ cols.now.end) × (self.now.col < cols.now.end) × (cols.now.start < self.now.col + self.now.cols) }

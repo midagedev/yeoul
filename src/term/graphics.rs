@@ -6,8 +6,8 @@
 
 use super::Screen;
 use crate::base64;
-use crate::image::{self, Image, ImageFormat, MAX_CELLS, MAX_IMAGE, MAX_SIDE, Place, Placement};
-use crate::image::{Pictures, Source};
+use crate::image::{self, Image, ImageFormat, MAX_CELLS, MAX_SIDE, Source};
+use crate::image::{MAX_IMAGE, Pictures, Place, Placement};
 use crate::inflate;
 use crate::parser::Params;
 use crate::placeholder::Tile;
@@ -60,19 +60,14 @@ impl Command {
                 continue;
             };
             let letter = value.first().copied().unwrap_or(0);
-            let (sign, digits) = match value {
-                [b'-', digits @ ..] => (-1, digits),
-                _ => (1, value),
-            };
-            let mut number = 0i64;
-            for &byte in digits {
-                if !byte.is_ascii_digit() {
-                    break;
+            let (number, signed) = match value {
+                [b'-', digits @ ..] => (0, -i64::from(number(digits))),
+                _ => {
+                    let number = number(value);
+                    (number, i64::from(number))
                 }
-                number = (number * 10 + i64::from(byte - b'0')).min(i64::from(u32::MAX));
-            }
-            let signed = (sign * number).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-            let number = if sign < 0 { 0 } else { number as u32 };
+            };
+            let signed = signed.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
             if !matches!(key, b'm' | b'q' | b'i' | b'I') {
                 it.goes_on = false;
             }
@@ -107,6 +102,20 @@ impl Command {
         }
         it
     }
+}
+
+/// The number that the digits at the start of `text` say, or the highest one.
+fn number(text: &[u8]) -> u32 {
+    let mut number = 0u32;
+    for &byte in text {
+        if !byte.is_ascii_digit() {
+            break;
+        }
+        number = number
+            .saturating_mul(10)
+            .saturating_add(u32::from(byte - b'0'));
+    }
+    number
 }
 
 /// A picture of which more is to come.
@@ -157,7 +166,7 @@ struct Extent {
 impl Extent {
     /// How many whole cells it takes in one direction. What a rounding error adds doesn't count.
     fn cells(start: f64, length: f64) -> usize {
-        ((start + length - 0.001).ceil().max(1.0) as usize).min(MAX_CELLS)
+        ((start + length - 0.001).ceil() as usize).clamp(1, MAX_CELLS)
     }
 }
 
@@ -194,7 +203,8 @@ impl Graphics {
 }
 
 /// The part of `image` that a command asks for.
-fn source(image: &Image, [x, y, width, height]: [u32; 4]) -> Option<Source> {
+fn source(image: &Image, part: [u32; 4]) -> Option<Source> {
+    let [x, y, width, height] = part;
     let (right, below) = (image.width.checked_sub(x)?, image.height.checked_sub(y)?);
     let width = if width == 0 { right } else { width.min(right) };
     let height = if height == 0 {
@@ -779,17 +789,17 @@ impl Screen {
 /// The picture that the data of a command is.
 fn load(command: &Command, mut data: Vec<u8>, most: usize) -> Result<Image, Failure> {
     let (mut width, mut height) = command.size;
-    let mut format = match command.format {
-        24 => ImageFormat::Rgb,
-        100 => ImageFormat::Png,
-        _ => ImageFormat::Rgba,
+    // A file has no depth of its own here.
+    let (mut format, depth) = match command.format {
+        24 => (ImageFormat::Rgb, 3),
+        100 => (ImageFormat::Png, 0),
+        _ => (ImageFormat::Rgba, 4),
     };
-    let is_file = format == ImageFormat::Png;
-    let depth = if format == ImageFormat::Rgb { 3 } else { 4 };
+    let is_file = depth == 0;
     let mut len = most;
     if !is_file {
-        let sides = 1..=MAX_SIDE as u32;
-        if !sides.contains(&width) || !sides.contains(&height) {
+        const MAX: u32 = MAX_SIDE as u32;
+        if !matches!((width, height), (1..=MAX, 1..=MAX)) {
             return Err("EINVAL:bad width or height");
         }
         len = width as usize * height as usize * depth;
@@ -822,11 +832,7 @@ fn load(command: &Command, mut data: Vec<u8>, most: usize) -> Result<Image, Fail
 fn cells(text: &[u8], cell: f64, all: usize) -> u32 {
     let end = text.iter().position(|byte| !byte.is_ascii_digit());
     let (digits, unit) = text.split_at(end.unwrap_or(text.len()));
-    let mut number = 0u32;
-    for &digit in digits {
-        number = (number * 10 + u32::from(digit - b'0')).min(100_000);
-    }
-    let number = f64::from(number);
+    let number = f64::from(number(digits).min(100_000));
     match unit {
         _ if number == 0.0 => 0,
         b"" => number as u32,

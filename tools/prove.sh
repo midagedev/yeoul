@@ -82,17 +82,19 @@ watch & watcher=$!
 trap 'kill $watcher 2> /dev/null; wait $watcher 2> /dev/null || true; rm -rf "$run"' EXIT
 
 crate() { # crate FOLDER PART [MODULE FROM TO]: the modules with their contracts, and maybe FROM in one replaced by TO
-  local module part=$here/proof/$2
+  local module file part=$here/proof/$2
   rm -rf "$1"
   mkdir -p "$1/src"
   cp -R "$part/" "$1/"
   rm -rf "$1/contracts" "$1/broken" "$1/lib.rt"
   cp "$part/lib.rt" "$1/src/lib.rt"
   for module in $(sed -nE 's/^(pub )?mod ([a-z0-9_]+);.*/\2/p' "$part/lib.rt"); do
+    file=$here/src/$module.rs
+    [ -f "$file" ] || file=$here/src/term/$module.rs
     if [ "$module" = "${3-}" ]; then
-      perl "$here/proof/weave.pl" "$here/src/$module.rs" "$part/contracts/$module" "$4" "$5"
+      perl "$here/proof/weave.pl" "$file" "$part/contracts/$module" "$4" "$5"
     else
-      perl "$here/proof/weave.pl" "$here/src/$module.rs" "$part/contracts/$module"
+      perl "$here/proof/weave.pl" "$file" "$part/contracts/$module"
     fi > "$1/src/$module.rt"
   done
 }

@@ -20,3 +20,10 @@ sixel@@width * height * 4 <= most@@width * height <= most
 image@@bytes[0], bytes[1]]@@bytes[0], bytes[2]]
 image@@at += 2;@@at += 0;
 image@@(1..=MAX, 1..=MAX)@@(0..=MAX, 1..=MAX)
+image@@self.part(to..end, left..right)@@self.part(to..end + 1, left..right)
+image@@if cols.end < right {@@if cols.end > right {
+graphics@@if len > most {@@if len < most {
+graphics@@clamp(1, MAX_CELLS)@@min(MAX_CELLS)
+graphics@@width.min(right)@@width
+graphics@@(ImageFormat::Rgb, 3)@@(ImageFormat::Rgb, 2)
+graphics@@byte - b'0'@@byte - b'1'
