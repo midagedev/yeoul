@@ -8,6 +8,8 @@
 #
 # Where methods of two types look the same, `impl TYPE: ` before the line says which.
 #
+# A line that rustfmt cuts into several is still one here.
+#
 # The entry `only` is for a module of which not everything is proved: its other lines name the items to take.
 #
 # With FROM, which has to be in one place, that is replaced by TO, for a proof that has to fail.
@@ -47,6 +49,12 @@ for my $entry (split /\n(?:[ \t]*\n)+/, -e $contracts ? text($contracts) : '') {
         my $impl = $1;
         $code =~ s/^(\Q$impl\E \{\n(?:(?!^\}).*\n)*?)([ ]+)\Q$head\E \{$/$1$2$head\n$added$2\{/m
             or die "$contracts: '$head' is not in '$impl'\n";
+        next;
+    }
+    if ($head =~ /^(.*?fn \w+)\((.*?)\)((?: -> .*)?)$/ && $code !~ /^[ ]*\Q$head\E \{$/m) { # one that rustfmt has on several lines
+        my ($name, $given, $back) = ($1, join(',\\s+', map quotemeta, split /, /, $2), $3);
+        $code =~ s/^([ ]*)(\Q$name\E\(\n\s+$given,\n\s*\)\Q$back\E) \{$/$1$2\n$added$1\{/m
+            or die "$contracts: '$head' is in no place\n";
         next;
     }
     my $count = () = $code =~ /^[ ]*\Q$head\E \{$/mg;

@@ -1,0 +1,27 @@
+struct Joined
+    ghost whole: { length styles ≡ length chars },
+
+fn text_len(row: &Line) -> usize
+    requires { row.now.spread ≡ true }
+    ensures { result ≤ row.now.cols }
+
+pub(crate) fn reflow(rows: impl Iterator<Item = Line>, cols: usize, marks: &mut [Mark], mut out: impl FnMut(Line))
+    requires fits { (2 ≤ cols) × (cols < 2 ^ 31) }
+    requires ends { specs.IsFinite impl-Iterator-Iterator.remaining rows }
+
+fn add(&mut self, row: &Line, len: usize)
+    requires { (row.now.spread ≡ true) × (len ≤ row.now.cols) }
+
+fn move_marks(starts: &[usize], len: usize, cols: usize, first: usize, offsets: &mut [Option<usize>], moved: &mut [Mark])
+    requires { 1 ≤ cols }
+
+fn wrap(line: &Joined, cols: usize, out: &mut impl FnMut(Line)) -> Vec<usize>
+    requires { (2 ≤ cols) × (cols < 2 ^ 31) }
+
+-- That each row is further on is why wrapping ends. term.rs has at least two columns.
+fn row_end(chars: &[char], start: usize, cols: usize) -> (usize, bool)
+    requires { (2 ≤ cols) × (start ≤ length chars.now) }
+    ensures {
+        (start < length chars.now → start < result.0) × (start ≤ result.0)
+            × (result.0 ≤ length chars.now) × (result.0 ≤ start + cols)
+    }

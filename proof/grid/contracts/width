@@ -1,0 +1,6 @@
+pub(crate) fn table_width(point: u32) -> usize
+    requires { point < 131072 }
+    ensures { result ≤ 3 }
+
+pub fn char_width(ch: char) -> usize
+    ensures { result ≤ 3 }

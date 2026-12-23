@@ -1,0 +1,9 @@
+only
+use crate::cell::Style
+use crate::link::LinkId
+use std::fmt
+pub(crate) struct Packed<'a>
+pub(crate) struct Run
+impl fmt::Debug for Run
+impl Run
+pub(crate) fn change_links(runs: &mut [Run], change: &mut impl FnMut(LinkId) -> LinkId)

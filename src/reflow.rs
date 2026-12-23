@@ -7,8 +7,7 @@
 //! - A marked position (the cursor) stays before the same character.
 
 use crate::cell::Style;
-use crate::row::CONTINUATION;
-use crate::row::Line;
+use crate::row::{CONTINUATION, Line};
 
 /// A position to follow: `col` may be one past the last column, for a cursor about to wrap.
 #[derive(Clone, Copy, Debug)]
@@ -20,7 +19,7 @@ pub(crate) struct Mark {
 /// How many of a row's cells are text.
 fn text_len(row: &Line) -> usize {
     if row.wrapped {
-        row.cols() - usize::from(row.pushed_wide)
+        row.cols().saturating_sub(usize::from(row.pushed_wide))
     } else {
         row.content_end()
     }
@@ -35,6 +34,29 @@ struct Joined {
     clusters: bool,
 }
 
+impl Joined {
+    /// Adds the first `len` cells of a row that is spread out.
+    fn add(&mut self, row: &Line, len: usize) {
+        let start = self.chars.len();
+        self.clusters |= row.clusters;
+        self.chars.extend_from_slice(&row.chars[..len]);
+        self.styles.extend_from_slice(&row.styles[..len]);
+        for &(col, mark) in &row.marks {
+            // Not a mark on the last cell if a wide character didn't fit in it: that cell is no text.
+            if col < len {
+                self.marks.push((start.saturating_add(col), mark));
+            }
+        }
+    }
+
+    fn clear(&mut self) {
+        self.chars.clear();
+        self.styles.clear();
+        self.marks.clear();
+        self.clusters = false;
+    }
+}
+
 /// Wraps the rows to `cols` and gives the new ones to `out`, in order. `marks` count rows from the first one.
 pub(crate) fn reflow(
     rows: impl Iterator<Item = Line>,
@@ -47,8 +69,8 @@ pub(crate) fn reflow(
     let mut line = Joined::default();
     // For each mark on the current line, its distance from the line's start.
     let mut offsets: Vec<Option<usize>> = vec![None; marks.len()];
-    let mut rows = rows.enumerate().peekable();
-    while let Some((index, mut row)) = rows.next() {
+    let mut goes_on = false;
+    for (index, mut row) in rows.enumerate() {
         row.spread();
         let len = text_len(&row);
         for (mark, offset) in marks.iter().zip(&mut offsets) {
@@ -58,44 +80,72 @@ pub(crate) fn reflow(
                 } else {
                     mark.col
                 };
-                *offset = Some(line.chars.len() + col);
+                *offset = Some(line.chars.len().saturating_add(col));
             }
         }
-        let start = line.chars.len();
-        line.clusters |= row.clusters;
-        line.chars.extend_from_slice(&row.chars[..len]);
-        line.styles.extend_from_slice(&row.styles[..len]);
-        // Not a mark on the last cell if a wide character didn't fit in it: that cell is no text.
-        let kept = row.marks.iter().filter(|&&(col, _)| col < len);
-        line.marks
-            .extend(kept.map(|&(col, mark)| (start + col, mark)));
-        if row.wrapped && rows.peek().is_some() {
-            continue;
+        line.add(&row, len);
+        goes_on = row.wrapped;
+        if !goes_on {
+            let starts = wrap(&line, cols, &mut out);
+            move_marks(
+                &starts,
+                line.chars.len(),
+                cols,
+                first,
+                &mut offsets,
+                &mut moved,
+            );
+            first = starts.len().saturating_add(first);
+            line.clear();
         }
+    }
+    if goes_on {
         let starts = wrap(&line, cols, &mut out);
-        for (offset, mark) in offsets.iter_mut().zip(&mut moved) {
-            if let Some(offset) = offset.take() {
-                // The last row that starts at or before it.
-                let row = starts
-                    .iter()
-                    .rposition(|&start| start <= offset)
-                    .unwrap_or(0);
-                let col = offset - starts[row];
-                // One past the last column only right after text that ends there.
-                let full = line.chars.len() - starts[row] >= cols;
-                *mark = Mark {
-                    row: first + row,
-                    col: col.min(if full { cols } else { cols - 1 }),
-                };
-            }
-        }
-        first += starts.len();
-        line.chars.clear();
-        line.styles.clear();
-        line.marks.clear();
-        line.clusters = false;
+        move_marks(
+            &starts,
+            line.chars.len(),
+            cols,
+            first,
+            &mut offsets,
+            &mut moved,
+        );
     }
     marks.copy_from_slice(&moved);
+}
+
+/// Moves the marks that have an offset in a line of `len` cells, whose rows now start at `starts`. The first of these is
+/// row `first`.
+fn move_marks(
+    starts: &[usize],
+    len: usize,
+    cols: usize,
+    first: usize,
+    offsets: &mut [Option<usize>],
+    moved: &mut [Mark],
+) {
+    for (offset, mark) in offsets.iter_mut().zip(moved) {
+        if let Some(offset) = offset.take() {
+            let (row, start) = row_with(starts, offset);
+            let col = offset.saturating_sub(start);
+            // One past the last column only right after text that ends there.
+            let full = len.saturating_sub(start) >= cols;
+            *mark = Mark {
+                row: row.saturating_add(first),
+                col: col.min(if full { cols } else { cols - 1 }),
+            };
+        }
+    }
+}
+
+/// The last row that starts at or before `offset`, and where it starts.
+fn row_with(starts: &[usize], offset: usize) -> (usize, usize) {
+    let mut found = (0, 0);
+    for (row, &start) in starts.iter().enumerate() {
+        if start <= offset {
+            found = (row, start);
+        }
+    }
+    found
 }
 
 /// Where the row ends that starts at `start` of a line, and whether that is a column early, as a wide character didn't fit.
@@ -114,7 +164,7 @@ fn wrap(line: &Joined, cols: usize, out: &mut impl FnMut(Line)) -> Vec<usize> {
     let len = line.chars.len();
     let mut starts = Vec::new();
     let mut start = 0;
-    let mut marks = line.marks.iter().peekable();
+    let mut marks = &line.marks[..];
     loop {
         starts.push(start);
         let (end, pushed_wide) = row_end(&line.chars, start, cols);
@@ -125,8 +175,11 @@ fn wrap(line: &Joined, cols: usize, out: &mut impl FnMut(Line)) -> Vec<usize> {
             row.styles[..end - start].copy_from_slice(&line.styles[start..end]);
             row.clusters = line.clusters;
         }
-        while let Some(&(col, mark)) = marks.next_if(|&&(col, _)| col < end) {
-            row.marks.push((col - start, mark));
+        while let [(col, mark), rest @ ..] = marks
+            && *col < end
+        {
+            row.marks.push((col.saturating_sub(start), *mark));
+            marks = rest;
         }
         row.used = end - start;
         row.wrapped = end < len;

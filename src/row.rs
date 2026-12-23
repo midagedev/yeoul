@@ -140,6 +140,15 @@ pub(crate) struct Line {
     pub(crate) clusters: bool,
 }
 
+/// Gives the links that styles have to `change`, and puts what it returns in their place.
+fn change_links_of(styles: &mut [Style], change: &mut impl FnMut(LinkId) -> LinkId) {
+    for style in styles {
+        if !style.link().is_none() {
+            style.set_link(change(style.link()));
+        }
+    }
+}
+
 impl Line {
     pub(crate) fn blank(cols: usize) -> Line {
         Line {
@@ -200,6 +209,10 @@ impl Line {
                 self.marks.push((base, ch));
                 continue;
             }
+            // Never so, as `used` columns are what the text has.
+            if width > self.cols - col {
+                break;
+            }
             base = col;
             self.chars[col] = ch;
             if width == 2 {
@@ -209,7 +222,7 @@ impl Line {
         }
         let mut start = 0;
         for run in &self.runs {
-            let end = run.end();
+            let end = run.end().min(self.cols).max(start);
             self.styles[start..end].fill(run.style());
             start = end;
         }
@@ -263,11 +276,7 @@ impl Line {
             }
             same
         });
-        for style in &mut self.styles {
-            if !style.link().is_none() {
-                style.set_link(change(style.link()));
-            }
-        }
+        change_links_of(&mut self.styles, change);
     }
 
     /// The row as the scrollback had it. Without any cells of mode 2027.
@@ -275,20 +284,21 @@ impl Line {
         let mut line = Line::blank(cols);
         line.text.extend_from_slice(packed.text);
         line.runs.extend_from_slice(packed.runs);
-        let mut stacked = 0;
-        let mut width = 0;
+        let mut stacked = 0usize;
+        let mut width = 0usize;
         for ch in utf8::checked(packed.text).chars() {
             match char_width(ch) {
-                0 => stacked += 1,
+                0 => stacked = stacked.saturating_add(1),
                 more => {
-                    width += more;
+                    width = width.saturating_add(more);
                     stacked = 0;
                 }
             }
         }
         line.stacked = stacked;
         // The runs leave out the default style at the end, and the text its spaces there.
-        let styled = packed.runs.last().map_or(0, Run::end);
+        let styled = packed.runs.last().map_or(0, Run::end).min(cols);
+        let width = width.min(cols);
         line.used = width;
         if width < styled {
             line.used = styled;
@@ -306,7 +316,7 @@ impl Line {
 
     /// Whether the second half of a wide character is at `col`. For a row that is spread out.
     pub(crate) fn is_continuation(&self, col: usize) -> bool {
-        self.chars.get(col) == Some(&CONTINUATION)
+        0 < col && col < self.chars.len() && self.chars[col] == CONTINUATION
     }
 
     /// Notes that a cell of mode 2027 may be here whose columns [`char_width`] doesn't tell.
@@ -334,19 +344,26 @@ impl Line {
 
     /// The column after the last mark. This and what follows is for a row that is spread out.
     fn marked(&self) -> usize {
-        self.marks.last().map_or(0, |&(col, _)| col + 1)
+        self.marks
+            .last()
+            .map_or(0, |&(col, _)| col.saturating_add(1))
     }
 
     /// The column after the last character that isn't a space without marks.
     pub(crate) fn text_end(&self) -> usize {
         let last = self.chars[..self.used].iter().rposition(|&ch| ch != ' ');
-        last.map_or(0, |last| last + 1).max(self.marked())
+        last.map_or(0, |last| last + 1)
+            .max(self.marked())
+            .min(self.cols)
     }
 
     /// The column after the last cell with something to keep: other than a space whose rendition doesn't show.
     pub(crate) fn content_end(&self) -> usize {
-        let last = (0..self.used).rfind(|&col| self.chars[col] != ' ' || self.styles[col].shows());
-        last.map_or(0, |last| last + 1).max(self.marked())
+        let mut end = self.used;
+        while end > 0 && self.chars[end - 1] == ' ' && !self.styles[end - 1].shows() {
+            end -= 1;
+        }
+        end.max(self.marked()).min(self.cols)
     }
 
     /// Whether nothing is in the row, not even spaces that ran on into the next one.
@@ -528,10 +545,14 @@ impl Line {
             let mut at = 0;
             let mut cell = 0;
             while let Some((ch, size)) = utf8::decode(&text[at..]) {
-                cells[cell] = ch;
-                cell += 1;
-                if char_width(ch) == 2 {
-                    cells[cell] = CONTINUATION;
+                if let Some(place) = cells.get_mut(cell) {
+                    *place = ch;
+                    cell += 1;
+                }
+                if char_width(ch) == 2
+                    && let Some(place) = cells.get_mut(cell)
+                {
+                    *place = CONTINUATION;
                     cell += 1;
                 }
                 at += size;
@@ -567,7 +588,7 @@ impl Line {
         self.styles[col..col + count].fill(style);
         for (at, _) in &mut self.marks {
             if *at >= col && *at < end {
-                *at += count;
+                *at = at.saturating_add(count);
             }
         }
     }
@@ -587,7 +608,7 @@ impl Line {
         self.styles[end - count..end].fill(style);
         for (at, _) in &mut self.marks {
             if *at >= col && *at < end {
-                *at -= count;
+                *at = at.saturating_sub(count);
             }
         }
     }
@@ -630,7 +651,7 @@ impl Line {
             let after = self.marks.partition_point(|&(at, _)| at < col);
             let rest = self.marks.split_off(after);
             for &(at, mark) in &part.marks {
-                self.marks.push((col + at, mark));
+                self.marks.push((col.saturating_add(at), mark));
             }
             self.marks.extend(rest);
         }

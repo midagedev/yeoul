@@ -4,7 +4,8 @@
 //! columns where the style changes, without what is blank at the end. The rows of a block have theirs one after the
 //! other, as two allocations for each row took longer than the rest of keeping it.
 
-use crate::cell::{Kept, Marks, Style};
+use crate::cell::Style;
+use crate::cell::{Kept, Marks};
 use crate::link::LinkId;
 use crate::row::{CONTINUATION, Line};
 use crate::utf8;
