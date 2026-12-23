@@ -1947,10 +1947,17 @@ impl Actions for Screen {
     #[inline]
     fn print(&mut self, bytes: &[u8]) -> usize {
         if self.modes.grapheme_clusters {
-            self.print_clusters(bytes)
-        } else {
-            self.print_text(bytes).0
+            return self.print_clusters(bytes);
         }
+        if self.is_plain() {
+            // Nearly always so, and then this is all text up to the next control. The loop is for the rest.
+            let len = self.put_text(bytes);
+            if len > 0 {
+                self.last_printed = utf8::last(&bytes[..len]);
+                return len;
+            }
+        }
+        self.print_text(bytes).0
     }
 
     fn new_line(&mut self) {

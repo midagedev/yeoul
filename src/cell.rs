@@ -276,8 +276,10 @@ pub(crate) struct Style {
 fn number(color: Color) -> u32 {
     match color {
         Color::Default => 0,
-        Color::Indexed(index) => u32::from_be_bytes([1, 0, 0, index]),
-        Color::Rgb(red, green, blue) => u32::from_be_bytes([2, red, green, blue]),
+        Color::Indexed(index) => 1 << 24 | u32::from(index),
+        Color::Rgb(red, green, blue) => {
+            2 << 24 | u32::from(red) << 16 | u32::from(green) << 8 | u32::from(blue)
+        }
     }
 }
 

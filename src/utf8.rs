@@ -10,7 +10,7 @@ const HIGH: u64 = 0x80 * ONES;
 const SPACES: u64 = 0x20 * ONES;
 
 /// How many of the first bytes are printable ASCII.
-#[inline]
+#[inline(always)]
 pub(crate) fn ascii_run(bytes: &[u8]) -> usize {
     let mut rest = bytes;
     // Eight at a time.
@@ -80,7 +80,7 @@ pub(crate) fn is_common(bytes: &[u8]) -> bool {
 
 /// The longest run of characters that take a column each, or two, and fit into `room` columns. Returns its length in
 /// bytes and in columns. They are the same only if all of it is ASCII.
-#[inline]
+#[inline(always)]
 pub(crate) fn fit(bytes: &[u8], room: usize) -> (usize, usize) {
     let run = ascii_run(&bytes[..bytes.len().min(room)]);
     if run < bytes.len() && bytes[run] >= 0x80 {

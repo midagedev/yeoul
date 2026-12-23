@@ -274,7 +274,7 @@ impl Line {
     }
 
     /// Notes the style of what was added to `text`, which now goes up to the column `end`.
-    #[inline]
+    #[inline(always)]
     fn end_run(&mut self, end: usize, style: Style) {
         self.stacked = 0;
         self.used = end;
