@@ -1,6 +1,6 @@
 // A terminal in an element of a page.
 
-import { Pictures, toBlob, type Shown } from './pictures'
+import { Pictures, type Load, type Shown } from './pictures'
 import { Beyond } from './beyond'
 import { Engine, RUN, cellText, type EngineModule, type Info, type RowData } from './engine'
 import { Metrics } from './font'
@@ -45,9 +45,10 @@ export interface Settings {
   markLinks: boolean
   /**
    * Show the pictures of programs, at most so many bytes of them. The cell is the one that the program was told, in pixels: it
-   * says how many cells a picture takes. Null: the terminal knows none.
+   * says how many cells a picture takes. `load` is for a host that sends pictures apart from the output, and has something
+   * small of the same size in their place there. Null: the terminal knows none.
    */
-  pictures: { bytes: number; cell: [width: number, height: number] } | null
+  pictures: { bytes: number; cell: [width: number, height: number]; load?: Load } | null
   /** Offers the text to screen readers, as they can't read a canvas. */
   screenReader: boolean
   /** What a program is told that asks for the terminal's name (XTVERSION). */
@@ -153,6 +154,8 @@ type Listen = (
 ) => void
 
 const encoder = new TextEncoder()
+
+const onRow = (all: Shown[], at: number) => all.filter(({ place }) => at >= place.row && at < place.row + place.rows)
 
 export class TerminalView {
   readonly element: HTMLDivElement
@@ -431,6 +434,7 @@ export class TerminalView {
    * picture of its terminal, with what is above the screen, to go on from.
    */
   replace(cols: number, rows: number, data: Uint8Array): void {
+    this.#pictures.retry()
     this.#engine.reset()
     this.#guard(() => this.#engine.resize(Math.max(2, cols), Math.max(1, rows)))
     this.#info = this.#engine.info()
@@ -470,6 +474,7 @@ export class TerminalView {
   /** What comes from here on can have pictures. Those that are there stay as many cells large as they are. */
   setPictures(pictures: Settings['pictures']): void {
     this.settings.pictures = pictures
+    this.#pictures.load = pictures?.load
     this.#engine.setPictures(pictures?.bytes ?? 0, ...(pictures?.cell ?? [0, 0]))
     this.#schedule()
   }
@@ -493,7 +498,7 @@ export class TerminalView {
 
   /**
    * So many rows more above and below the screen while the view is in the scrollback. They lie outside the element, which has
-   * to be in one that shows them; the terminal's size stays. Pictures aren't in them.
+   * to be in one that shows them; the terminal's size stays.
    */
   setBeyond(above: number, below: number): void {
     if ((this.#beyond?.above ?? 0) === above && (this.#beyond?.below ?? 0) === below) return
@@ -511,18 +516,23 @@ export class TerminalView {
     return this.#beyond?.rows(this.#info) ?? [0, 0]
   }
 
-  #drawBeyond(changed: boolean): void {
+  #drawBeyond(changed: boolean, pictures: Shown[]): void {
     if (!this.#beyond) return
     const { cols, rows, history, frame } = this.#info
     const key = `${this.#top} ${frame.offset} ${cols} ${rows}`
     if (!changed && key === this.#beyondKey) return
     this.#beyondKey = key
+    const [above] = this.#beyondRows()
     this.#beyond.draw(this.#painter, this.#engine, { cols, rows, history, offset: frame.offset }, this.#placed(), this.#ratio, (line, cols) => ({
       selection: this.#selected(line + frame.offset, cols),
       link: this.#linked(line + frame.offset, cols),
       cursor: null,
       draft: null,
-      pictures: [],
+      // From the first row of what is above, or below.
+      pictures: onRow(pictures, line + frame.offset).map(({ place, bitmap }) => ({
+        place: { ...place, row: place.row + (line + frame.offset < 0 ? above : -rows) },
+        bitmap,
+      })),
       marks: this.#marks.get(this.#top + line + frame.offset) || [],
     }))
   }
@@ -644,7 +654,7 @@ export class TerminalView {
       this.#cursorRow = cursor.row
     }
 
-    const pictures = this.settings.pictures ? this.#pictures.look(engine.pictures()) : []
+    const pictures = this.settings.pictures ? this.#pictures.look(engine.pictures(...this.#beyondRows())) : []
     this.#placePictures(pictures, rows)
 
     const drawn: number[] = []
@@ -660,14 +670,14 @@ export class TerminalView {
         link: this.#linked(at, row.cells.length),
         cursor: here && shape ? { col: cursor.col, shape } : null,
         draft: here && text ? { col: cursor.col, text } : null,
-        pictures: pictures.filter(({ place }) => at >= place.row && at < place.row + place.rows),
+        pictures: onRow(pictures, at),
         marks: (!row.changed && this.#marks.get(this.#top + at)) || [],
       }
       this.#painter.row(at, row, over)
       if (this.#reader) this.#read(at, row)
     }
     engine.drawn()
-    this.#drawBeyond(drawn.length > 0)
+    this.#drawBeyond(drawn.length > 0, pictures)
     if (this.settings.markLinks && drawn.length) this.#markSoon()
     this.#stale.clear()
     this.#allStale = false
@@ -683,15 +693,21 @@ export class TerminalView {
   readonly #pictures = new Pictures(() => this.#schedule())
   /** For each row what it had of pictures when it was drawn. */
   #pictured: string[] = []
+  #beyondPictured = ''
 
   /** Rows whose pictures came, went or moved are drawn again. */
   #placePictures(pictures: Shown[], rows: number): void {
+    const [above, below] = this.#beyondRows()
     const now: string[] = Array(rows).fill('')
+    let beyond = ''
     for (const { place } of pictures) {
       const { key, row, col, cols, x, y, w, h, source, z } = place
       const what = `${[key, col, cols, x, w, h, source, z]};`
       for (let at = Math.max(0, row); at < Math.min(rows, row + place.rows); at++) now[at] += `${y - (at - row)},${what}`
+      if ((above && row < 0) || (below && row + place.rows > rows)) beyond += `${row},${y},${what}`
     }
+    if (beyond !== this.#beyondPictured) this.#beyondKey = ''
+    this.#beyondPictured = beyond
     for (let at = 0; at < rows; at++) if (now[at] !== (this.#pictured[at] ?? '')) this.#stale.add(at)
     this.#pictured = now
   }
@@ -701,10 +717,10 @@ export class TerminalView {
     const cell = this.#cellAt(x, y)
     if (!cell.inside || !this.settings.pictures) return null
     const { col } = cell
-    const places = this.#engine.pictures()
+    const places = this.#engine.pictures(...this.#beyondRows())
     for (const it of places.reverse()) {
       if (cell.row < it.row || cell.row >= it.row + it.rows || col < it.col || col >= it.col + it.cols) continue
-      return { width: it.width, height: it.height, file: toBlob(it) }
+      return { width: it.width, height: it.height, file: this.#pictures.file(it) }
     }
     return null
   }

@@ -331,6 +331,114 @@ test('pictures of kitty, sixel and iTerm2 are drawn in their cells, over and und
   expect(errors).toEqual([])
 })
 
+test('pictures go on into the rows beyond the screen', async ({ page }) => {
+  const errors = await open(page)
+  const got = await page.evaluate(async () => {
+    const { view } = window.demo
+    const rest = (time: number) => new Promise((done) => setTimeout(done, time))
+    view.setPictures({ bytes: 1 << 24, cell: [10, 20] })
+    view.resize(20, 10)
+    view.setBeyond(2, 3)
+    const red = btoa(String.fromCharCode(...Array.from({ length: 20 * 60 * 3 }, (_, at) => (at % 3 ? 0 : 255))))
+    // Rows 15 to 17 of all, and 20 more below them.
+    view.write(`\x1bc\x1b[?25l${'\r\n'.repeat(15)}\x1b_Ga=T,f=24,s=20,v=60,C=1;${red}\x1b\\${'\r\n'.repeat(22)}`)
+    await rest(300)
+    /** Which rows have the picture: those above the screen, on it, and below. */
+    const rows = () => {
+      const canvases = [...view.element.querySelectorAll<HTMLCanvasElement>('.yeoul-beyond')]
+      return [canvases[0]!, view.screen, canvases[1]!].map((it, n) => {
+        if (it.style.display === 'none') return ''
+        const count = [2, view.rows, 3][n]!
+        const copy = document.createElement('canvas')
+        copy.width = it.width
+        copy.height = it.height
+        const context = copy.getContext('2d')!
+        context.drawImage(it, 0, 0)
+        return Array.from({ length: count }, (_, at) => (context.getImageData(4, ((at + 0.5) * it.height) / count, 1, 1).data[0]! > 180 ? '#' : '.')).join('')
+      })
+    }
+    const { height } = view.cell
+    const press = (row: number) => {
+      const box = view.screen.getBoundingClientRect()
+      return !!view.pictureAt(box.left + 4, box.top + (row + 0.5) * height)
+    }
+    const all = []
+    // The first row in view is 28 at the end.
+    for (const by of [-24, 4, 8, 2, 2, 8]) {
+      view.scrollBy(by)
+      await rest(80)
+      all.push([view.info.offset, ...rows(), press(-1), press(9) || press(11)])
+    }
+    return all
+  })
+  expect(got).toEqual([
+    [24, '..', '..........', '.##', false, true],
+    [20, '..', '.......###', '...', false, true],
+    [12, '.#', '##........', '...', true, false],
+    [10, '##', '..........', '...', true, false],
+    [8, '..', '..........', '...', false, false],
+    [0, '', '..........', '', false, false],
+  ])
+  expect(errors).toEqual([])
+})
+
+test('a host can send pictures apart, once each and only those in view', async ({ page }) => {
+  const errors = await open(page)
+  const got = await page.evaluate(async () => {
+    const { view } = window.demo
+    const rest = (time: number) => new Promise((done) => setTimeout(done, time))
+    const asked: string[] = []
+    let most = 0
+    let now = 0
+    let fails = true
+    // The head of a file, which has the size, and then a name.
+    const stands = (name: string) => btoa(`\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x28\0\0\0\x28${name}`)
+    const file = async (name: string) => {
+      asked.push(name)
+      most = Math.max(most, ++now)
+      await rest(60)
+      now--
+      if (name === 'bad' && fails) throw new Error('it did not come')
+      const canvas = new OffscreenCanvas(20, 20)
+      const context = canvas.getContext('2d')!
+      context.fillStyle = '#f00'
+      context.fillRect(0, 0, 20, 20)
+      return canvas.convertToBlob()
+    }
+    view.setPictures({
+      bytes: 1 << 20, cell: [10, 20],
+      load: (place) => {
+        const name = new TextDecoder().decode(place.data.slice(24))
+        return { name, file: () => file(name) }
+      },
+    })
+    view.resize(20, 10)
+    const one = (name: string) => `\x1b_Ga=T,f=100,C=1;${stands(name)}\x1b\\\r\n\r\n`
+    const all = `\x1bc\x1b[?25l${one('old')}${'\r\n'.repeat(12)}${['a', 'b', 'bad'].map(one).join('')}`
+    const red = () => {
+      const copy = document.createElement('canvas')
+      copy.width = view.screen.width
+      copy.height = view.screen.height
+      const context = copy.getContext('2d')!
+      context.drawImage(view.screen, 0, 0)
+      return Array.from({ length: 10 }, (_, at) => (context.getImageData(4, ((at + 0.5) * copy.height) / 10, 1, 1).data[0]! > 180 ? '#' : '.')).join('')
+    }
+    view.write(all)
+    await rest(400)
+    const first = [red(), asked.join()]
+    const box = view.screen.getBoundingClientRect()
+    const large = await view.pictureAt(box.left + 4, box.top + 3.5 * view.cell.height)!.file
+    const pressed = [large.type, asked.length]
+    fails = false
+    view.replace(20, 10, new TextEncoder().encode(all))
+    const at_once = red()
+    await rest(300)
+    return { first, pressed, at_once, again: [red(), asked.join()], most }
+  })
+  expect(got).toEqual({ first: ['...####...', 'a,b,bad'], pressed: ['image/png', 3], at_once: '...####...', again: ['...######.', 'a,b,bad,bad'], most: 2 })
+  expect(errors).toEqual([])
+})
+
 test('the line under a point is whole, with the place in it', async ({ page }) => {
   await open(page)
   const got = await page.evaluate(async () => {

@@ -32,7 +32,7 @@ import below, whichever compiler made it. `node web/tools/check-abi.mjs FILE.was
 | `yeoul_palette` | h | address of 259 numbers |
 | `yeoul_row` | h, row | address of 8 numbers, or 0 |
 | `yeoul_read` | h, line | the same |
-| `yeoul_pictures` | h | address of a count and 19 numbers for each |
+| `yeoul_pictures` | h, rows above, rows below | address of a count and 19 numbers for each |
 | `yeoul_copy` | h, line, col, line, col, block | length |
 | `yeoul_link` | h, line, col | length |
 | `yeoul_take_title` | h | length, or -1 |

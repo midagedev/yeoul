@@ -204,14 +204,15 @@ impl Host {
         self.term.set_cell_size(width, height);
     }
 
-    /// Lists the pictures in view, from the back to the front, in `places`.
-    pub fn read_pictures(&mut self) {
+    /// Lists the pictures in view and in so many rows above and below it, from the back to the front, in `places`.
+    pub fn read_pictures(&mut self, above: usize, below: usize) {
         let offset = self.offset() as isize;
+        let (above, below) = (above.min(MAX_ROWS) as isize, below.min(MAX_ROWS) as isize);
         let found = if self.pictures.0 == 0 {
             Vec::new()
         } else {
             self.term
-                .pictures(-offset..self.term.rows() as isize - offset)
+                .pictures(-offset - above..self.term.rows() as isize - offset + below)
         };
         // Those that only this list still has.
         self.known.retain(|(image, _)| Arc::strong_count(image) > 1);
@@ -655,13 +656,13 @@ mod tests {
         let mut host = Host::new(10, 4, 10);
         let red = b"\x1b_Ga=T,f=24,s=2,v=2;/wAA/wAA/wAA/wAA\x1b\\";
         host.feed(red);
-        host.read_pictures();
+        host.read_pictures(0, 0);
         assert_eq!(host.places, [0], "nobody asked for them");
         host.set_pictures(1 << 20, 1, 1);
         host.reset();
         host.feed(b"\n");
         host.feed(red);
-        host.read_pictures();
+        host.read_pictures(0, 0);
         assert_eq!((host.places[0], host.places.len()), (1, 1 + PLACE));
         let first = host.places[1..].to_vec();
         assert_eq!(first[..4], [1, 0, 2, 2]);
@@ -671,11 +672,21 @@ mod tests {
         host.feed(b"\r\n\n\n");
         host.feed(red);
         host.scroll_to(1);
-        host.read_pictures();
+        host.read_pictures(0, 0);
         assert_eq!(host.places[0], 2);
         assert_eq!((host.places[1], host.places[1 + PLACE]), (1, 2));
+        // The first one is above the view once that is at the end again.
+        host.scroll_to(0);
+        let row = |host: &Host| host.places.get(7).map(|row| *row as i32);
+        host.read_pictures(0, 0);
+        assert_eq!((host.places[0], host.places[1]), (1, 2));
+        host.read_pictures(3, 0);
+        assert_eq!(
+            (host.places[0], host.places[1], row(&host)),
+            (2, 1, Some(-2))
+        );
         host.feed(b"\x1b[2J\x1b[3J\x1b_Ga=d,d=A\x1b\\");
-        host.read_pictures();
+        host.read_pictures(0, 0);
         assert_eq!(host.places[0], 0);
     }
 

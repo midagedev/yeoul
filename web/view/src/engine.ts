@@ -340,9 +340,9 @@ export class Engine {
     this.#wasm.yeoul_set_pictures(this.#handle, bytes, width, height)
   }
 
-  /** The pictures in view, from the back to the front. */
-  pictures(): Place[] {
-    const at = this.#wasm.yeoul_pictures(this.#handle) >>> 2
+  /** The pictures in view and in so many rows above and below it, from the back to the front. */
+  pictures(above = 0, below = 0): Place[] {
+    const at = this.#wasm.yeoul_pictures(this.#handle, above, below) >>> 2
     this.#refresh()
     const count = this.#words[at]!
     const n = this.#words.subarray(at + 1, at + 1 + count * PLACE)

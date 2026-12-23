@@ -101,11 +101,12 @@ pub extern "C" fn yeoul_set_pictures(handle: *mut Handle, limit: u32, width: u32
     host.set_pictures(limit as usize, side(width), side(height));
 }
 
-/// The pictures in view: how many places there are, and then [`crate::host::PLACE`] numbers for each.
+/// The pictures in view and in so many rows above and below it: how many places there are, and then
+/// [`crate::host::PLACE`] numbers for each.
 #[unsafe(no_mangle)]
-pub extern "C" fn yeoul_pictures(handle: *mut Handle) -> u32 {
+pub extern "C" fn yeoul_pictures(handle: *mut Handle, above: u32, below: u32) -> u32 {
     let host = &mut get(handle).host;
-    host.read_pictures();
+    host.read_pictures(above as usize, below as usize);
     address(&host.places)
 }
 
