@@ -53,24 +53,27 @@ Throughput in MiB per second, higher is better:
 
 | Input | yeoul | alacritty | Ghostty |
 |---|--:|--:|--:|
-| Plain ASCII | 819 | 89 | **836** |
-| Colours | **253** | 118 | 156 |
-| Full-screen redraws | **765** | 152 | 460 |
-| Chinese and Japanese | 630 | 110 | **684** |
-| Korean | **488** | 90 | 267 |
-| Emoji | **366** | 78 | 211 |
-| Scrolling | 69 | **82** | 68 |
-| Compiler output | **477** | 96 | 247 |
-| A diff | **518** | 82 | 331 |
+| Plain ASCII | **1685** | 164 | 1117 |
+| Colours | **464** | 170 | 209 |
+| Full-screen redraws | **1183** | 237 | 602 |
+| Chinese and Japanese | 951 | 189 | **1041** |
+| Korean | **635** | 137 | 376 |
+| Emoji | **482** | 129 | 302 |
+| Scrolling | **244** | 99 | 97 |
+| Compiler output | **902** | 173 | 333 |
+| A diff | **821** | 164 | 478 |
 
-An AMD EPYC 9V74 in GitHub's `ubuntu-24.04`, 23 December 2026, the median of seven runs in turns, each engine built for that
-processor. Of six such runs on five kinds of processor this one was the worst for yeoul. On the arm64 ones it was the fastest
-of the three on everything but scrolling, where alacritty won two of three. [`versus/`](versus) makes the table, and the
-[workflow](.github/workflows/versus.yml) runs it on GitHub.
+An AMD EPYC 9V45 in GitHub's `ubuntu-24.04`, 24 December 2026, the median of seven runs in turns, each engine built for that
+processor. Of four such runs, two of them on arm64, this one was the worst for yeoul: in the others nothing was faster than it.
+Which processor one gets is chance, and on the 9V74 of the day before Ghostty also won plain ASCII. [`versus/`](versus) makes the
+table, and the [workflow](.github/workflows/versus.yml) runs it on GitHub.
+
+Scrolling is short lines of plain ASCII, given in large pieces. Those go to the scrollback without being drawn first. With
+colours or other letters in a line, or a few kilobytes at a time, that doesn't happen.
 
 What to keep in mind: we wrote the inputs, 4 MiB of made-up output each, and made yeoul faster with these nine in view. It is
 120 by 40 cells, 10,000 rows of scrollback and nothing drawn. Ghostty's library does things that yeoul doesn't, such as
-images. These are builds by `rustc`; Rattle's are slower ([docs/rattle.md](docs/rattle.md)). In a real terminal the engine is
+animated pictures. These are builds by `rustc`; Rattle's are slower ([docs/rattle.md](docs/rattle.md)). In a real terminal the engine is
 soon not what you wait for: this version is up to 3.6 times faster by itself than the one before, and a large output in gadak's
 pane took about as long as before, within a tenth or so.
 
