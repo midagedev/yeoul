@@ -27,3 +27,8 @@ graphics@@clamp(1, MAX_CELLS)@@min(MAX_CELLS)
 graphics@@width.min(right)@@width
 graphics@@(ImageFormat::Rgb, 3)@@(ImageFormat::Rgb, 2)
 graphics@@byte - b'0'@@byte - b'1'
+image@@self.stored.len() == MAX_IMAGES@@self.stored.len() > MAX_IMAGES
+image@@if at >= self.stored.len() {@@if at > self.stored.len() {
+image@@place.row.saturating_add(count as u64);@@place.row + count as u64;
+image@@place.row < row && row < place.end()@@place.row < row && row > place.row
+image@@let more = self.places.len() - MAX_PLACES;@@let more = MAX_PLACES - self.places.len();

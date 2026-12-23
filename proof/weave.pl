@@ -6,6 +6,8 @@
 # its `{`, or before its `;` in a trait, and a struct's ghost fields before its `}`. Lines that start with `--` are comments.
 # Nothing of the source is left out or changed but its tests, so what is proved is about the code that rustc compiles.
 #
+# Where methods of two types look the same, `impl TYPE: ` before the line says which.
+#
 # The entry `only` is for a module of which not everything is proved: its other lines name the items to take.
 #
 # With FROM, which has to be in one place, that is replaced by TO, for a proof that has to fail.
@@ -39,6 +41,12 @@ for my $entry (split /\n(?:[ \t]*\n)+/, -e $contracts ? text($contracts) : '') {
         chomp $added;
         my $count = $code =~ s/^([ ]*)\Q@{[substr $head, 0, -1]}\E;$/$1@{[substr $head, 0, -1]}\n$added;/mg;
         $count == 1 or die "$contracts: '$head' is in $count places\n";
+        next;
+    }
+    if ($head =~ s/^(impl .*?): //) { # that method of this one
+        my $impl = $1;
+        $code =~ s/^(\Q$impl\E \{\n(?:(?!^\}).*\n)*?)([ ]+)\Q$head\E \{$/$1$2$head\n$added$2\{/m
+            or die "$contracts: '$head' is not in '$impl'\n";
         next;
     }
     my $count = () = $code =~ /^[ ]*\Q$head\E \{$/mg;

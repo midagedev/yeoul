@@ -2,9 +2,8 @@
 
 `tools/prove.sh` proves properties of some modules with [Rattle](https://github.com/anthropics/rattle)'s prover. The contracts
 and proofs are in `proof/`, apart from the source, which `rustc` compiles as it is. `proof/weave.pl` puts the contracts into a
-copy of each module and leaves out only its tests, so no function of such a module can be missed. `image`, `graphics`,
-`cell`, `packed` and
-`reflow` are the exceptions: only the items that their files in `proof/*/contracts` name are taken, and proved.
+copy of each module and leaves out only its tests, so no function of such a module can be missed. `graphics`, `cell`,
+`packed` and `reflow` are the exceptions: only the items that their files in `proof/*/contracts` name are taken, and proved.
 
 For every function of these modules it is proved that it **never panics and always ends**, for all arguments that meet its
 `requires`. A panic includes an overflow, a bad index or slice, and a shift that is too long. An allocation that fails isn't
@@ -24,7 +23,7 @@ one here.
 | `link` | |
 | `base64` | `decode`: the output has at most 3 bytes for 4 of the input. |
 | `inflate` | `inflate`: the output has at most `most` bytes. Each block and symbol takes bits off the input, so reading ends. A `Code` has only symbols that its lengths have. |
-| `image`: `identify`, `jpeg_size`, `two`, `Place` | `identify`: it is a file, and both sides are from 1 to 10,000. `Place::without`: every piece that is left is in the place that was cut. |
+| `image` | `identify`: it is a file, and both sides are from 1 to 10,000. `Place::without`: every piece that is left is in the place that was cut. `Pictures`: each of its places has at most 1000 rows and columns, whatever cuts and moves it, and a screen never keeps more than 1024 pictures. |
 | `term/graphics`: `Command::parse`, `Graphics::extent`, `Extent::cells`, `source`, `load`, `number`, `cells` | `load`: the pixels of a picture that kitty's protocol sends are exactly `width * height * 3` or `* 4` bytes, and at most `most`. `source`: a part is inside its picture and not empty. `Extent::cells`: from 1 to 1000. |
 | `sixel` | `decode`: a picture has exactly `width * height * 4` bytes, at most `most`, and no side is longer than 10,000. |
 
@@ -32,8 +31,9 @@ What they require of their callers:
 
 - `parser`: `Actions::print` returns at most the length of what it got, and `Params::slice` gets a range that starts within the
   parameters. `term.rs` does both, and isn't proved to. Only `sgr` calls `Params::group_end`.
-- `Place`: it has at most 1000 rows and columns, and its end fits in its numbers. `Screen::show` and `Pictures` make and move places,
-  and aren't proved to.
+- `Place`: it has at most 1000 rows and columns, and its last column is below 2³². `Screen::show` makes places, and isn't proved to
+  keep to that. `Pictures`, which cuts and moves them, is.
+- `Pictures::add`: fewer than 2⁶⁴ - 1 pictures came before.
 - `link`: `Used::mark` and `Moved::new_id` get numbers of the table that they were made for. `term.rs` isn't proved to.
 - Nothing else that other modules call has a requirement but `width::table_width`, which only `utf8` calls. So for the readers of
   pictures all of this holds for any bytes that a program sends.
@@ -54,7 +54,7 @@ A proof is made on a Mac with an [unofficial port](https://github.com/punnerud/r
 - That the results are right. Tests stand in for that, and only some of them are exhaustive: `utf8::decode` is compared with the
   standard library for every character, and the width of every character from U+0300 on with the ranges that it comes from. The
   latter also shows that no width is 3, which the proof allows. The other modules have tests with examples.
-- What a screen does with all of it: `term`, `grid`, `row` and most of `packed`, `reflow` and `image`. `row` has the widths of
+- What a screen does with all of it: `term`, `grid`, `row` and most of `packed` and `reflow`. `row` has the widths of
   characters in its text, `packed` has indexes into indexes, and `term` depends on both, so a proof needs what the text of a row
   means before it can say anything. For these `differential/tests/invariants.rs` runs random programs, some thousands each time, and
   after each step looks whether the cursor and the margins are on the screen, each row has all of its columns, no wide character is
@@ -68,7 +68,7 @@ A proof is made on a Mac with an [unofficial port](https://github.com/punnerud/r
 
 By how bad a mistake would be, what a proof costs, and what tests miss:
 
-1. The rest of `image` and `term/graphics`: `Pictures`, and what places a picture on a `Screen`.
+1. The rest of `term/graphics`: what places a picture on a `Screen`. And that `Pictures` has at most 1024 places.
 2. The rest of `packed`, and `row`: the columns of a row, and that what is unpacked is what was packed. `History` has indexes into
    indexes.
 3. `reflow`: no character is lost or doubled, and the cursor stays in the grid.

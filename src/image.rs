@@ -149,7 +149,7 @@ impl Stored {
 
 impl Place {
     pub(crate) fn end(&self) -> u64 {
-        self.row + self.rows as u64
+        self.row.saturating_add(self.rows as u64)
     }
 
     /// Whether it shows anything in these rows and columns.
@@ -217,12 +217,21 @@ impl Pictures {
 
     /// The row after the last one with a picture.
     pub(crate) fn end(&self) -> u64 {
-        let places = self.places.iter().filter(|place| !place.is_virtual);
-        places.map(Place::end).max().unwrap_or(0)
+        let mut end = 0;
+        for place in &self.places {
+            if !place.is_virtual {
+                end = place.end().max(end);
+            }
+        }
+        end
     }
 
     pub(crate) fn bytes(&self) -> usize {
-        self.stored.iter().map(|it| it.image.data.len()).sum()
+        let mut bytes = 0usize;
+        for it in &self.stored {
+            bytes = bytes.saturating_add(it.image.data.len());
+        }
+        bytes
     }
 
     /// Keeps a picture, in place of the one with the same `id`.
@@ -254,14 +263,18 @@ impl Pictures {
     /// Drops the oldest picture that nothing shows, or else the oldest one, but not `kept`. False if there is none.
     pub(crate) fn forget_one(&mut self, kept: Option<u64>) -> bool {
         let unseen = |it: &Stored| !self.places.iter().any(|place| place.key == it.key);
-        let mut others = self.stored.iter().enumerate();
-        let mut at = others.find(|(_, it)| Some(it.key) != kept && unseen(it));
-        if at.is_none() {
-            at = (self.stored.iter().enumerate()).find(|(_, it)| Some(it.key) != kept);
-        }
-        let Some((at, _)) = at else {
-            return false;
+        let mut stored = self.stored.iter();
+        let at = match stored.position(|it| Some(it.key) != kept && unseen(it)) {
+            Some(at) => at,
+            // No two have the same key.
+            None => match (self.stored.first(), kept) {
+                (Some(it), Some(kept)) if it.key == kept => 1,
+                _ => 0,
+            },
         };
+        if at >= self.stored.len() {
+            return false;
+        }
         self.forget(at);
         true
     }
@@ -282,11 +295,10 @@ impl Pictures {
     /// An `id` for a picture that the program gave only a `number`. It follows from the pictures that are here, so another
     /// terminal with the same ones chooses the same.
     pub(crate) fn free_id(&self, number: u32) -> u32 {
-        let mut id = 0x4000_0000 | (number & 0x3fff_ffff);
-        while self.stored.iter().any(|it| it.id == id) {
-            id += 1;
-        }
-        id
+        let first = 0x4000_0000 | (number & 0x3fff_ffff);
+        let mut ids = first..=u32::MAX;
+        ids.find(|&id| !self.stored.iter().any(|it| it.id == id))
+            .unwrap_or(first)
     }
 
     pub(crate) fn place(&mut self, place: Place) {
@@ -350,7 +362,7 @@ impl Pictures {
     /// Something else is in these cells now. It can be the picture `new`, which has no place yet.
     pub(crate) fn cover(&mut self, rows: &Range<u64>, cols: &Range<usize>, new: Option<u64>) {
         let hit = |place: &Place| place.in_cells && place.meets(rows, cols);
-        if rows.is_empty() || cols.is_empty() || !self.places.iter().any(hit) {
+        if rows.start >= rows.end || cols.start >= cols.end || !self.places.iter().any(hit) {
             return;
         }
         let mut left = Vec::new();
@@ -394,7 +406,7 @@ impl Pictures {
         self.split(row);
         for place in &mut self.places {
             if place.row >= row {
-                place.row += count as u64;
+                place.row = place.row.saturating_add(count as u64);
             }
         }
     }
@@ -429,9 +441,9 @@ impl Pictures {
                 let end = (place.end()).saturating_sub(count).max(rows.start);
                 (place.row.saturating_sub(count).max(rows.start), end)
             } else {
-                let end = place.end() + count;
+                let end = place.end().saturating_add(count);
                 (
-                    place.row + count,
+                    place.row.saturating_add(count),
                     if open { end } else { end.min(rows.end) },
                 )
             };

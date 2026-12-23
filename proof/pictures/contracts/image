@@ -1,16 +1,3 @@
-only
-use std::ops::Range
-pub(crate) const MAX_SIDE
-pub(crate) const MAX_CELLS
-pub enum ImageFormat
-pub struct Image
-pub struct Source
-pub(crate) struct Place
-impl Place
-pub(crate) fn identify(data: &[u8]) -> Option<(ImageFormat, u32, u32)>
-fn two(data: &[u8], at: usize) -> Option<u16>
-fn jpeg_size(data: &[u8]) -> Option<(u32, u32)>
-
 pub(crate) fn identify(data: &[u8]) -> Option<(ImageFormat, u32, u32)>
     ensures {
         elim result [ None ↦ ⊤ | Some it ↦ specs.IsFile it.0 × (1 ≤ it.1) × (it.1 ≤ 10000) × (1 ≤ it.2) × (it.2 ≤ 10000) ]
@@ -21,21 +8,39 @@ fn two(data: &[u8], at: usize) -> Option<u16>
 
 pub(crate) struct Place
     ghost few: { (rows ≤ 1000) × (cols ≤ 1000) },
-    ghost far: { (row + rows < 2 ^ 64) × (col + cols < 2 ^ 32) },
+    ghost far: { col + cols < 2 ^ 32 },
 
-pub(crate) fn end(&self) -> u64
-    ensures { result ≡ self.now.row + self.now.rows }
+impl Place: pub(crate) fn end(&self) -> u64
+    ensures { result ≡ specs.end self.now.row self.now.rows }
 
 pub(crate) fn meets(&self, rows: &Range<u64>, cols: &Range<usize>) -> bool
     ensures {
-        result ≡ true → (self.now.row < rows.now.end) × (rows.now.start < self.now.row + self.now.rows)
+        result ≡ true → (self.now.row < rows.now.end) × (rows.now.start < specs.end self.now.row self.now.rows)
             × (self.now.col < cols.now.end) × (cols.now.start < self.now.col + self.now.cols)
     }
 
 fn part(&self, rows: Range<u64>, cols: Range<usize>) -> Place
-    requires down { (self.now.row ≤ rows.start) × (rows.start ≤ rows.end) × (rows.end ≤ self.now.row + self.now.rows) }
+    requires down { (self.now.row ≤ rows.start) × (rows.start ≤ rows.end) × (rows.end ≤ specs.end self.now.row self.now.rows) }
     requires across { (self.now.col ≤ cols.start) × (cols.start ≤ cols.end) × (cols.end ≤ self.now.col + self.now.cols) }
 
 fn without(&self, rows: &Range<u64>, cols: &Range<usize>, out: &mut Vec<Place>)
-    requires down { (rows.now.start ≤ rows.now.end) × (self.now.row < rows.now.end) × (rows.now.start < self.now.row + self.now.rows) }
+    requires down { (rows.now.start ≤ rows.now.end) × (self.now.row < rows.now.end) × (rows.now.start < specs.end self.now.row self.now.rows) }
     requires across { (cols.now.start ≤ cols.now.end) × (self.now.col < cols.now.end) × (cols.now.start < self.now.col + self.now.cols) }
+
+pub(crate) struct Pictures
+    ghost few: { length stored ≤ 1024 },
+
+-- Each picture gets the next number. They won't run out.
+pub(crate) fn add(&mut self, id: u32, number: u32, image: Image) -> u64
+    requires { self.old.next + 1 < 2 ^ 64 }
+
+fn forget(&mut self, at: usize)
+    requires { at < length self.old.stored }
+    ensures { (self.new.next ≡ self.old.next) × (length self.new.stored < length self.old.stored) }
+
+pub(crate) fn forget_one(&mut self, kept: Option<u64>) -> bool
+    ensures {
+        (self.new.next ≡ self.old.next) × (length self.new.stored ≤ length self.old.stored)
+            × (result ≡ true → length self.new.stored < length self.old.stored)
+            × (kept ≡ None → 1 ≤ length self.old.stored → result ≡ true)
+    }

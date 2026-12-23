@@ -1,0 +1,25 @@
+-- The goals of `image.rs` that need more than the usual tactic.
+from RattleGenerated.Prelude use ThisTarget
+mod Image {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.alloc.specs.Vec use Retains
+from Rattle.core.specs.Lemmas.Auto use auto
+from RattleOwnership.References use RefValue
+from native.List use length
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+-- What `retain` leaves is not longer.
+retains_few : {State A : Type 0} (gives : State → RefValue A → Bool → State → Type 𝓁) (state : State) (list kept : List A)
+    → Retains gives state list kept → length kept ≤ length list
+retains_few _ _ [] kept is = grind_qf is.lower
+retains_few gives state (x ∷ rest) kept (true , next , later , _ , more , is) = grind_qf (retains_few gives next rest later more)
+retains_few gives state (x ∷ rest) kept (false , next , later , _ , more , is) = grind_qf (retains_few gives next rest later more)
+
+pub image-impl-Pictures-remove-invariant_of-self : needs.image-impl-Pictures-remove-invariant_of-self-goal
+image-impl-Pictures-remove-invariant_of-self generics known = grind (auto, retains_few)
+
+pub image-impl-Pictures-remove_unseen-invariant_of-self : needs.image-impl-Pictures-remove_unseen-invariant_of-self-goal
+image-impl-Pictures-remove_unseen-invariant_of-self generics known = grind (auto, retains_few)
