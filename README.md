@@ -130,13 +130,23 @@ a moment.
 A program can put text on the clipboard with OSC 52, as vim, tmux and Claude Code do. The host gets it as `Event::Copy` and
 decides, since a file that is printed can ask for it too. What the clipboard has is never told.
 
+A host that can draw pictures says so with `Term::set_image_limit`, which is also the most bytes that all of them have
+together. Then programs can show them with kitty's graphics protocol, with sixel and with iTerm2's `OSC 1337;File=`, and learn
+that from the answers to their questions. `Term::pictures` has what to draw in some rows and where, in cells. Sixels come as
+pixels; PNG, JPEG and GIF files come as they are, so the host decodes them, and should bound what that takes. Without the
+host's word, which is how a terminal starts, such strings are skipped. `Term::set_cell_size` says how many pixels a cell has.
+
+One key of kitty's commands is this library's own: with `B=1` the picture is the content of its cells, as sixels are, so
+text that is written there takes its place. A host can then rebuild a screen from a snapshot.
+
 Whatever a program writes, the memory in use has a limit; [docs/differences.md](docs/differences.md#limits) has the list.
 
 ## What it doesn't do yet
 
-- Answers with sizes in pixels, and colours by name.
+- Colours by name.
 - Double-size lines.
-- Sixel and other images. Such strings are skipped.
+- Animated pictures, and pictures at a place relative to others, of kitty's protocol. It reads no files, so a program has to
+  send a picture's bytes themselves.
 
 ## Tests
 

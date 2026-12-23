@@ -1,11 +1,14 @@
 //! What the text, controls and sequences do.
 
+mod graphics;
+
 use crate::base64;
 use crate::cell::{Attrs, Style};
 use crate::cluster::{self, Class, Cluster};
 use crate::color::{self, Colors, Slot};
 use crate::event::Event;
 use crate::grid::{Charset, Cursor, Grid};
+use crate::image::{Pictures, Placement};
 use crate::link::{self, Hyperlink, LinkId, Links, Request, Used};
 use crate::modes::{CursorShape, CursorStyle, Modes};
 use crate::parser::{Actions, Params, Parser};
@@ -13,6 +16,8 @@ use crate::row::Row;
 use crate::sgr;
 use crate::utf8;
 use crate::width::char_width;
+use graphics::Graphics;
+use std::ops::Range;
 
 /// A wide character has to fit in a row.
 const MIN_COLS: usize = 2;
@@ -61,6 +66,7 @@ struct Screen {
     /// The colours that the program has set.
     colors: Colors,
     host: Host,
+    graphics: Graphics,
     /// The modes that XTSAVE put aside, each once.
     saved_modes: Vec<(u16, bool)>,
     /// What this call of `feed` has to return.
@@ -102,6 +108,7 @@ impl Term {
                 links: Links::default(),
                 colors: Colors::default(),
                 host: Host::default(),
+                graphics: Graphics::default(),
                 saved_modes: Vec::new(),
                 events: Vec::new(),
             },
@@ -138,6 +145,36 @@ impl Term {
     /// a colour that neither the host nor the program has set gets no answer.
     pub fn set_host_colors(&mut self, colors: Colors) {
         self.screen.host.colors = colors;
+    }
+
+    /// Has the terminal keep pictures, at most `bytes` of them on both screens together, and tell programs that it shows
+    /// them. The host draws what [`Term::pictures`] has. With 0, as at the start, it knows no pictures, and the strings
+    /// that have one are skipped.
+    pub fn set_image_limit(&mut self, bytes: usize) {
+        self.parser.pictures = bytes > 0;
+        self.screen.set_image_limit(bytes);
+    }
+
+    /// Sets the size of a cell in pixels, which says how many cells a picture takes. Programs that ask for it get it too.
+    /// Those on the screen stay as many cells large as they are. A side of 0 takes back what was set.
+    pub fn set_cell_size(&mut self, width: u16, height: u16) {
+        self.screen.graphics.cell = (width > 0 && height > 0).then_some((width, height));
+    }
+
+    /// The pictures in these lines of the screen that is shown, which count as in [`Term::row`]. Each one is drawn over
+    /// those before it. A picture that a program shows with characters (U+10EEEE) is here in pieces of one row, and the
+    /// host shouldn't draw those characters.
+    ///
+    /// The pictures themselves are shared, not copied.
+    #[must_use]
+    pub fn pictures(&self, lines: Range<isize>) -> Vec<Placement> {
+        self.screen.pictures(lines)
+    }
+
+    /// How many bytes the pictures of both screens have.
+    #[must_use]
+    pub fn image_bytes(&self) -> usize {
+        self.screen.image_bytes()
     }
 
     /// The colour to draw `slot` with: the one that the program has set, or else the host's.
@@ -560,6 +597,7 @@ impl Screen {
                 line.delete(col, right, count, pen);
             }
         }
+        self.write_over(self.top..self.bottom, col..right);
         self.cursor().pending_wrap = false;
     }
 
@@ -612,7 +650,7 @@ impl Screen {
 
     fn erase_in_line(&mut self, what: u16) {
         let (cols, pen) = (self.cols, self.eraser());
-        let col = self.cursor().col;
+        let Cursor { row, col, .. } = *self.cursor();
         let (start, end) = match what {
             0 => (self.erase_from(), cols),
             1 => (0, col + 1),
@@ -620,6 +658,7 @@ impl Screen {
             _ => return,
         };
         self.grid().cursor_line().erase(start, end, pen);
+        self.write_over(row..row + 1, start..end);
     }
 
     /// DECSEL and DECSED: only what isn't protected, and its style stays.
@@ -640,6 +679,7 @@ impl Screen {
             let first = if row == start.0 { start.1 } else { 0 };
             let last = if row == end.0 { end.1 } else { cols };
             self.grid().line(row).erase_unprotected(first, last);
+            self.write_over(row..row + 1, first..last);
         }
     }
 
@@ -662,10 +702,12 @@ impl Screen {
             0 => {
                 self.erase_in_line(0);
                 self.grid().clear_rows(row + 1, rows, pen);
+                self.write_over(row + 1..rows, 0..usize::MAX);
             }
             1 => {
                 self.erase_in_line(1);
                 self.grid().clear_rows(0, row, pen);
+                self.write_over(0..row, 0..usize::MAX);
             }
             2 => self.grid().clear_to_history(pen),
             3 => self.grid().clear_history(),
@@ -676,8 +718,10 @@ impl Screen {
     /// ICH, DCH and ECH. The first two do nothing outside the left and right margins.
     fn change_characters(&mut self, last: u8, count: usize) {
         let (left, right, pen) = (self.left, self.right, self.eraser());
-        let col = self.cursor().col;
+        let Cursor { row, col, .. } = *self.cursor();
         self.cursor().pending_wrap = false;
+        let end = if last == b'X' { col + count } else { right };
+        self.write_over(row..row + 1, col..end);
         let line = self.grid().cursor_line();
         match last {
             b'X' => line.erase(col, col + count, pen),
@@ -739,6 +783,7 @@ impl Screen {
                 let line = self.grid().line(row);
                 line.fill_part(area.left, area.right, ch, Style::new(cursor.pen));
             }
+            self.write_over(area.top..area.bottom, area.left..area.right);
         }
     }
 
@@ -754,6 +799,7 @@ impl Screen {
                     line.erase(area.left, area.right, pen);
                 }
             }
+            self.write_over(area.top..area.bottom, area.left..area.right);
         }
     }
 
@@ -776,6 +822,11 @@ impl Screen {
         for (at, part) in parts.iter().enumerate() {
             self.grid().line(to_row + at).put_part(to_col, part);
         }
+        let to_end = (
+            to_row + parts.len(),
+            to_col + right.saturating_sub(area.left),
+        );
+        self.write_over(to_row..to_end.0, to_col..to_end.1);
     }
 
     /// DECCARA, and DECRARA if it is to `reverse`.
@@ -798,6 +849,16 @@ impl Screen {
                     sgr::change(attrs, codes);
                 }
             });
+        }
+    }
+
+    // Pictures.
+
+    /// Something else is in these cells now, so a picture that was their content isn't any more.
+    #[inline]
+    fn write_over(&mut self, rows: Range<usize>, cols: Range<usize>) {
+        if self.graphics.in_cells {
+            self.cover(rows, cols);
         }
     }
 
@@ -853,6 +914,9 @@ impl Screen {
             line.insert(col, end, width, style);
         }
         line.put(col, ch, style, width);
+        if self.graphics.in_cells {
+            self.cover_in_row(col, col + width);
+        }
         self.advance(width, end);
         true
     }
@@ -927,6 +991,9 @@ impl Screen {
                 let line = self.grid().cursor_line();
                 let (len, end) = line.put_text(col, limit, &bytes[at..], Style::new(pen));
                 if len > 0 {
+                    if self.graphics.in_cells {
+                        self.cover_in_row(col, end);
+                    }
                     self.advance(end - col, limit);
                     at += len;
                     self.last_printed = utf8::last(&bytes[at - len..at]);
@@ -1081,6 +1148,9 @@ impl Screen {
                 let line = self.grid().cursor_line();
                 let (len, end) = line.put_text(col, limit, text, Style::new(pen));
                 if len > 0 {
+                    if self.graphics.in_cells {
+                        self.cover_in_row(col, end);
+                    }
                     self.advance(end - col, limit);
                     left -= len / bytes;
                     drawn = true;
@@ -1171,6 +1241,7 @@ impl Screen {
             self.swap();
             let (rows, pen) = (self.rows, self.eraser());
             self.alt.clear_rows(0, rows, pen);
+            self.alt.pictures = Pictures::default();
         }
     }
 
@@ -1196,6 +1267,7 @@ impl Screen {
             }
             25 => self.modes.cursor_visible = on,
             47 if on != self.modes.alt_screen => self.swap(),
+            80 if self.has_graphics() => self.graphics.sixel_display = on,
             69 => {
                 self.modes.left_right_margins = on;
                 if !on {
@@ -1230,6 +1302,7 @@ impl Screen {
                 if !on {
                     let (rows, pen) = (self.rows, self.eraser());
                     self.alt.clear_rows(0, rows, pen);
+                    self.alt.pictures = Pictures::default();
                 }
                 self.swap();
             }
@@ -1288,6 +1361,8 @@ impl Screen {
         let old = std::mem::replace(self, fresh.screen);
         self.events = old.events;
         self.host = old.host;
+        self.graphics.limit = old.graphics.limit;
+        self.graphics.cell = old.graphics.cell;
         self.main.follow(&old.main);
         if !old.title.is_empty() {
             self.events.push(Event::Title(String::new()));
@@ -1369,6 +1444,7 @@ impl Screen {
             (true, 25) => Some(modes.cursor_visible),
             (true, 47 | 1047 | 1049) => Some(modes.alt_screen),
             (true, 69) => Some(modes.left_right_margins),
+            (true, 80) if self.has_graphics() => Some(self.graphics.sixel_display),
             (true, 1000) => Some(modes.mouse_click),
             (true, 1002) => Some(modes.mouse_drag),
             (true, 1003) => Some(modes.mouse_motion),
@@ -1498,6 +1574,15 @@ impl Screen {
         let title = matches!(params.get(1), 0 | 2);
         match params.get(0) {
             18 => self.reply(format!("\x1b[8;{};{}t", self.rows, self.cols)),
+            what @ (14 | 16) => {
+                if let Some((width, height)) = self.graphics.cell {
+                    let (width, height) = (usize::from(width), usize::from(height));
+                    self.reply(match what {
+                        14 => format!("\x1b[4;{};{}t", height * self.rows, width * self.cols),
+                        _ => format!("\x1b[6;{height};{width}t"),
+                    });
+                }
+            }
             22 if title => {
                 if self.title_stack.len() == MAX_TITLE_STACK {
                     self.title_stack.remove(0);
@@ -1577,6 +1662,7 @@ impl Screen {
         self.reset_sides();
         self.move_to(0, 0);
         self.grid().fill('E');
+        self.write_over(0..self.rows, 0..usize::MAX);
     }
 
     fn plain_csi(&mut self, params: &Params, last: u8) {
@@ -1615,8 +1701,9 @@ impl Screen {
                 }
             }
             b'c' if params.get(0) == 0 => {
-                // A VT220 with colour.
-                self.reply(String::from("\x1b[?62;22c"));
+                // A VT220 with colour, and with sixel.
+                let sixel = if self.has_graphics() { "4;" } else { "" };
+                self.reply(format!("\x1b[?62;{sixel}22c"));
             }
             b'a' => {
                 // As for VPR below.
@@ -1719,6 +1806,7 @@ impl Screen {
                     self.private_mode(params.get(index), last == b'h');
                 }
             }
+            (b'?', b'S') if self.has_graphics() => self.report_graphics(params),
             (b'?', b'J') => self.selective_erase(params.get(0), true),
             (b'?', b'K') => self.selective_erase(params.get(0), false),
             (b'?', b's') => {
@@ -1859,6 +1947,7 @@ impl Actions for Screen {
                 color::reset_dynamic(&mut self.colors, 10 + usize::from(digit - b'0'));
             }
             (b"52", Some(rest)) if !cut => self.copy(rest),
+            (b"1337", Some(rest)) if self.has_graphics() => self.file(rest, cut),
             (b"133", Some([b'L' | b'A' | b'N'] | [b'L' | b'A' | b'N', b';', ..])) => {
                 self.fresh_line();
             }
@@ -1872,6 +1961,14 @@ impl Actions for Screen {
             [_, _, names @ ..] => self.report_capabilities(names),
             _ => {}
         }
+    }
+
+    fn sixel(&mut self, text: &[u8], cut: bool) {
+        self.sixel_picture(text, cut);
+    }
+
+    fn graphics(&mut self, text: &[u8], cut: bool) {
+        self.kitty_graphics(text, cut);
     }
 }
 

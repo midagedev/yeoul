@@ -136,6 +136,11 @@ tests don't reach.
 - 32 parameters of up to 65535 and 2 intermediate characters for a sequence.
 - 4096 bytes of an OSC string, and of a DCS string that asks for something. The rest is read and dropped.
 - 1 MiB of an OSC 52, whose text then is at most 768 KiB. A longer one copies nothing.
+- 16 MiB of a string with a picture, if the host wants pictures. The rest of a longer one is dropped, and it shows nothing.
+- 32 MiB for one picture, 10,000 pixels for each side, and what the host says for all pictures together. When there are more, one
+  that nothing shows goes first, and then the oldest. A picture that is still coming in parts takes up to 32 MiB more.
+- 1024 pictures and 1024 places for them on each screen, each of at most 1000 rows and columns. The oldest go first. Pictures
+  also go with the last row of the scrollback that they are in.
 - 256 answers to one string that asks for several colours or capabilities.
 - 1024 bytes of a title, and 64 titles on the stack. The oldest goes first.
 - 2083 bytes of a hyperlink's target and 250 of its `id`, the limits that OSC 8 gives for VTE. Text gets no link if one

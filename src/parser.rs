@@ -3,7 +3,8 @@
 //! The state machine is the one of DEC's terminals as described at <https://vt100.net/emu/dec_ansi_parser>, with
 //! these changes: text is UTF-8, so C1 controls exist only in their 7-bit form; a colon separates subparameters; CAN and
 //! SUB drop an OSC or DCS string; of the DCS strings only those that start with `$q` or `+q` are kept; and the other
-//! strings (SOS, PM, APC) are skipped.
+//! strings (SOS, PM, APC) are skipped. Those with pictures are kept too if the host wants them: DCS with `q`, APC with
+//! `G` and OSC 1337.
 //!
 //! All state between bytes is in [`Parser`], so it makes no difference how the input is cut into chunks.
 
@@ -14,6 +15,10 @@ const MAX_INTERMEDIATES: usize = 2;
 pub(crate) const MAX_STRING: usize = 4096;
 /// The same for OSC 52, whose string is what a program wants on the clipboard.
 pub(crate) const MAX_COPY: usize = 1 << 20;
+/// The same for a string with a picture.
+pub(crate) const MAX_PICTURE: usize = 16 << 20;
+/// The most bytes that a sixel string can have before its `q`.
+const MAX_SIXEL_PARAMS: usize = 32;
 
 /// The parameters of a control sequence. A missing one is 0.
 #[derive(Clone, Copy, Debug)]
@@ -155,6 +160,10 @@ pub(crate) trait Actions {
     fn osc(&mut self, text: &[u8], cut: bool, bell: bool);
     /// A DCS string without its controls, if it starts with `$q` or `+q`.
     fn dcs(&mut self, text: &[u8]);
+    /// What comes after the `q` of a DCS string without anything but numbers before it, without its controls.
+    fn sixel(&mut self, text: &[u8], cut: bool);
+    /// An APC string without its controls, if it starts with `G`.
+    fn graphics(&mut self, text: &[u8], cut: bool);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,6 +179,12 @@ enum State {
     Osc,
     /// DCS for as long as it can be one of those that count.
     Dcs,
+    /// An OSC with a picture.
+    File,
+    Sixel,
+    /// APC, before its first byte.
+    Apc,
+    Graphics,
     /// Another DCS, SOS, PM or APC.
     OtherString,
 }
@@ -202,6 +217,8 @@ pub(crate) struct Parser {
     /// What is kept of an OSC or DCS string.
     string: Vec<u8>,
     string_cut: bool,
+    /// Whether strings with pictures are kept.
+    pub(crate) pictures: bool,
 }
 
 impl Parser {
@@ -214,6 +231,7 @@ impl Parser {
             intermediates: Intermediates::new(),
             string: Vec::new(),
             string_cut: false,
+            pictures: false,
         }
     }
 
@@ -231,10 +249,26 @@ impl Parser {
                     at += used;
                     continue;
                 }
+            } else if matches!(self.state, State::File | State::Sixel | State::Graphics) {
+                at += self.picture(&bytes[at..]);
+                if at == bytes.len() {
+                    return;
+                }
             }
             self.byte(actions, bytes[at]);
             at += 1;
         }
+    }
+
+    /// Keeps what is before the next control, as far as there is room, and returns its length.
+    #[inline(never)]
+    fn picture(&mut self, bytes: &[u8]) -> usize {
+        let len = bytes.iter().position(|&byte| byte < 0x20);
+        let len = len.unwrap_or(bytes.len());
+        let kept = len.min(MAX_PICTURE.saturating_sub(self.string.len()));
+        self.string.extend_from_slice(&bytes[..kept]);
+        self.string_cut |= kept < len;
+        len
     }
 
     /// Runs the control sequence that `bytes` starts with and returns its length, if all of it is there and it has
@@ -282,10 +316,18 @@ impl Parser {
         match byte {
             0x1b => {
                 // It starts ST, and any other sequence ends the string too.
-                if self.state == State::Osc {
-                    self.end_osc(actions, false);
-                } else if self.state == State::Dcs {
-                    self.end_dcs(actions);
+                match self.state {
+                    State::Osc | State::File => self.end_osc(actions, false),
+                    State::Dcs => self.end_dcs(actions),
+                    State::Sixel => {
+                        actions.sixel(&self.string, self.string_cut);
+                        self.drop_string();
+                    }
+                    State::Graphics => {
+                        actions.graphics(&self.string, self.string_cut);
+                        self.drop_string();
+                    }
+                    _ => {}
                 }
                 self.enter_escape();
             }
@@ -353,13 +395,27 @@ impl Parser {
     fn in_sequence<A: Actions>(&mut self, actions: &mut A, byte: u8) {
         match self.state {
             State::Ground => {}
+            State::Osc | State::File if byte == 0x07 => {
+                self.end_osc(actions, true);
+                self.state = State::Ground;
+            }
+            // `picture` takes all but the controls.
+            State::File | State::Sixel | State::Graphics => {}
+            State::Apc => {
+                self.state = match byte {
+                    0x00..=0x1f => State::Apc,
+                    b'G' => State::Graphics,
+                    _ => State::OtherString,
+                };
+            }
             State::Osc => match byte {
-                0x07 => {
-                    self.end_osc(actions, true);
-                    self.state = State::Ground;
-                }
                 0x00..=0x1f => {}
-                _ if self.string.len() < MAX_STRING => self.string.push(byte),
+                _ if self.string.len() < MAX_STRING => {
+                    self.string.push(byte);
+                    if byte == b'=' && self.pictures && is_file(&self.string) {
+                        self.state = State::File;
+                    }
+                }
                 _ if self.string.len() < MAX_COPY && self.string.starts_with(b"52;") => {
                     self.string.push(byte);
                 }
@@ -368,9 +424,19 @@ impl Parser {
             State::Dcs => {
                 if byte >= 0x20 && self.string.len() < MAX_STRING {
                     self.string.push(byte);
-                    if self.string.len() == 2 && !matches!(self.string[..], [b'$' | b'+', b'q']) {
-                        self.string.clear();
-                        self.state = State::OtherString;
+                    match self.string[..] {
+                        [b'$' | b'+'] | [b'$' | b'+', b'q', ..] => {}
+                        [.., b'q'] if self.pictures => {
+                            self.string.clear();
+                            self.string_cut = false;
+                            self.state = State::Sixel;
+                        }
+                        [b'0'..=b'9' | b';', .., b'0'..=b'9' | b';'] | [b'0'..=b'9' | b';']
+                            if self.pictures && self.string.len() < MAX_SIXEL_PARAMS => {}
+                        _ => {
+                            self.string.clear();
+                            self.state = State::OtherString;
+                        }
                     }
                 }
             }
@@ -392,6 +458,11 @@ impl Parser {
                 b'P' => {
                     self.string.clear();
                     self.state = State::Dcs;
+                }
+                b'_' if self.pictures => {
+                    self.string.clear();
+                    self.string_cut = false;
+                    self.state = State::Apc;
                 }
                 b'X' | b'^' | b'_' => self.state = State::OtherString,
                 _ => self.end_escape(actions, byte),
@@ -453,7 +524,7 @@ impl Parser {
     }
 
     fn end_dcs<A: Actions>(&mut self, actions: &mut A) {
-        if self.string.len() >= 2 {
+        if matches!(self.string[..], [b'$' | b'+', b'q', ..]) {
             actions.dcs(&self.string);
         }
         self.string.clear();
@@ -470,6 +541,14 @@ impl Parser {
             );
         }
     }
+}
+
+/// Whether an OSC string that starts like this has the bytes of a file.
+fn is_file(start: &[u8]) -> bool {
+    matches!(
+        start,
+        b"1337;File=" | b"1337;MultipartFile=" | b"1337;FilePart="
+    )
 }
 
 /// Prints `ch`, or U+FFFD in place of what is none.
@@ -533,12 +612,27 @@ mod tests {
             self.0
                 .push_str(&format!("<DCS {}>", String::from_utf8_lossy(text)));
         }
+
+        fn sixel(&mut self, text: &[u8], cut: bool) {
+            let text = String::from_utf8_lossy(text);
+            self.0.push_str(&format!("<sixel {text} {cut}>"));
+        }
+
+        fn graphics(&mut self, text: &[u8], cut: bool) {
+            let text = String::from_utf8_lossy(text);
+            self.0.push_str(&format!("<graphics {text} {cut}>"));
+        }
+    }
+
+    fn log(bytes: &[u8]) -> String {
+        log_with(bytes, false)
     }
 
     /// The log, checked to be the same for every way to cut the input in two and for single bytes.
-    fn log(bytes: &[u8]) -> String {
+    fn log_with(bytes: &[u8], pictures: bool) -> String {
         let run = |chunks: &[&[u8]]| {
             let mut parser = Parser::new();
+            parser.pictures = pictures;
             let mut log = Log::default();
             for chunk in chunks {
                 parser.feed(&mut log, chunk);
@@ -618,6 +712,59 @@ mod tests {
             "<ESC [] \\><ESC [] \\>x"
         );
         assert_eq!(log(b"\x1bP$q\x1b\\x"), "<DCS $q><ESC [] \\>x");
+    }
+
+    #[test]
+    fn strings_with_pictures() {
+        let log = |bytes: &[u8]| log_with(bytes, true);
+        assert_eq!(
+            log(b"\x1b_Ga=T;QU\nJD\x1b\\x"),
+            "<graphics a=T;QUJD false><ESC [] \\>x"
+        );
+        assert_eq!(log(b"\x1b_G\x18x\x1b_\x1b_Xa\x1b\\y"), "<18>x<ESC [] \\>y");
+        assert_eq!(
+            log(b"\x1bPq#1~-\x07\x1b\\"),
+            "<sixel #1~- false><ESC [] \\>"
+        );
+        assert_eq!(log(b"\x1bP0;1;0q~\x1b[m"), "<sixel ~ false><CSI 0  [] m>");
+        // Not only numbers before the `q`, or too many.
+        assert_eq!(
+            log(b"\x1bP1$q~\x1b\\\x1bP1;1|q\x1b\\"),
+            "<ESC [] \\><ESC [] \\>"
+        );
+        let long = "1".repeat(MAX_SIXEL_PARAMS);
+        assert_eq!(
+            log(format!("\x1bP{long}q~\x1b\\").as_bytes()),
+            "<ESC [] \\>"
+        );
+        assert_eq!(log(b"\x1bP$qm\x1b\\"), "<DCS $qm><ESC [] \\>");
+        assert_eq!(
+            log(b"\x1b]1337;File=inline=1:QQ==\x07x\x1b]1337;FilePart=a\x1b\\"),
+            "<OSC 1337;File=inline=1:QQ==>x<OSC 1337;FilePart=a ST><ESC [] \\>"
+        );
+        // Not without the host's word.
+        assert_eq!(
+            log_with(b"\x1bPq~\x1b\\\x1b_Ga=T\x1b\\", false),
+            "<ESC [] \\><ESC [] \\>"
+        );
+    }
+
+    #[test]
+    fn a_picture_without_an_end() {
+        for start in ["\x1b_G", "\x1bPq", "\x1b]1337;File="] {
+            let mut parser = Parser::new();
+            parser.pictures = true;
+            let mut log = Log::default();
+            parser.feed(&mut log, start.as_bytes());
+            let part = [b'~'; 1 << 16];
+            for _ in 0..(MAX_PICTURE >> 16) + 10 {
+                parser.feed(&mut log, &part);
+            }
+            assert_eq!(parser.string.len(), MAX_PICTURE);
+            parser.feed(&mut log, b"\x1b\\");
+            assert!(log.0.contains(" true>") || log.0.contains(" cut ST>"));
+            assert!(parser.string.capacity() <= MAX_STRING);
+        }
     }
 
     #[test]
