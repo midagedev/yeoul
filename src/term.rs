@@ -78,6 +78,13 @@ struct Screen {
 struct Host {
     name: String,
     colors: Colors,
+    /// Whether its background is dark, if it said so.
+    dark: Option<bool>,
+}
+
+/// What a program is told of the host's colours, by itself or when it asks.
+fn color_scheme(dark: bool) -> &'static str {
+    if dark { "\x1b[?997;1n" } else { "\x1b[?997;2n" }
 }
 
 impl Term {
@@ -145,6 +152,15 @@ impl Term {
     /// a colour that neither the host nor the program has set gets no answer.
     pub fn set_host_colors(&mut self, colors: Colors) {
         self.screen.host.colors = colors;
+    }
+
+    /// Sets whether the host's colours are light on dark, for programs that ask (`CSI ? 996 n`); before that there is no
+    /// answer. If this is a change and the program wants to hear of it (mode 2031), the text to send to it is returned.
+    /// Set the colours first, as programs ask for them then.
+    #[must_use = "a program that asked for it has to be told"]
+    pub fn set_host_dark(&mut self, dark: bool) -> Option<&'static str> {
+        let before = self.screen.host.dark.replace(dark);
+        (before != Some(dark) && self.modes().color_scheme_reports).then(|| color_scheme(dark))
     }
 
     /// Has the terminal keep pictures, at most `bytes` of them on both screens together, and tell programs that it shows
@@ -1297,6 +1313,7 @@ impl Screen {
             }
             1007 => self.modes.alternate_scroll = on,
             2026 => self.modes.synchronized_output = on,
+            2031 => self.modes.color_scheme_reports = on,
             2027 => self.modes.grapheme_clusters = on,
             1047 if on != self.modes.alt_screen => {
                 if !on {
@@ -1455,6 +1472,7 @@ impl Screen {
             (true, 2004) => Some(modes.bracketed_paste),
             (true, 2026) => Some(modes.synchronized_output),
             (true, 2027) => Some(modes.grapheme_clusters),
+            (true, 2031) => Some(modes.color_scheme_reports),
             _ => None,
         }
     }
@@ -1825,6 +1843,11 @@ impl Screen {
                 self.reply(format!("\x1bP>|{}\x1b\\", self.host.name));
             }
             (b'?', b'n') if params.get(0) == 6 => self.report_cursor("?"),
+            (b'?', b'n') if params.get(0) == 996 => {
+                if let Some(dark) = self.host.dark {
+                    self.reply(color_scheme(dark).to_owned());
+                }
+            }
             (b'?', b'u') => {
                 let flags = self.grid().kitty_keyboard();
                 self.reply(format!("\x1b[?{flags}u"));

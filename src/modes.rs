@@ -14,6 +14,9 @@ pub struct Modes {
     pub alt_screen: bool,
     /// `CSI ? 1004 h`.
     pub focus_reporting: bool,
+    /// `CSI ? 2031 h`: the program wants to be told when the host's colours turn from light to dark or back, with what
+    /// [`crate::Term::set_host_dark`] returns.
+    pub color_scheme_reports: bool,
     /// DECTCEM, `CSI ? 25 h`.
     pub cursor_visible: bool,
     /// `CSI ? 1000 h`. At most one of this, `mouse_drag` and `mouse_motion` is set.
@@ -55,6 +58,7 @@ impl Default for Modes {
             synchronized_output: false,
             alt_screen: false,
             focus_reporting: false,
+            color_scheme_reports: false,
             cursor_visible: true,
             mouse_click: false,
             mouse_drag: false,

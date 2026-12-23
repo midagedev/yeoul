@@ -127,7 +127,8 @@ repeats text that the program chose, as a shell may read it.
 
 Some answers are the host's. `Term::set_host_name` gives the one to XTVERSION and `Term::set_host_colors` those to OSC 4
 and 10 to 12; without them there is no answer. A program can also set colours, so the host asks `Term::color` what to draw
-with. Under synchronized output (mode 2026, `Modes::synchronized_output`) the host should keep showing the last picture for
+with. `Term::set_host_dark` says whether they are light on dark, which programs can ask for and be told of when it changes
+(mode 2031). Under synchronized output (mode 2026, `Modes::synchronized_output`) the host should keep showing the last picture for
 a moment.
 
 A program can put text on the clipboard with OSC 52, as vim, tmux and Claude Code do. The host gets it as `Event::Copy` and
