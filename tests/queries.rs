@@ -400,3 +400,22 @@ fn modify_other_keys() {
     assert_eq!(ask("\x1b[>4;1m\x1b[>m"), answer(0));
     assert_eq!(ask("\x1b[>4;1m\x1b[!p"), answer(0));
 }
+
+/// <https://github.com/contour-terminal/contour/blob/master/docs/vt-extensions/color-palette-update-notifications.md>
+#[test]
+fn a_program_hears_whether_the_host_is_dark() {
+    let mut term = Term::new(20, 3, 0);
+    let ask = "\x1b[?996n";
+    assert_eq!(replies(&mut term, ask), [""; 0]);
+    assert_eq!(term.set_host_dark(true), None);
+    assert_eq!(replies(&mut term, ask), ["\x1b[?997;1n"]);
+    assert_eq!(replies(&mut term, "\x1b[?2031$p"), ["\x1b[?2031;2$y"]);
+    term.feed(b"\x1b[?2031h");
+    assert_eq!(replies(&mut term, "\x1b[?2031$p"), ["\x1b[?2031;1$y"]);
+    assert_eq!(term.set_host_dark(true), None);
+    assert_eq!(term.set_host_dark(false), Some("\x1b[?997;2n"));
+    // A reset ends the messages, and the host is as it was.
+    term.feed(b"\x1bc");
+    assert_eq!(term.set_host_dark(true), None);
+    assert_eq!(replies(&mut term, ask), ["\x1b[?997;1n"]);
+}
