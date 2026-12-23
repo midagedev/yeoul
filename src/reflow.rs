@@ -38,14 +38,14 @@ struct Joined {
 pub(crate) fn reflow(
     rows: impl Iterator<Item = Line>,
     cols: usize,
-    marks: &mut [Mark; 2],
+    marks: &mut [Mark],
     mut out: impl FnMut(Line),
 ) {
     let mut first = 0;
-    let mut moved = *marks;
+    let mut moved = marks.to_vec();
     let mut line = Joined::default();
     // For each mark on the current line, its distance from the line's start.
-    let mut offsets: [Option<usize>; 2] = [None; 2];
+    let mut offsets: Vec<Option<usize>> = vec![None; marks.len()];
     let mut rows = rows.enumerate().peekable();
     while let Some((index, mut row)) = rows.next() {
         row.spread();
@@ -94,7 +94,7 @@ pub(crate) fn reflow(
         line.marks.clear();
         line.clusters = false;
     }
-    *marks = moved;
+    marks.copy_from_slice(&moved);
 }
 
 /// Gives the rows for one line to `out`, and returns where in the line each of them starts.

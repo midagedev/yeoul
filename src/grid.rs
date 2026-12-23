@@ -1,11 +1,14 @@
 //! One screen: its rows, its scrollback, its cursor and what belongs to each screen separately.
 
 use crate::cell::{Pen, Style};
+use crate::image::{Image, Pictures, Place, Placement};
 use crate::link::LinkId;
 use crate::packed::History;
 use crate::reflow;
 use crate::row::{Line, Row};
 use std::collections::VecDeque;
+use std::ops::Range;
+use std::sync::Arc;
 
 /// A character set that can be designated as G0-G3.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -59,6 +62,7 @@ pub struct Grid {
     pub(crate) saved_origin: bool,
     /// The flags in force are the last entry's. Empty means none.
     kitty: Vec<u8>,
+    pub(crate) pictures: Pictures,
 }
 
 impl Grid {
@@ -78,6 +82,7 @@ impl Grid {
             saved: Cursor::default(),
             saved_origin: false,
             kitty: Vec::new(),
+            pictures: Pictures::default(),
         }
     }
 
@@ -98,6 +103,105 @@ impl Grid {
     /// Goes on with the count of a grid that this one takes the place of.
     pub(crate) fn follow(&mut self, old: &Grid) {
         self.dropped = old.dropped + old.history.len() as u64;
+    }
+
+    /// The number of the first visible row, counted from the first row there ever was.
+    pub(crate) fn first_row(&self) -> u64 {
+        self.dropped + self.history.len() as u64
+    }
+
+    /// `place` with its row as [`Grid::row`] counts, and its picture.
+    pub(crate) fn placement(&self, place: &Place) -> Option<Placement> {
+        let stored = self.pictures.image(place.key)?;
+        let Place {
+            col,
+            rows,
+            cols,
+            x,
+            y,
+            width,
+            height,
+            source,
+            z,
+            in_cells,
+            is_virtual,
+            ..
+        } = *place;
+        Some(Placement {
+            image: Arc::clone(&stored.image),
+            id: stored.id,
+            placement: place.placement,
+            line: place.row as isize - self.first_row() as isize,
+            col,
+            rows,
+            cols,
+            x,
+            y,
+            width,
+            height,
+            source,
+            z,
+            in_cells,
+            is_virtual,
+        })
+    }
+
+    /// Where the pictures of this screen and its scrollback are, in the order in which they came. For drawing,
+    /// [`crate::Term::pictures`] has less to look at.
+    #[must_use]
+    pub fn placements(&self) -> Vec<Placement> {
+        let places = self.pictures.places.iter();
+        places.filter_map(|place| self.placement(place)).collect()
+    }
+
+    /// The pictures of this screen that a program can show again: each with the `i` and the `I` that kitty's protocol
+    /// knows it by, or 0. Oldest first.
+    #[must_use]
+    pub fn images(&self) -> Vec<(u32, u32, Arc<Image>)> {
+        let stored = self.pictures.stored.iter().filter(|it| it.id != 0);
+        stored
+            .map(|it| (it.id, it.number, Arc::clone(&it.image)))
+            .collect()
+    }
+
+    /// Drops pictures that were only in rows that are gone.
+    #[inline]
+    fn trim_pictures(&mut self) {
+        if !self.pictures.is_empty() {
+            self.pictures.trim(self.dropped);
+        }
+    }
+
+    /// The rows `top..bottom` of the screen are about to move.
+    #[inline]
+    fn scroll_pictures(
+        &mut self,
+        (top, bottom): (usize, usize),
+        cols: Range<usize>,
+        count: usize,
+        up: bool,
+    ) {
+        if !self.pictures.is_empty() {
+            let first = self.first_row();
+            let rows = first + top as u64..first + bottom as u64;
+            let open = bottom == self.rows;
+            self.pictures.scroll(rows, cols, open, count, up);
+            self.trim_pictures();
+        }
+    }
+
+    /// Something else is in these cells of the screen now. It can be the picture `new`, which has no place yet.
+    pub(crate) fn cover_pictures(
+        &mut self,
+        rows: Range<usize>,
+        cols: Range<usize>,
+        new: Option<u64>,
+    ) {
+        let first = self.first_row();
+        let rows = first + rows.start as u64..first + rows.end as u64;
+        self.pictures.cover(&rows, &cols, new);
+        // Of one that is partly above all rows, a piece there may be left.
+        self.trim_pictures();
     }
 
     /// A row: `0..rows` are visible, `-1` is the newest one in the scrollback.
@@ -187,6 +291,7 @@ impl Grid {
             self.history.drop_first();
             self.dropped += 1;
         }
+        self.trim_pictures();
     }
 
     pub(crate) fn max_history(&self) -> usize {
@@ -201,6 +306,7 @@ impl Grid {
     pub(crate) fn clear_history(&mut self) {
         self.dropped += self.history.len() as u64;
         self.history.clear();
+        self.trim_pictures();
     }
 
     /// Blanks the visible rows `start..end`.
@@ -216,6 +322,10 @@ impl Grid {
             self.delete_rows(top, bottom, count, style);
             return;
         }
+        if bottom < self.rows && !self.pictures.is_empty() {
+            let row = self.first_row() + bottom as u64;
+            self.pictures.push_down(row, count.min(bottom));
+        }
         for _ in 0..count.min(bottom) {
             if self.history.len() == self.max_history {
                 self.history.drop_first();
@@ -224,6 +334,7 @@ impl Grid {
             self.history.push(&self.screen[0]);
             self.row_to_end(0, bottom, style);
         }
+        self.trim_pictures();
     }
 
     /// Moves row `top` to the end of `top..bottom` and blanks it.
@@ -239,14 +350,18 @@ impl Grid {
 
     /// Removes `count` rows at `top`; the rest up to `bottom` moves up and blank rows fill the end.
     pub(crate) fn delete_rows(&mut self, top: usize, bottom: usize, count: usize, style: Style) {
-        for _ in 0..count.min(bottom - top) {
+        let count = count.min(bottom - top);
+        self.scroll_pictures((top, bottom), 0..usize::MAX, count, true);
+        for _ in 0..count {
             self.row_to_end(top, bottom, style);
         }
     }
 
     /// Moves the rows `top..bottom` down by `count`. Rows that leave at the bottom are lost.
     pub(crate) fn scroll_down(&mut self, top: usize, bottom: usize, count: usize, style: Style) {
-        for _ in 0..count.min(bottom - top) {
+        let count = count.min(bottom - top);
+        self.scroll_pictures((top, bottom), 0..usize::MAX, count, false);
+        for _ in 0..count {
             if top == 0 && bottom == self.rows {
                 self.screen.rotate_right(1);
             } else if let Some(line) = self.screen.remove(bottom - 1) {
@@ -266,6 +381,7 @@ impl Grid {
         up: bool,
         style: Style,
     ) {
+        self.scroll_pictures((top, bottom), left..right, count.min(bottom - top), up);
         for step in 0..bottom - top {
             // Each row after the one that takes its cells.
             let row = if up { top + step } else { bottom - 1 - step };
@@ -279,10 +395,12 @@ impl Grid {
         }
     }
 
-    /// Clears the visible rows after moving those up to the last one in use to the scrollback.
+    /// Clears the visible rows after moving those up to the last one in use to the scrollback, with their pictures.
     pub(crate) fn clear_to_history(&mut self, style: Style) {
         let mut used = self.rows;
-        while used > 0 && self.line(used - 1).is_unused() {
+        let end = self.pictures.end().saturating_sub(self.first_row());
+        let pictured = usize::try_from(end).unwrap_or(used).min(used);
+        while used > pictured && self.line(used - 1).is_unused() {
             used -= 1;
         }
         self.scroll_up(0, self.rows, used, style);
@@ -311,10 +429,21 @@ impl Grid {
     fn reflow(&mut self, cols: usize) {
         let mut history = std::mem::take(&mut self.history);
         let screen = std::mem::take(&mut self.screen);
-        let mut marks = [self.cursor, self.saved].map(|cursor| reflow::Mark {
-            row: history.len() + cursor.row.min(self.rows - 1),
-            col: cursor.col + usize::from(cursor.pending_wrap),
-        });
+        let mut marks = [self.cursor, self.saved]
+            .map(|cursor| reflow::Mark {
+                row: history.len() + cursor.row.min(self.rows - 1),
+                col: cursor.col + usize::from(cursor.pending_wrap),
+            })
+            .to_vec();
+        // A picture stays with the text at its corner.
+        let dropped = self.dropped;
+        let last = history.len() + screen.len() - 1;
+        for place in &self.pictures.places {
+            marks.push(reflow::Mark {
+                row: (place.row.saturating_sub(dropped) as usize).min(last),
+                col: place.col,
+            });
+        }
         let old_cols = self.cols;
         let old = std::iter::from_fn(move || history.take_first(old_cols));
         self.cols = cols;
@@ -336,10 +465,16 @@ impl Grid {
             self.screen.push_back(Line::blank(cols));
         }
         let history = self.history.len();
-        for (cursor, mark) in [&mut self.cursor, &mut self.saved].into_iter().zip(marks) {
+        for (cursor, mark) in [&mut self.cursor, &mut self.saved].into_iter().zip(&marks) {
             cursor.row = mark.row.saturating_sub(history);
             cursor.pending_wrap = mark.col >= cols;
             cursor.col = mark.col.min(cols - 1);
+        }
+        for (place, mark) in self.pictures.places.iter_mut().zip(marks.iter().skip(2)) {
+            // One with rows that were gone already keeps them.
+            let gone = dropped.saturating_sub(place.row);
+            place.row = (dropped + mark.row as u64).saturating_sub(gone);
+            place.col = mark.col.min(cols - 1);
         }
         self.trim_history();
     }
