@@ -150,7 +150,7 @@ fn measure(text: &[u8], most: usize) -> Option<(usize, usize)> {
                     }
                 }
             }
-            Part::Height(height) => said = height,
+            Part::Height(height) => said = height.min(MAX_SIDE),
             Part::Return => col = 0,
             Part::NewLine => {
                 col = 0;
@@ -257,6 +257,9 @@ mod tests {
     #[test]
     fn what_asks_for_too_much() {
         assert_eq!(decode(b"!9999~", 1000), None);
+        // The six rows of the last line can end past the limit, but the picture doesn't.
+        let last = "\"1;1;1;10001".to_string() + &"-".repeat(1666) + "@";
+        assert_eq!(dots(&last).unwrap().1, MAX_SIDE as u32);
         let tall = "-".repeat(3000) + "~";
         assert_eq!(dots(&tall), None);
         let wide = dots("!99999999999999~").unwrap();
