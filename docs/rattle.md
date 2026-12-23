@@ -66,6 +66,7 @@ that every byte goes through, brought it nearer and cost `rustc` nothing:
   call that it leaves costs about 25 instructions.
 - **What nearly all input does is a call of its own**, such as SGR 0 and CR LF, found by its bytes before anything is parsed.
 - **An index into an array and its end are one check**, with `get_mut` and an `else` that leaves.
+- **Cells are filled four at a time** with `as_chunks_mut`. `fill` does it one by one.
 - **What is rare has a function of its own** (`close_block`, `push_spread`), so that the frequent way has a small frame.
 
 Measure before using one of them somewhere else: a digit test by `wrapping_sub` and two characters at a time gave nothing, or

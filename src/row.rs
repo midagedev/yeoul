@@ -144,6 +144,17 @@ pub(crate) struct Line {
     pub(crate) clusters: bool,
 }
 
+/// Like `fill`, which Rattle makes a loop of that takes twice as many instructions.
+fn paint(styles: &mut [Style], style: Style) {
+    let (fours, rest) = styles.as_chunks_mut::<4>();
+    for four in fours {
+        *four = [style; 4];
+    }
+    for one in rest {
+        *one = style;
+    }
+}
+
 /// Gives the links that styles have to `change`, and puts what it returns in their place.
 fn change_links_of(styles: &mut [Style], change: &mut impl FnMut(LinkId) -> LinkId) {
     for style in styles {
@@ -594,7 +605,7 @@ impl Line {
                 at += size;
             }
         }
-        self.styles[col..end].fill(style);
+        paint(&mut self.styles[col..end], style);
         (len, end)
     }
 
