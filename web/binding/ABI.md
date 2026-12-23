@@ -21,6 +21,7 @@ import below, whichever compiler made it. `node web/tools/check-abi.mjs FILE.was
 | `yeoul_set_name` | h, length | |
 | `yeoul_set_colors` | h | |
 | `yeoul_set_scrollback` | h, rows | |
+| `yeoul_set_pictures` | h, bytes, width, height | |
 | `yeoul_resize` | h, cols, rows | |
 | `yeoul_reset` | h | |
 | `yeoul_scroll_to` | h, offset | |
@@ -31,6 +32,7 @@ import below, whichever compiler made it. `node web/tools/check-abi.mjs FILE.was
 | `yeoul_palette` | h | address of 259 numbers |
 | `yeoul_row` | h, row | address of 8 numbers, or 0 |
 | `yeoul_read` | h, line | the same |
+| `yeoul_pictures` | h | address of a count and 19 numbers for each |
 | `yeoul_copy` | h, line, col, line, col, block | length |
 | `yeoul_link` | h, line, col | length |
 | `yeoul_take_title` | h | length, or -1 |

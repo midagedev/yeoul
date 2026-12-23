@@ -4,7 +4,8 @@
 //! row is only drawn again if it looks different. The copy also is what synchronized output (mode 2026) needs: while a
 //! program is drawing, the frame stays as it was.
 
-use yeoul::{CellWidth, Color, Colors, CursorShape, Event, Row, Slot, Term};
+use std::sync::Arc;
+use yeoul::{CellWidth, Color, Colors, CursorShape, Event, Image, ImageFormat, Row, Slot, Term};
 
 /// The most bytes that one call of [`Host::feed`] takes.
 pub const INPUT: usize = 1 << 16;
@@ -15,6 +16,8 @@ const MAX_COPY: usize = 1 << 25;
 const MAX_COLS: usize = 2000;
 const MAX_ROWS: usize = 1000;
 const MAX_SCROLLBACK: usize = 1_000_000;
+/// The most bytes of pictures that a page can ask for.
+const MAX_PICTURES: usize = 1 << 28;
 /// 256 of the palette, then foreground, background and cursor.
 pub const COLORS: usize = 259;
 
@@ -134,7 +137,19 @@ pub struct Host {
     pub bells: u32,
     /// What the last call for a text gave.
     pub text: String,
+    /// The most bytes of pictures, and the size of a cell in pixels. 0 bytes: the terminal knows no pictures.
+    pictures: (usize, u16, u16),
+    /// The pictures that [`Host::read_pictures`] has listed, each with a number that no other one gets.
+    known: Vec<(Arc<Image>, u32)>,
+    last_key: u32,
+    /// How many places [`Host::read_pictures`] found, and then [`PLACE`] numbers for each.
+    pub places: Vec<u32>,
 }
+
+/// How many numbers describe a place of a picture: the picture's number, format (0 and 1 are pixels of 3 and 4 bytes, then
+/// PNG, JPEG and GIF), width, height, address and length; the row in view and the column, how many rows and columns; where
+/// the part shown is and how large, as four `f32` in cells; that part, in pixels; and its place in the order from the back.
+pub const PLACE: usize = 19;
 
 impl Host {
     /// A terminal. Sizes out of reason are cut.
@@ -158,6 +173,10 @@ impl Host {
             copied: None,
             bells: 0,
             text: String::new(),
+            pictures: (0, 0, 0),
+            known: Vec::new(),
+            last_key: 0,
+            places: Vec::new(),
         }
     }
 
@@ -172,7 +191,71 @@ impl Host {
         self.term = Term::new(self.term.cols(), self.term.rows(), self.scrollback);
         self.term.set_host_name(&self.name);
         self.term.set_host_colors(self.colors.clone());
+        let (limit, width, height) = self.pictures;
+        self.set_pictures(limit, width, height);
         self.top = None;
+    }
+
+    /// Has the terminal keep up to `limit` bytes of pictures. How many cells one takes follows from the size of a cell in
+    /// pixels, so that has to be the one that the program was told.
+    pub fn set_pictures(&mut self, limit: usize, width: u16, height: u16) {
+        self.pictures = (limit.min(MAX_PICTURES), width, height);
+        self.term.set_image_limit(self.pictures.0);
+        self.term.set_cell_size(width, height);
+    }
+
+    /// Lists the pictures in view, from the back to the front, in `places`.
+    pub fn read_pictures(&mut self) {
+        let offset = self.offset() as isize;
+        let found = if self.pictures.0 == 0 {
+            Vec::new()
+        } else {
+            self.term
+                .pictures(-offset..self.term.rows() as isize - offset)
+        };
+        // Those that only this list still has.
+        self.known.retain(|(image, _)| Arc::strong_count(image) > 1);
+        self.places.clear();
+        self.places.push(found.len() as u32);
+        for place in &found {
+            let image = &place.image;
+            let known = self.known.iter().find(|(it, _)| Arc::ptr_eq(it, image));
+            let key = if let Some((_, key)) = known {
+                *key
+            } else {
+                self.last_key = self.last_key.saturating_add(1);
+                self.known.push((Arc::clone(image), self.last_key));
+                self.last_key
+            };
+            let format = match image.format {
+                ImageFormat::Rgb => 0,
+                ImageFormat::Rgba => 1,
+                ImageFormat::Png => 2,
+                ImageFormat::Jpeg => 3,
+                ImageFormat::Gif => 4,
+            };
+            self.places.extend([
+                key,
+                format,
+                image.width,
+                image.height,
+                image.data.as_ptr() as usize as u32,
+                image.data.len() as u32,
+                (place.line + offset) as i32 as u32,
+                place.col as u32,
+                place.rows as u32,
+                place.cols as u32,
+                (place.x as f32).to_bits(),
+                (place.y as f32).to_bits(),
+                (place.width as f32).to_bits(),
+                (place.height as f32).to_bits(),
+                place.source.x,
+                place.source.y,
+                place.source.width,
+                place.source.height,
+                place.z as u32,
+            ]);
+        }
     }
 
     /// The name for XTVERSION.
@@ -565,6 +648,35 @@ mod tests {
         assert_eq!(host.text, "http://a");
         host.link(0, 5);
         assert_eq!(host.text, "");
+    }
+
+    #[test]
+    fn pictures_in_view() {
+        let mut host = Host::new(10, 4, 10);
+        let red = b"\x1b_Ga=T,f=24,s=2,v=2;/wAA/wAA/wAA/wAA\x1b\\";
+        host.feed(red);
+        host.read_pictures();
+        assert_eq!(host.places, [0], "nobody asked for them");
+        host.set_pictures(1 << 20, 1, 1);
+        host.reset();
+        host.feed(b"\n");
+        host.feed(red);
+        host.read_pictures();
+        assert_eq!((host.places[0], host.places.len()), (1, 1 + PLACE));
+        let first = host.places[1..].to_vec();
+        assert_eq!(first[..4], [1, 0, 2, 2]);
+        assert_eq!(first[5..10], [12, 1, 0, 2, 2]);
+        assert_eq!(first[12..], [2f32.to_bits(), 2f32.to_bits(), 0, 0, 2, 2, 0]);
+        // The same one, two rows up, and then another one.
+        host.feed(b"\r\n\n\n");
+        host.feed(red);
+        host.scroll_to(1);
+        host.read_pictures();
+        assert_eq!(host.places[0], 2);
+        assert_eq!((host.places[1], host.places[1 + PLACE]), (1, 2));
+        host.feed(b"\x1b[2J\x1b[3J\x1b_Ga=d,d=A\x1b\\");
+        host.read_pictures();
+        assert_eq!(host.places[0], 0);
     }
 
     #[test]

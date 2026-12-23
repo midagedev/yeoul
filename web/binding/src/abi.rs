@@ -93,6 +93,22 @@ pub extern "C" fn yeoul_set_scrollback(handle: *mut Handle, rows: u32) {
     get(handle).host.set_scrollback(rows as usize);
 }
 
+/// Has the terminal keep up to `limit` bytes of pictures, with a cell of `width` by `height` pixels. Before it, it knows none.
+#[unsafe(no_mangle)]
+pub extern "C" fn yeoul_set_pictures(handle: *mut Handle, limit: u32, width: u32, height: u32) {
+    let side = |value: u32| u16::try_from(value).unwrap_or(0);
+    let host = &mut get(handle).host;
+    host.set_pictures(limit as usize, side(width), side(height));
+}
+
+/// The pictures in view: how many places there are, and then [`crate::host::PLACE`] numbers for each.
+#[unsafe(no_mangle)]
+pub extern "C" fn yeoul_pictures(handle: *mut Handle) -> u32 {
+    let host = &mut get(handle).host;
+    host.read_pictures();
+    address(&host.places)
+}
+
 /// Changes the size.
 #[unsafe(no_mangle)]
 pub extern "C" fn yeoul_resize(handle: *mut Handle, cols: u32, rows: u32) {
