@@ -9,11 +9,11 @@ class Edge {
   readonly #painter: Painter
   #font = ''
 
-  constructor(like: Painter) {
+  constructor(like: Painter, inMemory: boolean) {
     this.canvas.className = 'yeoul-beyond'
     this.canvas.setAttribute('aria-hidden', 'true')
     this.canvas.style.cssText = 'position:absolute;display:none'
-    this.#painter = new Painter(this.canvas.getContext('2d', { alpha: false })!, like.metrics, like.colors)
+    this.#painter = new Painter(this.canvas.getContext('2d', { alpha: false, willReadFrequently: inMemory })!, like.metrics, like.colors)
   }
 
   /** `first` is the line of its first row as `Engine.read` counts them. */
@@ -43,10 +43,11 @@ export class Beyond {
   readonly below: number
   readonly #edges: [Edge, Edge]
 
-  constructor(root: HTMLElement, like: Painter, above: number, below: number) {
+  /** `inMemory` is `Settings.canvasInMemory`: text of the GPU isn't quite that of the processor, and these rows join those of the screen. */
+  constructor(root: HTMLElement, like: Painter, above: number, below: number, inMemory: boolean) {
     this.above = above
     this.below = below
-    this.#edges = [new Edge(like), new Edge(like)]
+    this.#edges = [new Edge(like, inMemory), new Edge(like, inMemory)]
     root.append(...this.#edges.map((edge) => edge.canvas))
   }
 

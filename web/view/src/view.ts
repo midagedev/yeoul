@@ -503,7 +503,7 @@ export class TerminalView {
   setBeyond(above: number, below: number): void {
     if ((this.#beyond?.above ?? 0) === above && (this.#beyond?.below ?? 0) === below) return
     this.#beyond?.remove()
-    this.#beyond = above || below ? new Beyond(this.element, this.#painter, above, below) : null
+    this.#beyond = above || below ? new Beyond(this.element, this.#painter, above, below, this.settings.canvasInMemory) : null
     this.element.style.overflow = this.#beyond ? 'visible' : 'hidden'
     this.#allStale = true
     this.#schedule()

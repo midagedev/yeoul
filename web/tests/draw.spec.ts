@@ -193,8 +193,8 @@ test('text can be read on what is behind it if the page asks for that', async ({
       const { view } = window.demo
       view.setTheme(view.settings.theme, contrast)
     }, contrast)
-    // Dark blue on black in blocks, and as text.
-    await draw(page, '\x1b[2J\x1b[H\x1b[?25l\x1b[38;2;0;0;60;48;2;0;0;0m████MMMM\x1b[0m')
+    // Dark blue on black in blocks, and as text. A column lies between them: the edge of an M can reach into the one before it.
+    await draw(page, '\x1b[2J\x1b[H\x1b[?25l\x1b[38;2;0;0;60;48;2;0;0;0m████ MMMM\x1b[0m')
     const { w, h } = await size(page)
     return page.evaluate(([w, h]) => {
       const copy = document.createElement('canvas')
@@ -209,7 +209,7 @@ test('text can be read on what is behind it if the page asks for that', async ({
         for (let i = 0; i < data.length; i += 4) most = Math.max(most, data[i]! + data[i + 1]! + data[i + 2]!)
         return most
       }
-      return [most(0), most(4 * w!)]
+      return [most(0), most(5 * w!)]
     }, [w, h])
   }
   const [block, text] = await colors(1)
