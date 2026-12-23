@@ -267,7 +267,7 @@ impl Screen {
     #[cold]
     #[inline(never)]
     pub(super) fn cover(&mut self, rows: Range<usize>, cols: Range<usize>) {
-        self.grid().cover_pictures(rows, cols, None);
+        self.grid().cover_pictures(rows, cols);
         self.graphics.in_cells =
             self.main.pictures.any_in_cells() || self.alt.pictures.any_in_cells();
     }
@@ -351,10 +351,8 @@ impl Screen {
         if place.in_cells {
             // It takes the place of the pictures that were in its cells, and is found by whatever is written next.
             self.graphics.in_cells = true;
-            let first = self.grid().first_row();
-            let (row, end) = (place.row.max(first) - first, place.end().max(first) - first);
-            self.grid()
-                .cover_pictures(row as usize..end as usize, col..col + cols, Some(key));
+            let rows = place.row..place.end();
+            self.grid().cover_rows(rows, col..col + cols, Some(key));
         }
         if place.rows > 0 {
             self.grid().pictures.place(place);

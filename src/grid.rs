@@ -190,15 +190,16 @@ impl Grid {
         }
     }
 
-    /// Something else is in these cells of the screen now. It can be the picture `new`, which has no place yet.
-    pub(crate) fn cover_pictures(
-        &mut self,
-        rows: Range<usize>,
-        cols: Range<usize>,
-        new: Option<u64>,
-    ) {
+    /// Something else is in these cells of the screen now.
+    pub(crate) fn cover_pictures(&mut self, rows: Range<usize>, cols: Range<usize>) {
         let first = self.first_row();
         let rows = first + rows.start as u64..first + rows.end as u64;
+        self.cover_rows(rows, cols, None);
+    }
+
+    /// The same with rows as [`Grid::first_row`] counts, so that they can be in the scrollback too. What is in the cells
+    /// can be the picture `new`, which has no place yet.
+    pub(crate) fn cover_rows(&mut self, rows: Range<u64>, cols: Range<usize>, new: Option<u64>) {
         self.pictures.cover(&rows, &cols, new);
         // Of one that is partly above all rows, a piece there may be left.
         self.trim_pictures();

@@ -427,6 +427,25 @@ fn sixels() {
     assert_eq!(term.pictures(0..5)[0].line, 0);
 }
 
+/// Also in the rows that it moves into the scrollback to have room.
+#[test]
+fn a_new_one_takes_the_cells_of_the_old() {
+    // One column and two rows, and three of each from the second of those rows on.
+    let (old, new) = (
+        "\x1bPq\"1;1;1;40!1~-----!1~\x1b\\",
+        "\x1bPq!30~---------!30~\x1b\\",
+    );
+    for rows in [9, 3, 2] {
+        let mut term = term(10, rows, 10);
+        term.feed(old.as_bytes());
+        assert_eq!(places(&term), [(0, 0, 2, 1)]);
+        assert_eq!(at(&term), (1, 0));
+        term.feed(new.as_bytes());
+        let up = 4isize.saturating_sub(rows as isize).max(0);
+        assert_eq!(places(&term), [(-up, 0, 1, 1), (1 - up, 0, 3, 3)], "{rows}");
+    }
+}
+
 #[test]
 fn files() {
     let mut term = term(20, 6, 10);
