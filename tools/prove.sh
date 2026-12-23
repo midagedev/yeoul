@@ -83,7 +83,7 @@ trap 'kill $watcher 2> /dev/null; wait $watcher 2> /dev/null || true; rm -rf "$r
 
 crate() { # crate FOLDER PART [MODULE FROM TO]: the modules with their contracts, and maybe FROM in one replaced by TO
   local module file part=$here/proof/$2
-  rm -rf "$1"
+  rm -rf "$1" "$1.work" "$1.cache"
   mkdir -p "$1/src"
   cp -R "$part/" "$1/"
   rm -rf "$1/contracts" "$1/broken" "$1/lib.rt"
