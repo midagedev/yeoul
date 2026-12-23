@@ -1,0 +1,22 @@
+-- The goals of `sixel.rs` that need more than the usual tactic.
+from RattleGenerated.Prelude use ThisTarget
+mod Sixel {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.crate.proofs.Lists use largest_at, largest_replicate, largest_set
+from native.Nat use mul-le-mul
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+pub sixel-impl-Parts-numbers-loop-self-init : needs.sixel-impl-Parts-numbers-loop-self-init-goal
+sixel-impl-Parts-numbers-loop-self-init known = grind (auto, largest_replicate)
+
+pub sixel-impl-Parts-numbers-loop-self-preserved : needs.sixel-impl-Parts-numbers-loop-self-preserved-goal
+sixel-impl-Parts-numbers-loop-self-preserved known = grind (auto, largest_set)
+
+-- How many dots `measure` lets a picture draw.
+few_dots : (width top : ℕ) → width ≤ 10000 → top ≤ 10000 → width * (top / 6 + 1) ≤ 16670000
+few_dots width top thin low = mul-le-mul {n₂ = 10000} {m₂ = 1667} thin omega
+
+pub sixel-measure-loop-parts-preserved : needs.sixel-measure-loop-parts-preserved-goal
+sixel-measure-loop-parts-preserved known = grind (auto, few_dots)

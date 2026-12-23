@@ -1,0 +1,15 @@
+only
+pub(crate) const MAX_SIDE
+pub enum ImageFormat
+pub struct Image
+pub(crate) fn identify(data: &[u8]) -> Option<(ImageFormat, u32, u32)>
+fn two(data: &[u8], at: usize) -> Option<u16>
+fn jpeg_size(data: &[u8]) -> Option<(u32, u32)>
+
+pub(crate) fn identify(data: &[u8]) -> Option<(ImageFormat, u32, u32)>
+    ensures {
+        elim result [ None ↦ ⊤ | Some it ↦ (1 ≤ it.1) × (it.1 ≤ 10000) × (1 ≤ it.2) × (it.2 ≤ 10000) ]
+    }
+
+fn two(data: &[u8], at: usize) -> Option<u16>
+    requires { at ≤ length data.now + 7 }

@@ -474,8 +474,14 @@ pub(crate) fn identify(data: &[u8]) -> Option<(ImageFormat, u32, u32)> {
     } else {
         return None;
     };
-    let sides = 1..=MAX_SIDE as u32;
-    (sides.contains(&width) && sides.contains(&height)).then_some((format, width, height))
+    const MAX: u32 = MAX_SIDE as u32;
+    matches!((width, height), (1..=MAX, 1..=MAX)).then_some((format, width, height))
+}
+
+/// The number in the two bytes at `at`, the high one first.
+fn two(data: &[u8], at: usize) -> Option<u16> {
+    let bytes = data.get(at..at + 2)?;
+    Some(u16::from_be_bytes([bytes[0], bytes[1]]))
 }
 
 /// Goes from one segment to the next up to the one with the size.
@@ -499,19 +505,15 @@ fn jpeg_size(data: &[u8]) -> Option<(u32, u32)> {
             }
             _ => {}
         }
-        let two = |at: usize| -> Option<u32> {
-            let bytes = data.get(at..at + 2)?;
-            Some(u32::from(bytes[0]) << 8 | u32::from(bytes[1]))
-        };
         // 0xc4, 0xc8 and 0xcc are among the frames' numbers but mean something else.
         if matches!(kind, 0xc0..=0xcf) && !matches!(kind, 0xc4 | 0xc8 | 0xcc) {
-            return Some((two(at + 7)?, two(at + 5)?));
+            return Some((two(data, at + 7)?.into(), two(data, at + 5)?.into()));
         }
         // The pixels start, and there was no size.
         if matches!(kind, 0xd9 | 0xda) {
             return None;
         }
-        at += 2 + (two(at + 2)?.max(2)) as usize;
+        at += 2 + usize::from(two(data, at + 2)?.max(2));
     }
 }
 

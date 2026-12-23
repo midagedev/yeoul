@@ -33,16 +33,22 @@ fn color((r, g, b): (u32, u32, u32)) -> [u8; 4] {
 
 /// Hue in degrees, with blue at 0, then lightness and saturation in percent.
 fn hls(hue: u32, light: u32, saturation: u32) -> (u32, u32, u32) {
-    let (light, saturation) = (light.min(100) as i32, saturation.min(100) as i32);
-    let spread = (100 - (2 * light - 100).abs()) * saturation / 100;
+    let (light, saturation) = (light.min(100), saturation.min(100));
+    let spread = (100 - (2 * light).abs_diff(100)) * saturation / 100;
     let low = light - spread / 2;
-    let part = |shift: u32| {
-        let at = ((hue % 360 + shift) % 360) as i32;
-        let up = (120 - (at - 180).abs()).clamp(0, 60);
-        (low + spread * up / 60).clamp(0, 100) as u32
-    };
     // At 0 only blue is full, at 120 red, at 240 green.
-    (part(60), part(300), part(180))
+    (
+        low + part(spread, hue, 60),
+        low + part(spread, hue, 300),
+        low + part(spread, hue, 180),
+    )
+}
+
+/// What one colour has of `spread`, which is at most 100.
+fn part(spread: u32, hue: u32, shift: u32) -> u32 {
+    let at = (hue % 360 + shift) % 360;
+    let up = 120u32.saturating_sub(at.abs_diff(180)).min(60);
+    spread * up / 60
 }
 
 /// What the string is made of.
@@ -154,7 +160,7 @@ fn measure(text: &[u8], most: usize) -> Option<(usize, usize)> {
             Part::Return => col = 0,
             Part::NewLine => {
                 col = 0;
-                top += 6;
+                top = (top + 6).min(MAX_SIDE);
             }
             Part::Color { .. } => {}
         }
@@ -189,8 +195,10 @@ pub(crate) fn decode(text: &[u8], most: usize) -> Option<Image> {
                     if bits & (1 << line) != 0 {
                         // Such a row is in the picture, as it was measured with it.
                         let row = (top + line) * width * 4;
-                        for dot in data[row + col * 4..row + end * 4].chunks_exact_mut(4) {
-                            dot.copy_from_slice(&pen);
+                        if let Some(dots) = data.get_mut(row + col * 4..row + end * 4) {
+                            for dot in dots.chunks_exact_mut(4) {
+                                dot.copy_from_slice(&pen);
+                            }
                         }
                     }
                 }
@@ -205,7 +213,7 @@ pub(crate) fn decode(text: &[u8], most: usize) -> Option<Image> {
             Part::Return => col = 0,
             Part::NewLine => {
                 col = 0;
-                top += 6;
+                top = (top + 6).min(MAX_SIDE);
             }
             Part::Height(_) => {}
         }

@@ -45,12 +45,9 @@ impl Code {
         }
         counts[0] = 0;
         let mut starts = [0u16; MAX_BITS + 2];
-        let mut left = 1i32;
+        let mut left = 1u32;
         for length in 1..=MAX_BITS {
-            left = left * 2 - i32::from(counts[length]);
-            if left < 0 {
-                return None;
-            }
+            left = (left * 2).checked_sub(u32::from(counts[length]))?;
             starts[length + 1] = starts[length] + counts[length];
         }
         let mut symbols = vec![0; usize::from(starts[MAX_BITS + 1])];
@@ -65,17 +62,18 @@ impl Code {
     }
 
     fn read(&self, bits: &mut Bits<'_>) -> Option<usize> {
-        let (mut code, mut first, mut index) = (0i32, 0i32, 0i32);
+        // The first code of each length, and where its symbol is. No code here comes before that.
+        let (mut code, mut first, mut index) = (0usize, 0usize, 0usize);
         for length in 1..=MAX_BITS {
-            code |= bits.take(1)? as i32;
-            let count = i32::from(self.counts[length]);
-            if code - count < first {
-                let symbol = self.symbols.get((index + code - first) as usize)?;
+            code += bits.take(1)? as usize;
+            let count = usize::from(self.counts[length]);
+            if code < first + count {
+                let symbol = self.symbols.get(index + code - first)?;
                 return Some(usize::from(*symbol));
             }
             index += count;
-            first = (first + count) << 1;
-            code <<= 1;
+            first = (first + count) * 2;
+            code *= 2;
         }
         None
     }
@@ -178,12 +176,14 @@ pub(crate) fn inflate(bytes: &[u8], most: usize) -> Option<Vec<u8>> {
         let (literals, distances) = match bits.take(2)? {
             0 => {
                 bits.align();
-                let header = bytes.get(bits.at..bits.at + 4)?;
-                let len = usize::from(header[0]) | usize::from(header[1]) << 8;
-                if header[0] != !header[2] || header[1] != !header[3] || out.len() + len > most {
+                let [a, b, c, d, rest @ ..] = bytes.get(bits.at..)? else {
+                    return None;
+                };
+                let len = usize::from(*a) | usize::from(*b) << 8;
+                if *a != !*c || *b != !*d || out.len() + len > most {
                     return None;
                 }
-                out.extend_from_slice(bytes.get(bits.at + 4..bits.at + 4 + len)?);
+                out.extend_from_slice(rest.get(..len)?);
                 bits.at += 4 + len;
                 if last {
                     return Some(out);

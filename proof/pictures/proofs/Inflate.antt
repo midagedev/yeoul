@@ -1,0 +1,129 @@
+-- The goals of `inflate.rs` that need more than the usual tactic.
+from RattleGenerated.Prelude use ThisTarget
+mod Inflate {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_powers
+from Rattle.yeoul.crate.proofs.Lists use largest_append, largest_at, largest_drop, largest_filled, largest_replicate, largest_set, largest_take
+from Rattle.yeoul.crate.proofs.Huffman use
+    at_is, before_few, before_next, before_one, before_zero, counted, few_counted, in_place, placed, started
+from Prim.Native.Nat use bit_or, ℕ, ◌%◌, ◌*◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleLanguage.Target use address_space
+from native.Bits use bit_or-lt-two-pow
+from native.Nat use mod-eq_of_lt
+from native.List use get_or-replicate, get_or-set-ne
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+ruleset lists = (auto, largest_append, largest_at, largest_drop, largest_replicate, largest_set, largest_take)
+
+pub inflate-impl-Bits-take-sub-allowed : needs.inflate-impl-Bits-take-sub-allowed-goal
+inflate-impl-Bits-take-sub-allowed known = grind with_powers
+
+pub inflate-dynamic-loop-at-init : needs.inflate-dynamic-loop-at-init-goal
+inflate-dynamic-loop-at-init known = grind lists
+
+pub inflate-dynamic-check_bound-allowed : needs.inflate-dynamic-check_bound-allowed-goal
+inflate-dynamic-check_bound-allowed known = grind lists
+
+pub inflate-dynamic-loop-at-preserved : needs.inflate-dynamic-loop-at-preserved-goal
+inflate-dynamic-loop-at-preserved known = grind lists
+
+pub inflate-dynamic-loop-lengths-2-preserved : needs.inflate-dynamic-loop-lengths-2-preserved-goal
+inflate-dynamic-loop-lengths-2-preserved known = grind lists
+
+pub inflate-dynamic-new-requires-clause-short : needs.inflate-dynamic-new-requires-clause-short-goal
+inflate-dynamic-new-requires-clause-short known = grind lists
+
+pub inflate-dynamic-new-2-requires-clause-short : needs.inflate-dynamic-new-2-requires-clause-short-goal
+inflate-dynamic-new-2-requires-clause-short known = grind lists
+
+pub inflate-fixed-new-requires-clause-short : needs.inflate-fixed-new-requires-clause-short-goal
+inflate-fixed-new-requires-clause-short known =
+    let nines = largest_filled _ _ _ 144 256 9 15 (largest_replicate 288 8 15 omega) omega
+      known.fill.ensures.value known.checked_subslice.ensures.picks.1 in
+    largest_filled _ _ _ 256 280 7 15 nines omega
+      known.fill-2.ensures.value known.checked_subslice-2.ensures.picks.1
+
+-- ---- Code::new
+
+pub inflate-impl-Code-new-loop-length-init : needs.inflate-impl-Code-new-loop-length-init-goal
+inflate-impl-Code-new-loop-length-init known = grind (lists, get_or-replicate)
+
+pub inflate-impl-Code-new-add-counts-allowed : needs.inflate-impl-Code-new-add-counts-allowed-goal
+inflate-impl-Code-new-add-counts-allowed known = grind (few_counted _ known.loop-length.length-iterator known.borrow-next.new _
+    known.from.result known.element-counts.value grind_qf grind_qf known.element-counts.is known.loop-length.invariant.0)
+
+pub inflate-impl-Code-new-loop-length-preserved : needs.inflate-impl-Code-new-loop-length-preserved-goal
+inflate-impl-Code-new-loop-length-preserved known = grind (lists, counted, few_counted _ known.loop-length.length-iterator known.borrow-next.new _
+    known.from.result known.element-counts.value grind_qf grind_qf known.element-counts.is known.loop-length.invariant.0)
+
+pub inflate-impl-Code-new-loop-length-2-init : needs.inflate-impl-Code-new-loop-length-2-init-goal
+inflate-impl-Code-new-loop-length-2-init known = grind (get_or-replicate, before_one, before_zero)
+
+pub inflate-impl-Code-new-mul-allowed : needs.inflate-impl-Code-new-mul-allowed-goal
+inflate-impl-Code-new-mul-allowed known = grind with_powers
+
+pub inflate-impl-Code-new-add-starts-allowed : needs.inflate-impl-Code-new-add-starts-allowed-goal
+inflate-impl-Code-new-add-starts-allowed known = grind (lists, at_is, before_few)
+
+pub inflate-impl-Code-new-invariant_of-result : needs.inflate-impl-Code-new-invariant_of-result-goal
+inflate-impl-Code-new-invariant_of-result known = grind lists
+
+-- ---- Code::read
+
+pub inflate-impl-Code-read-add-code-allowed : needs.inflate-impl-Code-read-add-code-allowed-goal
+inflate-impl-Code-read-add-code-allowed known = grind with_powers
+
+pub inflate-impl-Code-read-add-allowed : needs.inflate-impl-Code-read-add-allowed-goal
+inflate-impl-Code-read-add-allowed known = grind (with_powers, largest_at)
+
+pub inflate-impl-Code-read-add-then-code-add-allowed : needs.inflate-impl-Code-read-add-then-code-add-allowed-goal
+inflate-impl-Code-read-add-then-code-add-allowed known = grind with_powers
+
+pub inflate-impl-Code-read-returns-then-code-add : needs.inflate-impl-Code-read-returns-then-code-add-goal
+inflate-impl-Code-read-returns-then-code-add known = grind lists
+
+pub inflate-impl-Code-read-mul-first-allowed : needs.inflate-impl-Code-read-mul-first-allowed-goal
+inflate-impl-Code-read-mul-first-allowed known = grind (with_powers, largest_at)
+
+pub inflate-impl-Code-read-mul-code-allowed : needs.inflate-impl-Code-read-mul-code-allowed-goal
+inflate-impl-Code-read-mul-code-allowed known = grind with_powers
+
+pub inflate-impl-Code-read-loop-length-preserved : needs.inflate-impl-Code-read-loop-length-preserved-goal
+inflate-impl-Code-read-loop-length-preserved known = grind (with_powers, largest_at)
+
+-- ---- inflate
+
+-- The two bytes of a stored block's length.
+two_bytes : (a b space : ℕ) → a < 256 → b < 256 → 65536 ≤ space → bit_or a ((b * 2 ^ 8) % space) < 65536
+two_bytes a b space small low wide =
+    bit_or-lt-two-pow 16 a ((b * 2 ^ 8) % space) omega (grind mod-eq_of_lt)
+
+pub inflate-inflate-add-allowed : needs.inflate-inflate-add-allowed-goal
+inflate-inflate-add-allowed known = grind (two_bytes known.from-in_0.result known.from-in_0-2.result
+    (address_space known.target) grind_qf grind_qf grind_qf)
+
+pub inflate-inflate-add-then-symbol-le29-2-allowed : needs.inflate-inflate-add-then-symbol-le29-2-allowed-goal
+inflate-inflate-add-then-symbol-le29-2-allowed known = grind with_powers
+
+pub inflate-inflate-add-distance-then-symbol-le29-allowed : needs.inflate-inflate-add-distance-then-symbol-le29-allowed-goal
+inflate-inflate-add-distance-then-symbol-le29-allowed known = grind with_powers
+
+pub inflate-impl-Code-new-loop-length-2-preserved : needs.inflate-impl-Code-new-loop-length-2-preserved-goal
+inflate-impl-Code-new-loop-length-2-preserved known = grind (with_powers, started, get_or-set-ne, at_is)
+
+pub inflate-impl-Code-new-loop-symbol-init : needs.inflate-impl-Code-new-loop-symbol-init-goal
+inflate-impl-Code-new-loop-symbol-init known = grind (lists, before_next, at_is)
+
+pub inflate-impl-Code-new-check_bound-then-length-gt0-2-allowed :
+    needs.inflate-impl-Code-new-check_bound-then-length-gt0-2-allowed-goal
+inflate-impl-Code-new-check_bound-then-length-gt0-2-allowed known = grind (lists, in_place known.loop-symbol.starts known.loop-symbol.symbol-iterator.source
+    known.borrow-next-3.new.source known.args.lengths.now known.from-then-length-gt0.result known.element-starts-2.value
+    grind_qf grind_qf (grind lists) known.element-starts-2.is known.loop-symbol.invariant.2)
+
+pub inflate-impl-Code-new-add-start-allowed : needs.inflate-impl-Code-new-add-start-allowed-goal
+inflate-impl-Code-new-add-start-allowed known = grind (lists, before_few, in_place known.loop-symbol.starts known.loop-symbol.symbol-iterator.source
+    known.borrow-next-3.new.source known.args.lengths.now known.from-then-length-gt0.result known.element-starts-2.value
+    grind_qf grind_qf (grind lists) known.element-starts-2.is known.loop-symbol.invariant.2)
+
+pub inflate-impl-Code-new-loop-symbol-preserved : needs.inflate-impl-Code-new-loop-symbol-preserved-goal
+inflate-impl-Code-new-loop-symbol-preserved known = grind (lists, placed)

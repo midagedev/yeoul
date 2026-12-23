@@ -1,0 +1,45 @@
+struct Bits<'a>
+    ghost few: { count < 16 },
+    ghost inside: { at ≤ length bytes.now },
+
+-- `left` counts the bits that are still to come, which is why reading ends.
+fn take(&mut self, count: u32) -> Option<u32>
+    requires { count ≤ 16 }
+    ensures { elim result [ Some value ↦ value < 2 ^ count | None ↦ ⊤ ] }
+    ensures same { self.new.bytes ≡ self.old.bytes }
+    ensures reads {
+        elim result [ Some _ ↦ specs.left self.new.bytes.now self.new.at self.new.count + count
+            ≡ specs.left self.old.bytes.now self.old.at self.old.count | None ↦ ⊤ ]
+    }
+
+fn align(&mut self)
+    ensures same { self.new.bytes ≡ self.old.bytes }
+    ensures stays { (self.new.at ≡ self.old.at) × (self.new.count ≡ 0) }
+
+struct Code
+    ghost few: { specs.largest counts ≤ 320 },
+
+fn new(lengths: &[u8]) -> Option<Code>
+    requires few { length lengths.now ≤ 320 }
+    requires short { specs.largest lengths.now ≤ 15 }
+    ensures {
+        elim result [ Some code ↦ specs.largest code.symbols ≤ length lengths.now - 1 | None ↦ ⊤ ]
+    }
+
+fn read(&self, bits: &mut Bits<'_>) -> Option<usize>
+    ensures { elim result [ Some symbol ↦ symbol ≤ specs.largest self.now.symbols | None ↦ ⊤ ] }
+    ensures same { bits.new.bytes ≡ bits.old.bytes }
+    ensures reads {
+        elim result [ Some _ ↦ specs.left bits.new.bytes.now bits.new.at bits.new.count
+            < specs.left bits.old.bytes.now bits.old.at bits.old.count | None ↦ ⊤ ]
+    }
+
+pub(crate) fn inflate(bytes: &[u8], most: usize) -> Option<Vec<u8>>
+    ensures { elim result [ Some out ↦ length out ≤ most | None ↦ ⊤ ] }
+
+fn dynamic(bits: &mut Bits<'_>) -> Option<(Code, Code)>
+    ensures same { bits.new.bytes ≡ bits.old.bytes }
+    ensures reads {
+        elim result [ Some _ ↦ specs.left bits.new.bytes.now bits.new.at bits.new.count
+            ≤ specs.left bits.old.bytes.now bits.old.at bits.old.count | None ↦ ⊤ ]
+    }

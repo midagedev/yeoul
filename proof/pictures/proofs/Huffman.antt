@@ -1,0 +1,79 @@
+-- Lemmas about the lengths of a Huffman code.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.yeoul.specs use before, count
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, get_or-set-ne, get_or-set_same, length, set
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+pub count_few : (n : ℕ) (lengths : List ℕ) → count n lengths ≤ length lengths
+count_few _ [] = omega
+count_few n (x ∷ rest) = grind_qf (count_few n rest)
+
+pub before_few : (n : ℕ) (lengths : List ℕ) → before n lengths ≤ length lengths
+before_few _ [] = omega
+before_few n (x ∷ rest) = grind_qf (before_few n rest)
+
+pub before_zero : (lengths : List ℕ) → before 0 lengths ≡ 0
+before_zero [] = refl
+before_zero (x ∷ rest) = grind_qf (before_zero rest)
+
+pub before_one : (lengths : List ℕ) → before 1 lengths ≡ 0
+before_one [] = refl
+before_one (x ∷ rest) = grind_qf (before_one rest)
+
+pub before_next : (n : ℕ) (lengths : List ℕ) → 0 < n → before (n + 1) lengths ≡ before n lengths + count n lengths
+before_next _ [] _ = refl
+before_next n (x ∷ rest) pos = grind_qf (before_next n rest pos)
+
+pub before_more : (n m : ℕ) (lengths : List ℕ) → n ≤ m → before n lengths ≤ before m lengths
+before_more _ _ [] _ = omega
+before_more n m (x ∷ rest) less = grind_qf (before_more n m rest less)
+
+pub at_inside : (list : List ℕ) (i x : ℕ) → get_elem? list i ≡ some x → i < length list
+at_inside [] i x is = grind_qf
+at_inside (_ ∷ _) zero _ _ = omega
+at_inside (_ ∷ rest) (suc i) x is = omega (at_inside rest i x is)
+
+pub at_is : (list : List ℕ) (i x : ℕ) → get_elem? list i ≡ some x → get_or list i 0 ≡ x
+at_is [] i x is = grind_qf
+at_is (first ∷ rest) zero x is = grind_qf
+at_is (_ ∷ rest) (suc i) x is = at_is rest i x is
+
+-- The first loop counts the lengths: what it has counted and what is still to come are all of them.
+pub counted : (counts rest lengths : List ℕ) (x v : ℕ)
+    → length counts ≡ 16 → get_elem? counts x ≡ some v
+    → ((i : ℕ) → i < 16 → get_or counts i 0 + count i (x ∷ rest) ≡ count i lengths)
+    → (i : ℕ) → i < 16 → get_or (set counts x (v + 1)) i 0 + count i rest ≡ count i lengths
+counted counts rest lengths x v long is all i few =
+    grind (all i few, at_is counts x v is, get_or-set_same, get_or-set-ne)
+
+pub few_counted : (counts old rest lengths : List ℕ) (x v : ℕ)
+    → old ≡ x ∷ rest → length counts ≡ 16 → get_elem? counts x ≡ some v
+    → ((i : ℕ) → i < 16 → get_or counts i 0 + count i old ≡ count i lengths)
+    → v + 1 ≤ length lengths
+few_counted counts old rest lengths x v next long is all =
+    grind (all x (omega (at_inside counts x v is)), at_is counts x v is, count_few x lengths)
+
+-- The second loop: a length's symbols start where those of the length before end.
+pub started : (starts lengths : List ℕ) (k v c : ℕ)
+    → length starts ≡ 17 → 0 < k → k < 16 → get_elem? starts k ≡ some v → c ≡ count k lengths
+    → ((i : ℕ) → i ≤ k → get_or starts i 0 ≡ before i lengths)
+    → (i : ℕ) → i ≤ k + 1 → get_or (set starts (k + 1) (v + c)) i 0 ≡ before i lengths
+started starts lengths k v c long pos below is same all i few =
+    grind (all i, all k, at_is starts k v is, before_next k lengths pos, get_or-set_same, get_or-set-ne)
+
+-- The third loop puts each symbol in its place.
+pub placed : (starts rest lengths : List ℕ) (x v : ℕ)
+    → length starts ≡ 17 → get_elem? starts x ≡ some v
+    → ((l : ℕ) → 0 < l → l < 16 → get_or starts l 0 + count l (x ∷ rest) ≡ before (l + 1) lengths)
+    → (l : ℕ) → 0 < l → l < 16 → get_or (set starts x (v + 1)) l 0 + count l rest ≡ before (l + 1) lengths
+placed starts rest lengths x v long is all l pos few =
+    grind (all l pos few, at_is starts x v is, get_or-set_same, get_or-set-ne)
+
+pub in_place : (starts old rest lengths : List ℕ) (x v : ℕ)
+    → old ≡ x ∷ rest → 0 < x → x < 16 → get_elem? starts x ≡ some v
+    → ((l : ℕ) → 0 < l → l < 16 → get_or starts l 0 + count l old ≡ before (l + 1) lengths)
+    → v < before 16 lengths
+in_place starts old rest lengths x v next pos few is all =
+    grind (all x pos few, at_is starts x v is, before_more (x + 1) 16 lengths omega)

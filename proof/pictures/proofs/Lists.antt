@@ -1,0 +1,57 @@
+-- Lemmas about the largest number of a list.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
+from Rattle.core.specs.Traits.Clone use AreClones, Equal, or_itself
+from Rattle.yeoul.specs use largest
+from native.List use drop, get_elem?, length, replicate, set, take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ◌≡◌
+
+pub largest_set : (list : List ℕ) (i x n : ℕ) → largest list ≤ n → x ≤ n → largest (set list i x) ≤ n
+largest_set [] _ _ _ few _ = few
+largest_set (first ∷ rest) zero x n few small = grind_qf
+largest_set (first ∷ rest) (suc i) x n few small = grind_qf (largest_set rest i x n grind_qf small)
+
+pub largest_append : (front back : List ℕ) (n : ℕ) → largest front ≤ n → largest back ≤ n → largest (front ++ back) ≤ n
+largest_append [] _ _ _ few = few
+largest_append (first ∷ rest) back n few small = grind_qf (largest_append rest back n grind_qf small)
+
+pub largest_replicate : (count x n : ℕ) → x ≤ n → largest (replicate count x) ≤ n
+unfolding replicate
+largest_replicate zero _ _ _ = omega
+largest_replicate (suc count) x n small = grind_qf (largest_replicate count x n small)
+
+pub largest_take : (count : ℕ) (list : List ℕ) (n : ℕ) → largest list ≤ n → largest (take count list) ≤ n
+largest_take zero _ _ _ = omega
+largest_take (suc _) [] _ _ = omega
+largest_take (suc count) (first ∷ rest) n few = grind_qf (largest_take count rest n grind_qf)
+
+pub largest_drop : (count : ℕ) (list : List ℕ) (n : ℕ) → largest list ≤ n → largest (drop count list) ≤ n
+largest_drop zero _ _ few = few
+largest_drop (suc _) [] _ _ = omega
+largest_drop (suc count) (first ∷ rest) n few = grind_qf (largest_drop count rest n grind_qf)
+
+pub largest_at : (list : List ℕ) (i x : ℕ) → get_elem? list i ≡ some x → x ≤ largest list
+largest_at [] i x is = grind_qf
+largest_at (first ∷ rest) zero x is = grind_qf
+largest_at (first ∷ rest) (suc i) x is = grind_qf (largest_at rest i x is)
+
+-- What a list is once a part of it, between `start` and `end`, has other numbers.
+pub largest_lent : (old part : List ℕ) (start end n : ℕ) → largest old ≤ n → largest part ≤ n
+    → largest ((take start (take end old) ++ part) ++ drop end old) ≤ n
+largest_lent old part start end n few small =
+    largest_append (take start (take end old) ++ part) (drop end old) n
+      (largest_append (take start (take end old)) part n
+        (largest_take start (take end old) n (largest_take end old n few)) small)
+      (largest_drop end old n few)
+
+-- The same after `fill`, by the contracts of `index_mut` and `fill`.
+pub largest_filled : {len : ℕ} (old new part : List ℕ) (start end value n : ℕ)
+    → largest old ≤ n → value ≤ n
+    → AreClones (or_itself Equal) (replicate len value) part
+    → new ≡ (take start (take end old) ++ part) ++ drop end old
+    → largest new ≤ n
+largest_filled {len} old new part start end value n few small clones is =
+    rw (is, equal_copies (replicate len value) part clones)
+      (largest_lent old (replicate len value) start end n few (largest_replicate len value n small))

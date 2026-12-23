@@ -1,0 +1,30 @@
+struct Parts<'a>
+    ghost inside: { at ≤ length text.now },
+
+fn numbers(&mut self) -> ([u32; 5], usize)
+    ensures small { specs.largest result.0 ≤ 100000 }
+    ensures count { (1 ≤ result.1) × (result.1 ≤ 5) }
+    ensures same { self.new.text ≡ self.old.text }
+    ensures on { self.old.at ≤ self.new.at }
+
+fn next(&mut self) -> Option<Part>
+    ensures { specs.InPart result }
+    ensures same { self.new.text ≡ self.old.text }
+    ensures on { elim result [ None ↦ ⊤ | Some _ ↦ self.old.at < self.new.at ] }
+
+fn measure(text: &[u8], most: usize) -> Option<(usize, usize)>
+    ensures {
+        elim result [ None ↦ ⊤ | Some size ↦
+            (0 < size.0) × (size.0 ≤ 10000) × (size.1 ≤ 10000) × (size.0 * size.1 * 4 ≤ most) ]
+    }
+
+pub(crate) fn decode(text: &[u8], most: usize) -> Option<Image>
+    ensures {
+        elim result [ None ↦ ⊤ | Some image ↦
+            (length image.data ≡ image.width * image.height * 4) × (length image.data ≤ most)
+            × (image.width ≤ 10000) × (image.height ≤ 10000) ]
+    }
+
+fn part(spread: u32, hue: u32, shift: u32) -> u32
+    requires { (spread ≤ 100) × (shift ≤ 360) }
+    ensures { result ≤ spread }

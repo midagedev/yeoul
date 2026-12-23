@@ -1,0 +1,6 @@
+#![total]
+
+mod base64;
+mod image;
+mod inflate;
+mod sixel;
