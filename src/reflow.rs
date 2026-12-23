@@ -7,7 +7,8 @@
 //! - A marked position (the cursor) stays before the same character.
 
 use crate::cell::Style;
-use crate::row::{CONTINUATION, Line};
+use crate::row::CONTINUATION;
+use crate::row::Line;
 
 /// A position to follow: `col` may be one past the last column, for a cursor about to wrap.
 #[derive(Clone, Copy, Debug)]
@@ -97,6 +98,17 @@ pub(crate) fn reflow(
     marks.copy_from_slice(&moved);
 }
 
+/// Where the row ends that starts at `start` of a line, and whether that is a column early, as a wide character didn't fit.
+/// With two columns or more, each row has something of the line.
+fn row_end(chars: &[char], start: usize, cols: usize) -> (usize, bool) {
+    let end = start.saturating_add(cols).min(chars.len());
+    if end < chars.len() && chars[end] == CONTINUATION {
+        (end - 1, true)
+    } else {
+        (end, false)
+    }
+}
+
 /// Gives the rows for one line to `out`, and returns where in the line each of them starts.
 fn wrap(line: &Joined, cols: usize, out: &mut impl FnMut(Line)) -> Vec<usize> {
     let len = line.chars.len();
@@ -105,11 +117,7 @@ fn wrap(line: &Joined, cols: usize, out: &mut impl FnMut(Line)) -> Vec<usize> {
     let mut marks = line.marks.iter().peekable();
     loop {
         starts.push(start);
-        let mut end = (start + cols).min(len);
-        let pushed_wide = end < len && line.chars[end] == CONTINUATION;
-        if pushed_wide {
-            end -= 1;
-        }
+        let (end, pushed_wide) = row_end(&line.chars, start, cols);
         let mut row = Line::blank(cols);
         if end > start {
             row.spread();

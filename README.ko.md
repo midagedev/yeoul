@@ -61,7 +61,8 @@ alacritty_terminal 0.26.0, libghostty-vt 1.1.0과 비교했습니다. 속도는 
 - 한글은 두 칸을 차지하고, 첫가끝 자모도 한 글자로 묶습니다(mode 2027을 켰을 때).
 - 유니코드 18.0.0의 글자 너비와 글자 묶음 규칙을 따릅니다.
 
-기능, 시험 방법, Rattle과 WebAssembly 빌드는 [영어 README](README.md)와 [docs/rattle.md](docs/rattle.md)에 있습니다.
+기능, 시험 방법, Rattle과 WebAssembly 빌드는 [영어 README](README.md)와 [docs/rattle.md](docs/rattle.md)에 있습니다. 어떤 부분을 어떤 가정 아래 증명했는지는
+[docs/proofs.md](docs/proofs.md)에 있습니다.
 
 [MIT 라이선스](LICENSE)입니다. 유니코드 데이터에서 만든 표는 [유니코드 라이선스](LICENSE-UNICODE)를 따릅니다.
 
