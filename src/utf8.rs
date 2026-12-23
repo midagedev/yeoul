@@ -7,26 +7,32 @@ use crate::width::{char_width, table_width};
 
 const ONES: u64 = 0x0101_0101_0101_0101;
 const HIGH: u64 = 0x80 * ONES;
+const SPACES: u64 = 0x20 * ONES;
 
 /// How many of the first bytes are printable ASCII.
 #[inline]
 pub(crate) fn ascii_run(bytes: &[u8]) -> usize {
-    let mut run = 0;
-    // Eight at a time. Of the bytes below 0x80, 1 more sets the highest bit in 0x7f only, and 0x60 more in all but C0.
-    while let [a, b, c, d, e, f, g, h, ..] = bytes[run..] {
-        let word = u64::from_le_bytes([a, b, c, d, e, f, g, h]);
-        // Without the highest bits nothing carries into the next byte.
-        let low = word & !HIGH;
-        let others = (word | (low + ONES) | !(low + 0x60 * ONES)) & HIGH;
+    let mut rest = bytes;
+    // Eight at a time.
+    while let [a, b, c, d, e, f, g, h, more @ ..] = rest {
+        let others = not_printable(u64::from_le_bytes([*a, *b, *c, *d, *e, *f, *g, *h]));
         if others != 0 {
-            return run + others.trailing_zeros() as usize / 8;
+            return bytes.len() - rest.len() + others.trailing_zeros() as usize / 8;
         }
-        run += 8;
+        rest = more;
     }
-    while run < bytes.len() && matches!(bytes[run], 0x20..=0x7e) {
-        run += 1;
+    while let [0x20..=0x7e, more @ ..] = rest {
+        rest = more;
     }
-    run
+    bytes.len() - rest.len()
+}
+
+/// Of eight bytes, the highest bit of the first one that isn't printable ASCII is the lowest bit that is set here.
+#[inline]
+fn not_printable(word: u64) -> u64 {
+    // Of the bytes below 0x80, 1 more sets the highest bit in 0x7f only, and 0x20 less in C0 only. What is carried into
+    // the next byte or borrowed from it comes from one that is found already.
+    (word | word.wrapping_add(ONES) | word.wrapping_sub(SPACES)) & HIGH
 }
 
 /// The first character and its length in bytes, if it is well-formed, complete, and neither a C0 control nor DEL.
@@ -86,45 +92,60 @@ pub(crate) fn fit(bytes: &[u8], room: usize) -> (usize, usize) {
 
 /// The same after a run of ASCII that fits.
 fn fit_any(bytes: &[u8], room: usize, ascii: usize) -> (usize, usize) {
-    let mut len = ascii;
-    let mut cols = ascii;
-    while len < bytes.len() {
-        if let [a @ 0xe0..=0xef, b @ 0x80..=0xbf, c @ 0x80..=0xbf, ..] = bytes[len..] {
-            // Most of what isn't ASCII, so it doesn't take the way for every character.
-            let point = u32::from(a & 0x0f) << 12 | u32::from(b & 0x3f) << 6 | u32::from(c & 0x3f);
-            let width = if point < 0x800 || point & 0xf800 == 0xd800 {
-                0
-            } else {
-                table_width(point)
-            };
-            if width == 0 || width > room - cols {
-                break;
+    let mut rest = &bytes[ascii..];
+    let mut left = room - ascii;
+    loop {
+        if let [a, b, c, d, e, f, g, h, ..] = rest {
+            // Most of what isn't ASCII has three bytes.
+            let word = u64::from_le_bytes([*a, *b, *c, *d, *e, *f, *g, *h]);
+            if word & 0xc0_c0f0 == 0x80_80e0 {
+                let point = (word & 0x0f) << 12 | (word >> 2) & 0xfc0 | (word >> 16) & 0x3f;
+                // For a surrogate the table has 0.
+                let width = table_width(point as u32);
+                if point < 0x800 || width == 0 || width > left {
+                    break;
+                }
+                left -= width;
+                rest = &rest[3..];
+                continue;
             }
-            len += 3;
-            cols += width;
-            continue;
-        }
-        if bytes[len] < 0x80 {
-            let rest = &bytes[len..];
-            let run = ascii_run(&rest[..rest.len().min(room - cols)]);
-            if run == 0 {
-                break;
+            if word & 0xc0c0_c0f8 == 0x8080_80f0 {
+                // Most emoji. The others go the way for every character.
+                let point = (word & 0x07) << 18
+                    | (word << 4) & 0x3_f000
+                    | (word >> 10) & 0xfc0
+                    | (word >> 24) & 0x3f;
+                if matches!(point, 0x1f000..0x20000) {
+                    let width = table_width(point as u32);
+                    if width == 0 || width > left {
+                        break;
+                    }
+                    left -= width;
+                    rest = &rest[4..];
+                    continue;
+                }
             }
-            len += run;
-            cols += run;
-            continue;
+            if word & 0x80 == 0 {
+                let run = ascii_run(&rest[..rest.len().min(left)]);
+                if run == 0 {
+                    break;
+                }
+                left -= run;
+                rest = &rest[run..];
+                continue;
+            }
         }
-        let Some((ch, size)) = decode(&bytes[len..]) else {
+        let Some((ch, size)) = decode(rest) else {
             break;
         };
         let width = char_width(ch);
-        if width == 0 || width > room - cols {
+        if width == 0 || width > left {
             break;
         }
-        len += size;
-        cols += width;
+        left -= width;
+        rest = &rest[size..];
     }
-    (len, cols)
+    (bytes.len() - rest.len(), room - left)
 }
 
 /// The last character of text that [`fit`] or [`decode`] has checked.
@@ -142,6 +163,22 @@ fn last_of_any(text: &[u8]) -> Option<char> {
         start -= 1;
     }
     decode(&text[start..]).map(|(ch, _)| ch)
+}
+
+/// Adds `text` to `out`.
+///
+/// Rattle's copy goes through what is left over from 8 bytes one by one, so its end comes as 16 bytes, some of which the
+/// first copy may have brought already.
+#[inline]
+pub(crate) fn append(out: &mut Vec<u8>, text: &[u8]) {
+    if let Some(last) = text.last_chunk::<16>() {
+        let end = out.len() + text.len();
+        out.extend_from_slice(&text[..text.len() / 16 * 16]);
+        out.truncate(end - 16);
+        out.extend_from_slice(last);
+    } else {
+        out.extend_from_slice(text);
+    }
 }
 
 /// Text that has been checked before, as a `str`.

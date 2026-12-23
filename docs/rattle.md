@@ -47,6 +47,21 @@ Rattle refused nothing that the library uses. These rules come from its descript
 - **Edition 2024**, which is the dialect's default.
 - **Lints and tests are for `cargo` only.** Rattle ignores `allow` and the like. The test suites weren't built with it.
 
+## What is fast in both
+
+Rattle's build for Apple silicon keeps checks and branches that `rustc` removes, and makes no SIMD. These forms, in the loops
+that every byte goes through, brought it nearer and cost `rustc` nothing:
+
+- **A loop walks the rest of a slice** (`while let [a, more @ ..] = rest`) and has no index, so there is no bound to check.
+- **`matches!` and not `==`** for an enum without fields. The derived `==` loads the constant from memory.
+- **A product of constants has a name of its own** (`const SPACES`). In an expression its overflow check stays.
+- **The frequent case comes before the `match`**, which becomes one compare after another.
+- **A field that is changed in a loop is held in a local**, and `self.grid_mut()` and the like are called once.
+- **Text goes to the end of a `Vec` with `utf8::append`.** Rattle's copy takes what is left over from 8 bytes one by one.
+
+Measure before using one of them somewhere else: a digit test by `wrapping_sub` and two characters at a time gave nothing, or
+made `rustc`'s build slower.
+
 ## WebAssembly
 
 Rattle itself makes no WebAssembly. The browser's module goes from the compiler's MIR to LLVM IR for wasm64, through LLVM's

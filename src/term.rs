@@ -532,8 +532,10 @@ impl Screen {
     }
 
     fn carriage_return(&mut self) {
-        let (row, start) = (self.cursor().row, self.start());
-        self.move_to(row, start);
+        let start = self.start();
+        let cursor = self.cursor_mut();
+        cursor.col = start;
+        cursor.pending_wrap = false;
     }
 
     /// IND: down one row, scrolling at the bottom margin.
@@ -987,8 +989,9 @@ impl Screen {
     /// Moves the cursor over what was printed. `end` is what [`Screen::end`] said before.
     fn advance(&mut self, width: usize, end: usize) {
         let cursor = self.cursor_mut();
-        if cursor.col + width < end {
-            cursor.col += width;
+        let col = cursor.col + width;
+        if col < end {
+            cursor.col = col;
         } else {
             cursor.col = end - 1;
             cursor.pending_wrap = true;
@@ -1002,7 +1005,7 @@ impl Screen {
         !insert
             && !cursor.pending_wrap
             && cursor.single_shift.is_none()
-            && cursor.charsets[cursor.active_charset] == Charset::Ascii
+            && matches!(cursor.charsets[cursor.active_charset], Charset::Ascii)
     }
 
     /// The character that `ch` stands for in the set in use.
@@ -1046,14 +1049,22 @@ impl Screen {
     #[inline]
     fn put_text(&mut self, text: &[u8]) -> usize {
         let limit = self.end();
-        let Cursor { col, pen, .. } = *self.cursor();
-        let line = self.grid_mut().cursor_line();
+        // Once, as this runs for each word.
+        let grid = self.grid_mut();
+        let Cursor { col, pen, .. } = grid.cursor;
+        let line = grid.cursor_line();
         let (len, end) = line.put_text(col, limit, text, Style::new(pen));
         if len > 0 {
+            // As `advance` does.
+            if end < limit {
+                grid.cursor.col = end;
+            } else {
+                grid.cursor.col = limit - 1;
+                grid.cursor.pending_wrap = true;
+            }
             if self.graphics.in_cells {
                 self.cover_in_row(col, end);
             }
-            self.advance(end - col, limit);
         }
         len
     }
@@ -1061,25 +1072,27 @@ impl Screen {
     /// Prints the text that `bytes` starts with, without clusters. Returns its length, and false if there was no room for
     /// the last character.
     fn print_text(&mut self, bytes: &[u8]) -> (usize, bool) {
-        let mut at = 0;
+        let mut rest = bytes;
         let mut drawn = true;
-        while at < bytes.len() {
+        // Most text ends at a control, so that is looked for before anything else.
+        while let [0x20..=0xff, ..] = rest {
             if self.is_plain() {
-                let len = self.put_text(&bytes[at..]);
+                let len = self.put_text(rest);
                 if len > 0 {
-                    at += len;
-                    self.last_printed = utf8::last(&bytes[at - len..at]);
+                    let (text, more) = rest.split_at(len);
+                    self.last_printed = utf8::last(text);
                     drawn = true;
+                    rest = more;
                     continue;
                 }
             }
-            let Some((ch, len)) = utf8::decode(&bytes[at..]) else {
+            let Some((ch, len)) = utf8::decode(rest) else {
                 break;
             };
             drawn = self.print_one(ch);
-            at += len;
+            rest = &rest[len..];
         }
-        (at, drawn)
+        (bytes.len() - rest.len(), drawn)
     }
 
     // Clusters, for mode 2027.
@@ -1937,11 +1950,19 @@ impl Actions for Screen {
             return;
         }
         self.cluster = None;
+        // Nearly all of them are one of these two.
+        if byte == 0x0a {
+            self.line_feed();
+            return;
+        }
+        if byte == 0x0d {
+            self.carriage_return();
+            return;
+        }
         match byte {
             0x08 => self.backspace(),
             0x09 => self.tab_forward(1),
-            0x0a..=0x0c => self.line_feed(),
-            0x0d => self.carriage_return(),
+            0x0b | 0x0c => self.line_feed(),
             0x0e => self.cursor_mut().active_charset = 1,
             0x0f => self.cursor_mut().active_charset = 0,
             _ => {}

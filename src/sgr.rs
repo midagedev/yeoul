@@ -12,6 +12,15 @@ pub(crate) fn apply(pen: &mut Pen, params: &Params) {
     }
     let mut at = 0;
     while at < params.len() {
+        if !params.has_groups() {
+            // Nearly always so, and then each stands for itself.
+            let code = params.get(at);
+            if !matches!(code, 38 | 48 | 58) {
+                simple(pen, code);
+                at += 1;
+                continue;
+            }
+        }
         let end = params.group_end(at);
         let group = params.slice(at, end);
         if group.len() > 1 {
@@ -160,6 +169,13 @@ fn rgb(red: u16, green: u16, blue: u16) -> Option<Color> {
 
 /// The colour after `38;`, `48;` or `58;`, from the parameters at `start` on, and where the next code is.
 fn after_semicolons(params: &Params, start: usize) -> (Option<Color>, usize) {
+    if !params.has_groups() && start < params.len() {
+        match params.slice(start, params.len()) {
+            [5, index, ..] => return (indexed(*index), start + 2),
+            [2, red, green, blue, ..] => return (rgb(*red, *green, *blue), start + 4),
+            _ => {}
+        }
+    }
     // How many parameters the colour space asks for, itself included. How many another one has is unknown.
     let wanted = match params.get(start) {
         5 => 2,
@@ -215,6 +231,22 @@ fn with_subparameters(pen: &mut Pen, group: &[u16]) {
 fn simple(pen: &mut Pen, code: u16) {
     // The codes of a palette colour are at most 107, so the difference fits.
     let from = |first: u16, index: u16| Color::Indexed((code - first + index) as u8);
+    // Rattle compares with one number after the other, and with the ranges last. These are the most common.
+    if code >= 30 {
+        match code {
+            30..=37 => pen.fg = from(30, 0),
+            39 => pen.fg = Color::Default,
+            40..=47 => pen.bg = from(40, 0),
+            49 => pen.bg = Color::Default,
+            53 => pen.attrs.insert(Attrs::OVERLINE),
+            55 => pen.attrs.remove(Attrs::OVERLINE),
+            59 => pen.underline = Color::Default,
+            90..=97 => pen.fg = from(90, 8),
+            100..=107 => pen.bg = from(100, 8),
+            _ => {}
+        }
+        return;
+    }
     match code {
         0 => *pen = pen.plain(),
         1 => pen.attrs.insert(Attrs::BOLD),
@@ -233,15 +265,6 @@ fn simple(pen: &mut Pen, code: u16) {
         27 => pen.attrs.remove(Attrs::INVERSE),
         28 => pen.attrs.remove(Attrs::HIDDEN),
         29 => pen.attrs.remove(Attrs::STRIKETHROUGH),
-        30..=37 => pen.fg = from(30, 0),
-        39 => pen.fg = Color::Default,
-        40..=47 => pen.bg = from(40, 0),
-        49 => pen.bg = Color::Default,
-        53 => pen.attrs.insert(Attrs::OVERLINE),
-        55 => pen.attrs.remove(Attrs::OVERLINE),
-        59 => pen.underline = Color::Default,
-        90..=97 => pen.fg = from(90, 8),
-        100..=107 => pen.bg = from(100, 8),
         _ => {}
     }
 }

@@ -116,10 +116,10 @@ from native.List use
 
 abbrev pub utf8-ascii_run {𝓁} : utf8-ascii_run-given {𝓁, _}
 utf8-ascii_run = record {
-  loop-a = λ now. now.run ≤ length now.bytes.now;
-  loop-a-measure = λ now. length now.bytes - now.run;
-  loop-run = λ now. now.run ≤ length now.bytes.now;
-  loop-run-measure = λ now. length now.bytes - now.run;
+  loop-rest = λ now. length now.rest.now ≤ length now.bytes.now;
+  loop-rest-measure = λ now. length now.rest;
+  loop-rest-2 = λ now. length now.rest.now ≤ length now.bytes.now;
+  loop-rest-2-measure = λ now. length now.rest;
 }
 
 abbrev pub utf8-last_of_any {𝓁} : utf8-last_of_any-given {𝓁, _}
@@ -130,8 +130,8 @@ utf8-last_of_any = record {
 
 abbrev pub utf8-fit_any {𝓁} : utf8-fit_any-given {𝓁, _}
 utf8-fit_any = record {
-  loop-len = λ now. (now.len ≤ length now.bytes.now) × (now.cols ≤ now.room);
-  loop-len-measure = λ now. length now.bytes - now.len;
+  loop-rest = λ now. (length now.rest.now ≤ length now.bytes.now) × (now.left ≤ now.room);
+  loop-rest-measure = λ now. length now.rest;
 }
 
 abbrev pub width-set {𝓁} : width-set-given {𝓁, _}
@@ -163,6 +163,7 @@ row-impl-Line-packed = record {
 
 abbrev pub row-impl-Line-put_text {𝓁} : row-impl-Line-put_text-given {𝓁, _}
 row-impl-Line-put_text = record {
+  loop-four = λ now. ⊤;
   loop-ch = λ now. ⊤;
   loop-ch-else-len-cols = λ now. (now.at ≤ length now.text.now) × (now.cell ≤ length now.cells.old);
   loop-ch-else-len-cols-measure = λ now. length now.text - now.at;
@@ -486,10 +487,10 @@ parser-impl-Params-group_end = record {
 
 abbrev pub parser-impl-Parser-whole_csi {𝓁} : (generics : _) → parser-impl-Parser-whole_csi-given {𝓁, _} generics
 parser-impl-Parser-whole_csi generics = record {
-  loop-at = λ now. (now.at ≤ length now.bytes.now) × (length now.self.old.string ≤ 16777216);
-  loop-at-measure = λ now. length now.bytes - now.at;
-  loop-at-then-byte-le57 = λ now. (now.at-initial ≤ now.at) × (now.at ≤ length now.bytes.now) × (now.value ≤ 65535);
-  loop-at-then-byte-le57-measure = λ now. length now.bytes - now.at;
+  loop-rest = λ now. (length now.rest.now ≤ length now.bytes.now) × (length now.self.old.string ≤ 16777216);
+  loop-rest-measure = λ now. length now.rest;
+  loop-rest-then-byte-le57 = λ now. (length now.rest.now ≤ length now.rest-initial.now) × (now.value ≤ 65535);
+  loop-rest-then-byte-le57-measure = λ now. length now.rest;
 }
 
 abbrev pub parser-impl-Parser-feed {𝓁} : (generics : _) → parser-impl-Parser-feed-given {𝓁, _} generics
@@ -600,8 +601,8 @@ term-impl-Screen-any_csi = record {
 
 abbrev pub term-impl-Screen-print_text {𝓁} : term-impl-Screen-print_text-given {𝓁, _}
 term-impl-Screen-print_text = record {
-  loop-at = λ now. Good now.self.old × (now.at ≤ length now.bytes.now);
-  loop-at-measure = λ now. length now.bytes - now.at;
+  loop-rest = λ now. Good now.self.old × (length now.rest.now ≤ length now.bytes.now);
+  loop-rest-measure = λ now. length now.rest;
 }
 
 abbrev pub term-impl-Screen-print_clusters {𝓁} : term-impl-Screen-print_clusters-given {𝓁, _}

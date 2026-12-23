@@ -17,6 +17,8 @@ const fn widths() -> [u64; COMMON / 32] {
     let mut widths = [0x5555_5555_5555_5555; COMMON / 32];
     set(&mut widths, &ZERO, 0);
     set(&mut widths, &WIDE, 2);
+    // Surrogates, which are no characters.
+    set(&mut widths, &[(0xd800, 0xdfff)], 0);
     widths
 }
 
@@ -48,7 +50,7 @@ fn contains(table: &[(u32, u32)], point: u32) -> bool {
         .is_ok()
 }
 
-/// The columns of a code point from U+0300 to below [`COMMON`].
+/// The columns of a code point from U+0300 to below [`COMMON`]. A surrogate has none.
 #[inline]
 pub(crate) fn table_width(point: u32) -> usize {
     (WIDTHS[point as usize / 32] >> (point % 32 * 2) & 3) as usize

@@ -532,7 +532,7 @@ impl Line {
                 self.text.extend_from_slice(more);
                 self.text.truncate(end);
             } else {
-                self.text.extend_from_slice(&text[..len]);
+                utf8::append(&mut self.text, &text[..len]);
             }
             self.end_run(end, style);
             return (len, end);
@@ -542,6 +542,14 @@ impl Line {
         self.open(col, end);
         let cells = &mut self.chars[col..end];
         if len == cols {
+            let (fours, cells) = cells.as_chunks_mut::<4>();
+            let mut text = text;
+            for four in fours {
+                if let Some((&[a, b, c, d], rest)) = text.split_first_chunk::<4>() {
+                    *four = [a as char, b as char, c as char, d as char];
+                    text = rest;
+                }
+            }
             for (ch, &byte) in cells.iter_mut().zip(text) {
                 *ch = byte as char;
             }

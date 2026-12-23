@@ -36,7 +36,7 @@ reflow@@if self.screen.len() >= rows@@if self.screen.len() > rows
 reflow@@let mut row = Line::blank(cols);@@let mut row = Line::blank(cols + 1);
 read@@run.end().min(self.cols)@@run.end()
 # Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
-parser@@if self.len == MAX_PARAMS {@@if self.len > MAX_PARAMS {
+parser@@if index >= MAX_PARAMS {@@if index > MAX_PARAMS {
 parser@@.min(0xffff);@@;
 parser@@at += used;@@at += used + 1;
 parser@@MAX_PICTURE.saturating_sub(self.string.len())@@MAX_PICTURE
@@ -79,10 +79,11 @@ color@@shown.saturating_add(1)@@shown + 1
 color@@text.len() > 4@@text.len() > 9
 link@@&text[at + 1..]@@&text[at + 2..]
 # Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
-utf8@@run += 8;@@run += 9;
+utf8@@let mut left = room - ascii;@@let mut left = room - ascii + 1;
 utf8@@trailing_zeros() as usize / 8@@trailing_zeros() as usize
-utf8@@len += 3;@@len += 4;
-utf8@@rest.len().min(room - cols)@@room - cols
+utf8@@rest = &rest[3..];@@rest = &rest[9..];
+utf8@@out.truncate(end - 16);@@out.truncate(end - 15);
+utf8@@rest.len().min(left)@@left
 cluster@@at += 3;@@at += 4;
 cluster@@ROOTS[point / 128]@@ROOTS[point / 64]
 width@@point < COMMON as u32@@point < COMMON as u32 * 2
@@ -96,7 +97,8 @@ term@@if self.cursor().col + width > end {@@if self.cursor().col + 1 > end {
 term@@for col in tabs.len()..cols {@@for col in tabs.len()..cols + 1 {
 term@@left: left - 1,@@left,
 term@@area.right.min(area.left + self.cols - to_col)@@area.right.min(area.left + self.cols)
-term@@cursor.col = end - 1;@@cursor.col = end;
+term@@            cursor.col = end - 1;@@            cursor.col = end;
+term@@grid.cursor.col = limit - 1;@@grid.cursor.col = limit;
 term@@at += run.len();@@at += run.len() - 1;
 term@@self.scroll_down(row, count);@@self.scroll_down(row + 1, count);
 term@@(if display { rows - 1 } else { row }, cols),@@(if display { rows } else { row }, cols),

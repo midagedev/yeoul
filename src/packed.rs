@@ -132,7 +132,7 @@ impl History {
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.len() == 0
+        self.full.is_empty() && self.rows.len() == self.gone
     }
 
     /// Row `index`, from the oldest one.
@@ -160,7 +160,7 @@ impl History {
     pub(crate) fn push(&mut self, line: &Line) {
         let mut clusters = false;
         if let Some(packed) = line.packed() {
-            self.text.extend_from_slice(packed.text);
+            utf8::append(&mut self.text, packed.text);
             let runs = match packed.runs {
                 [runs @ .., last] if last.style() == Style::default() => runs,
                 runs => runs,

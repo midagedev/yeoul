@@ -59,16 +59,17 @@ impl Params {
     }
 
     fn separator(&mut self, colon: bool) {
-        self.len = self.len.max(1);
-        if self.len == MAX_PARAMS {
+        let index = self.len.max(1);
+        if index >= MAX_PARAMS {
+            self.len = index;
             self.full = true;
             return;
         }
         if colon {
-            self.colons |= 1 << self.len;
+            self.colons |= 1 << index;
         }
-        self.values[self.len] = 0;
-        self.len += 1;
+        self.values[index] = 0;
+        self.len = index + 1;
     }
 
     /// How many parameters there are, counting subparameters.
@@ -93,8 +94,9 @@ impl Params {
     /// All digits of a parameter at once, like [`Params::digit`] with each of them.
     fn number(&mut self, value: u16) {
         if !self.full {
-            self.len = self.len.max(1);
-            self.values[self.len - 1] = value;
+            let len = self.len.max(1);
+            self.values[len - 1] = value;
+            self.len = len;
         }
     }
 
@@ -105,6 +107,11 @@ impl Params {
             end += 1;
         }
         end
+    }
+
+    /// Whether any of them is a subparameter.
+    pub(crate) fn has_groups(&self) -> bool {
+        self.colons != 0
     }
 
     /// The parameters from `start` up to `end`.
@@ -238,12 +245,15 @@ impl Parser {
     pub(crate) fn feed<A: Actions>(&mut self, actions: &mut A, bytes: &[u8]) {
         let mut at = 0;
         while at < bytes.len() {
-            if self.state == State::Ground && self.partial.missing == 0 {
-                let rest = &bytes[at..];
-                let used = match rest[0] {
-                    0x1b => self.whole_csi(actions, rest),
-                    0x20.. => actions.print(rest),
-                    _ => 0,
+            if matches!(self.state, State::Ground) && self.partial.missing == 0 {
+                let used = match bytes[at] {
+                    0x1b => self.whole_csi(actions, &bytes[at..]),
+                    0x20.. => actions.print(&bytes[at..]),
+                    control => {
+                        actions.control(control);
+                        at += 1;
+                        continue;
+                    }
                 };
                 if used > 0 {
                     at += used;
@@ -274,33 +284,36 @@ impl Parser {
     /// Runs the control sequence that `bytes` starts with and returns its length, if all of it is there and it has
     /// nothing but parameters. Otherwise 0, and nothing has changed: [`Parser::byte`] takes any sequence.
     fn whole_csi<A: Actions>(&mut self, actions: &mut A, bytes: &[u8]) -> usize {
-        let [0x1b, b'[', first, ..] = *bytes else {
+        let [0x1b, b'[', after @ ..] = bytes else {
             return 0;
         };
-        let (private, mut at) = match first {
-            0x3c..=0x3f => (first, 3),
-            _ => (0, 2),
-        };
+        let mut rest = after;
+        let mut private = 0;
+        if let [first @ 0x3c..=0x3f, more @ ..] = rest {
+            private = *first;
+            rest = more;
+        }
         self.params.clear();
-        while at < bytes.len() {
-            let byte = bytes[at];
-            at += 1;
-            match byte {
+        while let [byte, more @ ..] = rest {
+            rest = more;
+            match *byte {
                 b'0'..=b'9' => {
-                    let mut value = u32::from(byte - b'0');
-                    while at < bytes.len() && bytes[at].is_ascii_digit() {
-                        value = (value * 10 + u32::from(bytes[at] - b'0')).min(0xffff);
-                        at += 1;
+                    let mut value = u32::from(*byte - b'0');
+                    while let [digit @ b'0'..=b'9', more @ ..] = rest {
+                        // It fits, as the value before has 16 bits.
+                        let digit = u32::from(*digit - b'0');
+                        value = value.wrapping_mul(10).wrapping_add(digit).min(0xffff);
+                        rest = more;
                     }
                     self.params.number(value as u16);
                 }
-                b':' | b';' => self.params.separator(byte == b':'),
+                b':' | b';' => self.params.separator(*byte == b':'),
                 0x40..=0x7e => {
                     // As if it had come byte by byte.
                     self.private = private;
                     self.intermediates = Intermediates::new();
-                    actions.csi(private, &self.params, &[], byte);
-                    return at;
+                    actions.csi(private, &self.params, &[], *byte);
+                    return bytes.len() - rest.len();
                 }
                 _ => return 0,
             }

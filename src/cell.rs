@@ -158,10 +158,10 @@ impl Pen {
 
     /// What an erased cell looks like: only the background colour stays.
     pub(crate) fn erased(self) -> Style {
-        Style::new(Pen {
-            bg: self.bg,
-            ..Pen::default()
-        })
+        Style {
+            colors: u64::from(number(self.bg)) << 32,
+            rest: 0,
+        }
     }
 }
 
@@ -272,6 +272,7 @@ pub(crate) struct Style {
 }
 
 /// A number for each colour: which kind it is, and its parts. 0 is the default colour.
+#[inline]
 fn number(color: Color) -> u32 {
     match color {
         Color::Default => 0,
