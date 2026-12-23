@@ -71,8 +71,9 @@ from Rattle.yeoul.crate.given use
     row-impl-Line-put_part-given,
     row-impl-Line-put_text-given,
     row-impl-Line-spread_out-given,
-    sgr-after_semicolons-given,
+    sgr-after_groups-given,
     sgr-apply-given,
+    sgr-apply_groups-given,
     sixel-decode-given,
     sixel-impl-Parts-next-given,
     sixel-impl-Parts-numbers-given,
@@ -508,12 +509,18 @@ parser-impl-Parser-feed generics = record {
 
 abbrev pub sgr-apply {𝓁} : sgr-apply-given {𝓁, _}
 sgr-apply = record {
+  loop-rest = λ now. ⊤;
+  loop-rest-measure = λ now. length now.rest;
+}
+
+abbrev pub sgr-apply_groups {𝓁} : sgr-apply_groups-given {𝓁, _}
+sgr-apply_groups = record {
   loop-at = λ now. ⊤;
   loop-at-measure = λ now. 32 - now.at;
 }
 
-abbrev pub sgr-after_semicolons {𝓁} : sgr-after_semicolons-given {𝓁, _}
-sgr-after_semicolons = record {
+abbrev pub sgr-after_groups {𝓁} : sgr-after_groups-given {𝓁, _}
+sgr-after_groups = record {
   loop-value = λ now. now.start ≤ now.at;
 }
 

@@ -6,28 +6,42 @@ use std::fmt::Write;
 
 /// Applies `CSI ... m` to `pen`.
 pub(crate) fn apply(pen: &mut Pen, params: &Params) {
-    if params.len() == 0 {
+    if params.has_groups() {
+        apply_groups(pen, params);
+        return;
+    }
+    // Nearly always so, and then each stands for itself.
+    let mut rest = params.all();
+    if matches!(rest, [] | [0]) {
+        // Half of all sequences end what another one began.
         *pen = pen.plain();
         return;
     }
+    while let [code, more @ ..] = rest {
+        rest = more;
+        if matches!(*code, 38 | 48 | 58) {
+            let (color, more) = after_semicolons(rest);
+            if let Some(color) = color {
+                set_color(pen, *code, color);
+            }
+            rest = more;
+        } else {
+            simple(pen, *code);
+        }
+    }
+}
+
+/// The same where some of them are subparameters.
+fn apply_groups(pen: &mut Pen, params: &Params) {
     let mut at = 0;
     while at < params.len() {
-        if !params.has_groups() {
-            // Nearly always so, and then each stands for itself.
-            let code = params.get(at);
-            if !matches!(code, 38 | 48 | 58) {
-                simple(pen, code);
-                at += 1;
-                continue;
-            }
-        }
         let end = params.group_end(at);
         let group = params.slice(at, end);
         if group.len() > 1 {
             with_subparameters(pen, group);
             at = end;
         } else if matches!(group[0], 38 | 48 | 58) {
-            let (color, next) = after_semicolons(params, end);
+            let (color, next) = after_groups(params, end);
             if let Some(color) = color {
                 set_color(pen, group[0], color);
             }
@@ -156,6 +170,11 @@ fn set_underline(pen: &mut Pen, style: Attrs) {
     pen.attrs.insert(style);
 }
 
+/// One of the first 16, which have codes of their own.
+fn palette(index: u16) -> Color {
+    Color::Indexed(index as u8)
+}
+
 fn indexed(index: u16) -> Option<Color> {
     u8::try_from(index).ok().map(Color::Indexed)
 }
@@ -167,15 +186,19 @@ fn rgb(red: u16, green: u16, blue: u16) -> Option<Color> {
     }
 }
 
-/// The colour after `38;`, `48;` or `58;`, from the parameters at `start` on, and where the next code is.
-fn after_semicolons(params: &Params, start: usize) -> (Option<Color>, usize) {
-    if !params.has_groups() && start < params.len() {
-        match params.slice(start, params.len()) {
-            [5, index, ..] => return (indexed(*index), start + 2),
-            [2, red, green, blue, ..] => return (rgb(*red, *green, *blue), start + 4),
-            _ => {}
-        }
+/// The colour after `38;`, `48;` or `58;`, and the codes that follow it.
+fn after_semicolons(codes: &[u16]) -> (Option<Color>, &[u16]) {
+    match codes {
+        [5, index, rest @ ..] => (indexed(*index), rest),
+        [2, red, green, blue, rest @ ..] => (rgb(*red, *green, *blue), rest),
+        // How many another colour space has is unknown.
+        [2 | 5, ..] | [] => (None, &[]),
+        [_, rest @ ..] => (None, rest),
     }
+}
+
+/// The same where some parameters are subparameters, from those at `start` on, and where the next code is.
+fn after_groups(params: &Params, start: usize) -> (Option<Color>, usize) {
     // How many parameters the colour space asks for, itself included. How many another one has is unknown.
     let wanted = match params.get(start) {
         5 => 2,
@@ -229,20 +252,18 @@ fn with_subparameters(pen: &mut Pen, group: &[u16]) {
 }
 
 fn simple(pen: &mut Pen, code: u16) {
-    // The codes of a palette colour are at most 107, so the difference fits.
-    let from = |first: u16, index: u16| Color::Indexed((code - first + index) as u8);
     // Rattle compares with one number after the other, and with the ranges last. These are the most common.
     if code >= 30 {
         match code {
-            30..=37 => pen.fg = from(30, 0),
+            30..=37 => pen.fg = palette(code - 30),
             39 => pen.fg = Color::Default,
-            40..=47 => pen.bg = from(40, 0),
+            40..=47 => pen.bg = palette(code - 40),
             49 => pen.bg = Color::Default,
             53 => pen.attrs.insert(Attrs::OVERLINE),
             55 => pen.attrs.remove(Attrs::OVERLINE),
             59 => pen.underline = Color::Default,
-            90..=97 => pen.fg = from(90, 8),
-            100..=107 => pen.bg = from(100, 8),
+            90..=97 => pen.fg = palette(code - 90 + 8),
+            100..=107 => pen.bg = palette(code - 100 + 8),
             _ => {}
         }
         return;

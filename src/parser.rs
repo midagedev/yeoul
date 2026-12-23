@@ -114,6 +114,12 @@ impl Params {
         self.colons != 0
     }
 
+    /// All of them, counting subparameters.
+    #[inline]
+    pub(crate) fn all(&self) -> &[u16] {
+        &self.values[..self.len]
+    }
+
     /// The parameters from `start` up to `end`.
     pub(crate) fn slice(&self, start: usize, end: usize) -> &[u16] {
         &self.values[start..end.min(self.len)]

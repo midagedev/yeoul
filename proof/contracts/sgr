@@ -1,2 +1,5 @@
-fn after_semicolons(params: &Params, start: usize) -> (Option<Color>, usize)
+fn after_semicolons(codes: &[u16]) -> (Option<Color>, &[u16])
+    ensures { length result.1.now ≤ length codes.now }
+
+fn after_groups(params: &Params, start: usize) -> (Option<Color>, usize)
     ensures { start ≤ result.1 }

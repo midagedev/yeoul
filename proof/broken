@@ -43,7 +43,7 @@ parser@@MAX_PICTURE.saturating_sub(self.string.len())@@MAX_PICTURE
 parser@@if self.len == MAX_INTERMEDIATES {@@if self.len > MAX_INTERMEDIATES {
 sgr@@if at >= params.len() {@@if at > params.len() {
 sgr@@u32::from(index - 8)@@u32::from(index - 9)
-sgr@@from(100, 8)@@from(101, 8)
+sgr@@palette(code - 100 + 8)@@palette(code - 101 + 8)
 # Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
 base64@@0..group.len() - 1@@0..group.len()
 base64@@&& text[end - 1]@@&& text[end]
