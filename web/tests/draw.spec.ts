@@ -246,6 +246,29 @@ test('a page can put in a picture of another size, select in it, and show a curs
   })
 })
 
+test('showing the size of the terminal does not change the room for it', async ({ page }) => {
+  const errors = await open(page)
+  // Where the line of settings wraps depends on the system's font, and so on its language. Some of these widths are there.
+  const moved = await page.evaluate(() => {
+    const { view } = window.demo
+    const host = document.getElementById('host')!
+    const heights = new Set<number>()
+    const moved: number[] = []
+    for (let width = 1000; width >= 600; width -= 3) {
+      document.body.style.maxWidth = `${width}px`
+      const all = [[116, 31], [20, 10], [8, 5]].map(([cols, rows]) => {
+        view.resize(cols!, rows!)
+        return host.getBoundingClientRect().height
+      })
+      heights.add(all[0]!)
+      if (new Set(all).size > 1) moved.push(width)
+    }
+    return { wrapped: heights.size > 1, moved }
+  })
+  expect(moved).toEqual({ wrapped: true, moved: [] })
+  expect(errors).toEqual([])
+})
+
 test('links have a line under them if the page asks for that, and can be found under a point', async ({ page }) => {
   await open(page)
   const got = await page.evaluate(async () => {

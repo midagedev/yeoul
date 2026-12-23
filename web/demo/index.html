@@ -22,7 +22,8 @@
   button:hover { background: #2b3035 }
   label { display: flex; gap: 5px; align-items: center }
   [hidden] { display: none !important }
-  output { margin-left: auto; color: #969c99; font-variant-numeric: tabular-nums }
+  /* As wide whatever the size is: were it to wrap for one size and not for another, showing a size would change the size. */
+  output { margin-left: auto; width: 9ch; text-align: right; white-space: nowrap; color: #969c99; font-variant-numeric: tabular-nums }
   main { flex: 1; min-height: 0; border: 1px solid #2c3136; border-radius: 8px; overflow: hidden }
   .yeoul { padding: 10px 12px 0 }
 </style>
