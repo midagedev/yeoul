@@ -1,0 +1,44 @@
+# The proofs of proof/, and that broken code is refused. docs/proofs.md has what they say and what they assume. The prover runs
+# on a Mac only, through an unofficial port of Rattle.
+name: prove
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "proof/**", tools/prove.sh, .github/workflows/prove.yml]
+  pull_request:
+    paths: ["src/**", "proof/**", tools/prove.sh, .github/workflows/prove.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prove-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  prove:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      # The compiler of the commit that tools/prove.sh names, checked against this hash before it runs.
+      RELEASE: https://github.com/punnerud/rattle-macos/releases/download/rattle-native-aarch64-macos-2026-12-22b
+      SHA256: 05f614ad5bede6a1458276c4a89bca8214e7f8834dce2878b129820a6de05654
+      THREADS: 3
+      LIMIT: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The compiler
+        run: |
+          mkdir -p "$RUNNER_TEMP/rattle/bin"
+          curl -fsSL "$RELEASE/rattle-aarch64-macos" -o "$RUNNER_TEMP/rattle/bin/rattle"
+          echo "$SHA256  $RUNNER_TEMP/rattle/bin/rattle" | shasum -a 256 -c
+          chmod +x "$RUNNER_TEMP/rattle/bin/rattle"
+          echo "RATTLE_HOME=$RUNNER_TEMP/rattle" >> "$GITHUB_ENV"
+          sysctl -n hw.memsize hw.ncpu
+      # What was read of the library, which takes the first run most of its time.
+      - uses: actions/cache@v4
+        with:
+          path: target/prove
+          key: prove-${{ hashFiles('tools/prove.sh', '.github/workflows/prove.yml') }}
+      - run: bash tools/prove.sh proofs
+      - run: JOBS=2 THREADS=2 bash tools/prove.sh refusals

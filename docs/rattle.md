@@ -9,7 +9,8 @@ RATTLE_HOME=/opt/rattle bash tools/rattle-build.sh screen.rattle
 RATTLE_HOME=/opt/rattle bash tools/rattle-build.sh screen.rattle-O3 -O3
 ```
 
-The build is made with `--unproved`: no theorem covers it yet. It targets x86-64-v3 Linux.
+The build is made with `--unproved`: it checks no proof. What is proved about parts of the source, and under which
+assumptions, is in [proofs.md](proofs.md). It targets x86-64-v3 Linux.
 
 ## Comparing the two builds
 
