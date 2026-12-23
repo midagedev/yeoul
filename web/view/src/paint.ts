@@ -10,7 +10,7 @@
 import { ANY_UNDERLINE, Attr, CHAR, CLUSTER, CONTINUATION, RUN, WIDE, clusterText, type RowData } from './engine'
 import { drawBox, isBox } from './boxes'
 import { isWide, type Fit, type Metrics, type Style } from './font'
-import { css, mix, type Colors } from './theme'
+import { css, faint, mix, readable, type Colors } from './theme'
 
 export type CursorShape = 'block' | 'underline' | 'bar' | 'outline'
 
@@ -28,6 +28,10 @@ export class Painter {
   colors: Colors
   palette: Uint32Array
   boldIsBright = true
+  /** See `Settings.contrast`. */
+  least = 1
+  readonly #clearer = new Map<number, number>()
+  #faint = { front: -1, back: -1, part: 0.5 }
   readonly #c: CanvasRenderingContext2D
   /** What the context is set to, as setting a font is slow even if it is the same. */
   #font = ''
@@ -128,7 +132,28 @@ export class Painter {
     if (plain) return front
     const back = this.#color(runs[i + 2]!, 257)
     const [ink, under] = attrs & Attr.inverse ? [back, front] : [front, back]
-    return attrs & Attr.dim ? mix(ink, under, 0.5) : ink
+    return attrs & Attr.dim ? mix(ink, under, this.#dim()) : ink
+  }
+
+  #dim(): number {
+    if (this.least <= 1) return 0.5
+    const [front, back] = [this.palette[256]!, this.palette[257]!]
+    if (this.#faint.front !== front || this.#faint.back !== back) this.#faint = { front, back, part: faint(front, back) }
+    return this.#faint.part
+  }
+
+  /** The colour for text over `back`. */
+  #readable(ink: number, back: number): number {
+    if (this.least <= 1 || ink === back) return ink
+    const key = ink * 0x1000000 + back
+    let found = this.#clearer.get(key)
+    if (found === undefined) {
+      found = readable(ink, back, this.least)
+      // A picture drawn with text has a colour for each cell.
+      if (this.#clearer.size > 4096) this.#clearer.clear()
+      this.#clearer.set(key, found)
+    }
+    return found
   }
 
   /** The text of a run and its lines, or only what is in `[start, end)` in the colour `ink`. */
@@ -139,8 +164,11 @@ export class Painter {
     const attrs = runs[i + 4]!
     if (attrs & Attr.hidden) return
     const style = ((attrs & 1) | ((attrs >> 1) & 2)) as Style
-    const front = ink ?? this.#front(runs, i)
+    const plain = ink ?? this.#front(runs, i)
+    const front = ink ?? this.#readable(plain, this.#back(runs, i))
     const color = css(front)
+    // What is drawn out of blocks is a picture, or a line that is meant to be faint.
+    const drawn = css(plain)
     const between = spacing[style]!
     c.fillStyle = color
     let text = ''
@@ -170,7 +198,8 @@ export class Painter {
       const code = cell & CHAR
       if (!(cell & CLUSTER) && isBox(code)) {
         const back = ink === null ? this.#back(runs, i) : this.palette[258]!
-        drawBox(c, code, col * w, y, w, h, line, color, css(back))
+        drawBox(c, code, col * w, y, w, h, line, drawn, css(back))
+        c.fillStyle = color
         continue
       }
       const glyph = cell & CLUSTER ? clusterText(row, cell) : String.fromCodePoint(code)

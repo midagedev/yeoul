@@ -91,3 +91,36 @@ export function css(rgb: number): string {
   }
   return text
 }
+
+/** From 1 to 21, as WCAG counts it. */
+export function contrast(a: number, b: number): number {
+  const light = (rgb: number) => {
+    const part = (shift: number) => {
+      const value = ((rgb >> shift) & 255) / 255
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+    }
+    return 0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0) + 0.05
+  }
+  const [x, y] = [light(a), light(b)]
+  return x > y ? x / y : y / x
+}
+
+/** `ink`, or the nearest to it on the way to white or black that has at least this contrast to what is behind it. */
+export function readable(ink: number, back: number, least: number): number {
+  if (contrast(ink, back) >= least) return ink
+  const end = contrast(0xffffff, back) >= contrast(0, back) ? 0xffffff : 0
+  let [near, far] = [0, 1]
+  for (let n = 0; n < 8; n++) {
+    const half = (near + far) / 2
+    if (contrast(mix(end, ink, half), back) < least) near = half
+    else far = half
+  }
+  return mix(end, ink, far)
+}
+
+/** How much of its colour faint text keeps: half, or on light grounds as much more as it takes to be read. */
+export function faint(front: number, back: number): number {
+  let part = 0.5
+  while (part < 1 && contrast(mix(front, back, part), back) < 4.5) part += 0.02
+  return Math.min(part, 1)
+}

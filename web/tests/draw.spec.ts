@@ -185,3 +185,63 @@ test('a broken engine is replaced', async ({ page }) => {
   })
   expect(works).toBe(true)
 })
+
+test('text can be read on what is behind it if the page asks for that', async ({ page }) => {
+  await open(page)
+  const colors = async (contrast: number) => {
+    await page.evaluate((contrast) => {
+      const { view } = window.demo
+      view.setTheme(view.settings.theme, contrast)
+    }, contrast)
+    // Dark blue on black in blocks, and as text.
+    await draw(page, '\x1b[2J\x1b[H\x1b[?25l\x1b[38;2;0;0;60;48;2;0;0;0m████MMMM\x1b[0m')
+    const { w, h } = await size(page)
+    return page.evaluate(([w, h]) => {
+      const copy = document.createElement('canvas')
+      const { screen } = window.demo.view
+      copy.width = screen.width
+      copy.height = screen.height
+      const context = copy.getContext('2d')!
+      context.drawImage(screen, 0, 0)
+      const most = (x: number) => {
+        const { data } = context.getImageData(x, 0, 4 * w!, h!)
+        let most = 0
+        for (let i = 0; i < data.length; i += 4) most = Math.max(most, data[i]! + data[i + 1]! + data[i + 2]!)
+        return most
+      }
+      return [most(0), most(4 * w!)]
+    }, [w, h])
+  }
+  const [block, text] = await colors(1)
+  expect(block).toBe(60)
+  expect(text).toBeLessThanOrEqual(62)
+  const [still, clear] = await colors(4.5)
+  expect(still).toBe(60)
+  expect(clear).toBeGreaterThan(250)
+})
+
+test('a page can put in a picture of another size, select in it, and show a cursor without a field', async ({ page }) => {
+  await open(page)
+  const got = await page.evaluate(async () => {
+    const { view } = window.demo
+    const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    view.write('old line\r\n'.repeat(200))
+    await frame()
+    view.replace(46, 20, new TextEncoder().encode('above\r\n'.repeat(30) + 'two words here'))
+    await frame()
+    const box = view.screen.getBoundingClientRect()
+    const { width, height } = view.cell
+    const at = (row: number, col: number): [number, number] => [box.left + (col + 0.5) * width, box.top + (row + 0.5) * height]
+    const word = view.selectAt(...at(19, 5), 'word')
+    const first = view.selectedText()
+    const end = view.moveSelection('to', ...at(19, 13))
+    const more = view.selectedText()
+    const other = view.moveSelection('to', ...at(19, 0))
+    const back = view.selectedText()
+    return { size: [view.cols, view.rows], history: view.info.history, word, first, end, more, other, back, selected: view.selected }
+  })
+  expect(got).toEqual({
+    size: [46, 20], history: 11, word: true, first: 'words', end: 'to', more: 'words here', other: 'from', back: 'two w',
+    selected: { from: { row: 19, col: 0 }, to: { row: 19, col: got.selected!.to.col } },
+  })
+})

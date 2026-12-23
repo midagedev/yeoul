@@ -28,6 +28,8 @@ export interface Settings {
   cursorBlink: boolean
   /** Bold text in one of the first eight colours has the bright one. */
   boldIsBright: boolean
+  /** Text has at least this contrast to what is behind it, from 1 (the colours as they are) to 21, and faint text can be read. */
+  contrast: number
   /** On a Mac: Option is Alt and types no special characters. */
   optionIsMeta: boolean
   /** Rows for each notch of a wheel. */
@@ -57,6 +59,7 @@ const DEFAULTS: Settings = {
   cursorShape: 'block',
   cursorBlink: false,
   boldIsBright: true,
+  contrast: 1,
   optionIsMeta: false,
   wheelRows: 3,
   interactive: true,
@@ -243,6 +246,7 @@ export class TerminalView {
     this.#ratio = devicePixelRatio || 1
     this.#painter = new Painter(this.#context, this.#measure(), readTheme(this.settings.theme))
     this.#painter.boldIsBright = this.settings.boldIsBright
+    this.#painter.least = this.settings.contrast
     this.#engine = this.#makeEngine(this.settings.cols, this.settings.rows)
     this.#info = this.#engine.info()
     this.#input = new TextInput(field, {
@@ -397,6 +401,32 @@ export class TerminalView {
     this.#field.blur()
   }
 
+  /**
+   * For a page that brings its own field: whether the cursor is drawn as that of a terminal in use. The program isn't told.
+   */
+  setActive(on: boolean): void {
+    if (this.#focused === on) return
+    this.#focused = on
+    if (!on) this.#stopBlinking()
+    this.#schedule()
+  }
+
+  /**
+   * Empties the terminal and writes `data` in another size, as one step: nothing is drawn in between. For a host that sends a
+   * picture of its terminal, with what is above the screen, to go on from.
+   */
+  replace(cols: number, rows: number, data: Uint8Array): void {
+    this.#engine.reset()
+    this.#guard(() => this.#engine.resize(Math.max(2, cols), Math.max(1, rows)))
+    this.#info = this.#engine.info()
+    this.clearSelection()
+    this.#hover = null
+    this.write(data)
+    this.#resizeCanvas()
+    this.#insist = true
+    this.#paint()
+  }
+
   dispose(): void {
     if (this.#disposed) return
     this.#disposed = true
@@ -412,8 +442,9 @@ export class TerminalView {
 
   // Settings.
 
-  setTheme(theme: Theme): void {
+  setTheme(theme: Theme, contrast = this.settings.contrast): void {
     this.settings.theme = theme
+    this.settings.contrast = this.#painter.least = contrast
     this.#painter.colors = readTheme(theme)
     this.#engine.setColors(this.#painter.colors.host)
     this.#allStale = true
@@ -920,6 +951,43 @@ export class TerminalView {
       ;[from, to] = [{ row: from.row, col: left }, { row: to.row, col: right }]
     }
     this.#select({ from, to, block: drag.block })
+  }
+
+  /**
+   * For a page with gestures of its own: selects the word or line under a point of the page, or just that cell. Gives whether
+   * there is something but blank.
+   */
+  selectAt(x: number, y: number, mode: 'cell' | 'word' | 'line'): boolean {
+    const cell = this.#cellAt(x, y)
+    const [from, to] = this.#around({ row: this.#top + cell.row, col: cell.col }, mode)
+    this.#select({ from, to, block: false })
+    return this.selectedText().trim() !== ''
+  }
+
+  /** Moves the end of the selection that is nearer to its `end` to a point of the page. The two may change places. */
+  moveSelection(end: 'from' | 'to', x: number, y: number): 'from' | 'to' {
+    const selection = this.#selection
+    if (!selection) return end
+    const cell = this.#cellAt(x, y)
+    const point = { row: this.#top + cell.row, col: cell.col }
+    const other = end === 'from' ? selection.to : selection.from
+    const isFirst = point.row < other.row || (point.row === other.row && point.col < other.col)
+    this.#select({ from: isFirst ? point : other, to: isFirst ? other : point, block: false })
+    return isFirst ? 'from' : 'to'
+  }
+
+  /** Where the selection begins and ends, as rows and columns of the view. A row can be above or below it. */
+  get selected(): { from: { row: number; col: number }; to: { row: number; col: number } } | null {
+    if (!this.#selection) return null
+    const { from, to } = this.#selection
+    const place = (point: Point) => ({ row: point.row - this.#top, col: point.col })
+    return { from: place(from), to: place(to) }
+  }
+
+  /** The cell under a point of the page, or the nearest. */
+  cellAt(x: number, y: number): { row: number; col: number } {
+    const { row, col } = this.#cellAt(x, y)
+    return { row, col }
   }
 
   // Links.
