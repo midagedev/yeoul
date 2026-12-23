@@ -91,15 +91,6 @@ impl Params {
         usize::from(self.get(index).max(1))
     }
 
-    /// All digits of a parameter at once, like [`Params::digit`] with each of them.
-    fn number(&mut self, value: u16) {
-        if !self.full {
-            let len = self.len.max(1);
-            self.values[len - 1] = value;
-            self.len = len;
-        }
-    }
-
     /// The index after the last subparameter of the parameter at `start`.
     pub(crate) fn group_end(&self, start: usize) -> usize {
         let mut end = start + 1;
@@ -170,6 +161,8 @@ pub(crate) trait Actions {
     fn escape(&mut self, intermediates: &[u8], last: u8);
     /// A control sequence. `private` is one of `<=>?`, or 0.
     fn csi(&mut self, private: u8, params: &Params, intermediates: &[u8], last: u8);
+    /// SGR 0, which ends most colours, as a call of its own.
+    fn plain(&mut self);
     /// An OSC string without its controls. `cut` says that more came than was kept.
     /// `bell` says that BEL ended it, not ESC.
     fn osc(&mut self, text: &[u8], cut: bool, bell: bool);
@@ -251,35 +244,47 @@ impl Parser {
     }
 
     pub(crate) fn feed<A: Actions>(&mut self, actions: &mut A, bytes: &[u8]) {
-        let mut at = 0;
-        while at < bytes.len() {
+        let mut rest = bytes;
+        while let [first, ..] = rest {
             if matches!(self.state, State::Ground) && self.partial.missing == 0 {
-                let used = match bytes[at] {
-                    0x1b => self.whole_csi(actions, &bytes[at..]),
-                    0x20.. => actions.print(&bytes[at..]),
-                    0x0d if matches!(bytes[at..], [_, 0x0a, ..]) => {
+                let used = match *first {
+                    0x1b => match rest {
+                        [_, b'[', b'm', ..] => {
+                            self.clear();
+                            actions.plain();
+                            3
+                        }
+                        [_, b'[', b'0', b'm', ..] => {
+                            self.clear();
+                            self.params.len = 1;
+                            actions.plain();
+                            4
+                        }
+                        _ => self.whole_csi(actions, rest),
+                    },
+                    0x20.. => actions.print(rest),
+                    0x0d if matches!(rest, [_, 0x0a, ..]) => {
                         actions.new_line();
-                        at += 2;
-                        continue;
+                        2
                     }
                     control => {
                         actions.control(control);
-                        at += 1;
-                        continue;
+                        1
                     }
                 };
                 if used > 0 {
-                    at += used;
+                    rest = &rest[used..];
                     continue;
                 }
             } else if matches!(self.state, State::File | State::Sixel | State::Graphics) {
-                at += self.picture(&bytes[at..]);
-                if at == bytes.len() {
-                    return;
+                let used = self.picture(rest);
+                if used > 0 {
+                    rest = &rest[used..];
+                    continue;
                 }
             }
-            self.byte(actions, bytes[at]);
-            at += 1;
+            self.byte(actions, *first);
+            rest = &rest[1..];
         }
     }
 
@@ -295,7 +300,7 @@ impl Parser {
     }
 
     /// Runs the control sequence that `bytes` starts with and returns its length, if all of it is there and it has
-    /// nothing but parameters. Otherwise 0, and nothing has changed: [`Parser::byte`] takes any sequence.
+    /// nothing but parameters, no more than are kept. Otherwise 0: [`Parser::byte`] takes any sequence, and starts anew.
     fn whole_csi<A: Actions>(&mut self, actions: &mut A, bytes: &[u8]) -> usize {
         let [0x1b, b'[', after @ ..] = bytes else {
             return 0;
@@ -306,30 +311,44 @@ impl Parser {
             private = *first;
             rest = more;
         }
-        self.params.clear();
+        let whole = rest.len();
+        // The parameter that is being read, and how many are before it. In locals, as this runs for each byte.
+        let mut value = 0u64;
+        let mut index = 0;
+        let mut colons = 0u32;
         while let [byte, more @ ..] = rest {
-            rest = more;
-            match *byte {
-                b'0'..=b'9' => {
-                    let mut value = u32::from(*byte - b'0');
-                    while let [digit @ b'0'..=b'9', more @ ..] = rest {
-                        // It fits, as the value before has 16 bits.
-                        let digit = u32::from(*digit - b'0');
-                        value = value.wrapping_mul(10).wrapping_add(digit).min(0xffff);
-                        rest = more;
-                    }
-                    self.params.number(value as u16);
-                }
-                b':' | b';' => self.params.separator(*byte == b':'),
+            let byte = *byte;
+            let digit = u64::from(byte).wrapping_sub(u64::from(b'0'));
+            if digit < 10 {
+                // It fits, as the value before has 16 bits.
+                value = value.wrapping_mul(10).wrapping_add(digit).min(0xffff);
+                rest = more;
+                continue;
+            }
+            let Some(place) = self.params.values.get_mut(index) else {
+                return 0;
+            };
+            *place = value as u16;
+            match byte {
+                b';' => {}
+                // After the last one that is kept this is lost, but then so is all the rest.
+                b':' => colons |= 2u32.wrapping_shl(index as u32),
                 0x40..=0x7e => {
+                    // Without a single byte before the last one there is no parameter.
+                    self.params.len = if rest.len() == whole { 0 } else { index + 1 };
+                    self.params.colons = colons;
                     // As if it had come byte by byte.
                     self.private = private;
                     self.intermediates = Intermediates::new();
-                    actions.csi(private, &self.params, &[], *byte);
-                    return bytes.len() - rest.len();
+                    self.params.full = false;
+                    actions.csi(private, &self.params, &[], byte);
+                    return bytes.len() - more.len();
                 }
                 _ => return 0,
             }
+            index += 1;
+            value = 0;
+            rest = more;
         }
         0
     }
@@ -369,6 +388,11 @@ impl Parser {
 
     fn enter_escape(&mut self) {
         self.state = State::Escape;
+        self.clear();
+    }
+
+    /// Forgets the last sequence.
+    fn clear(&mut self) {
         self.private = 0;
         self.params.clear();
         self.intermediates = Intermediates::new();
@@ -616,6 +640,12 @@ mod tests {
         }
 
         fn csi(&mut self, private: u8, params: &Params, intermediates: &[u8], last: u8) {
+            if matches!(
+                (private, params.all(), intermediates, last),
+                (0, [] | [0], [], b'm')
+            ) {
+                return self.plain();
+            }
             let mut text = String::new();
             for index in 0..params.len() {
                 if index > 0 {
@@ -631,6 +661,10 @@ mod tests {
                 "<CSI {private} {text} {intermediates:?} {}>",
                 char::from(last)
             ));
+        }
+
+        fn plain(&mut self) {
+            self.0.push_str("<plain>");
         }
 
         fn osc(&mut self, text: &[u8], cut: bool, bell: bool) {
@@ -688,7 +722,7 @@ mod tests {
         );
         assert_eq!(log(b"\xc0\xaf"), "\u{fffd}\u{fffd}");
         assert_eq!(log(b"\xed\xa0\x80"), "\u{fffd}\u{fffd}\u{fffd}");
-        assert_eq!(log(b"\xe2\x82\x1b[m"), "\u{fffd}<CSI 0  [] m>");
+        assert_eq!(log(b"\xe2\x82\x1b[m"), "\u{fffd}<plain>");
         assert_eq!(log(b"\xe2\x82\n"), "\u{fffd}<0a>");
     }
 
@@ -708,7 +742,7 @@ mod tests {
 
     #[test]
     fn sequences() {
-        assert_eq!(log(b"\x1b[m\x1b[;m"), "<CSI 0  [] m><CSI 0 0;0 [] m>");
+        assert_eq!(log(b"\x1b[m\x1b[;m"), "<plain><CSI 0 0;0 [] m>");
         assert_eq!(log(b"\x1b[38:2::1:2:3;4m"), "<CSI 0 38:2:0:1:2:3;4 [] m>");
         assert_eq!(log(b"\x1b[?25$p"), "<CSI 63 25 [36] p>");
         assert_eq!(log(b"\x1b[99999A"), "<CSI 0 65535 [] A>");
@@ -730,13 +764,13 @@ mod tests {
             "<OSC 0;제목 ST><ESC [] \\>x"
         );
         // Another sequence ends it, and CAN drops it.
-        assert_eq!(log(b"\x1b]0;a\x1b[mx"), "<OSC 0;a ST><CSI 0  [] m>x");
+        assert_eq!(log(b"\x1b]0;a\x1b[mx"), "<OSC 0;a ST><plain>x");
         assert_eq!(log(b"\x1b]0;a\x18x\x1b]b\x07"), "<18>x<OSC b>");
         assert_eq!(log("\x1bPq\x07한\n\x1b\\x".as_bytes()), "<ESC [] \\>x");
         assert_eq!(log(b"\x1b_Gi=1\x18x"), "<18>x");
         // Of DCS strings, only two kinds.
         assert_eq!(log(b"\x1bP$q\nm\x07\x1b\\x"), "<DCS $qm><ESC [] \\>x");
-        assert_eq!(log(b"\x1bP+q41;42\x1b[m"), "<DCS +q41;42><CSI 0  [] m>");
+        assert_eq!(log(b"\x1bP+q41;42\x1b[m"), "<DCS +q41;42><plain>");
         assert_eq!(log(b"\x1bP$qm\x18x"), "<18>x");
         assert_eq!(
             log(b"\x1bP$\x1b\\\x1bP1$qm\x1b\\x"),
@@ -757,7 +791,7 @@ mod tests {
             log(b"\x1bPq#1~-\x07\x1b\\"),
             "<sixel #1~- false><ESC [] \\>"
         );
-        assert_eq!(log(b"\x1bP0;1;0q~\x1b[m"), "<sixel ~ false><CSI 0  [] m>");
+        assert_eq!(log(b"\x1bP0;1;0q~\x1b[m"), "<sixel ~ false><plain>");
         // Not only numbers before the `q`, or too many.
         assert_eq!(
             log(b"\x1bP1$q~\x1b\\\x1bP1;1|q\x1b\\"),

@@ -62,6 +62,8 @@ that every byte goes through, brought it nearer and cost `rustc` nothing:
   `rotate_left(1)`, but Rattle's copies a row onto itself. A part of the screen, such as all but a status line, scrolls with
   `remove` and `insert`, which move the fewer rows; `rotate_left` on a slice took twice as long there, and `swap` too.
 - **A few bytes come one by one, and nothing isn't copied.** A call that copies takes Rattle about 100 instructions, even for none.
+- **What nearly all input does is a call of its own**, such as SGR 0 and CR LF, found by its bytes before anything is parsed.
+- **An index into an array and its end are one check**, with `get_mut` and an `else` that leaves.
 - **What is rare has a function of its own** (`close_block`, `push_spread`), so that the frequent way has a small frame.
 
 Measure before using one of them somewhere else: a digit test by `wrapping_sub` and two characters at a time gave nothing, or

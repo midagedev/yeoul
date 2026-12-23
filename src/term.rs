@@ -2034,6 +2034,11 @@ impl Actions for Screen {
         }
     }
 
+    fn plain(&mut self) {
+        let pen = &mut self.cursor_mut().pen;
+        *pen = pen.plain();
+    }
+
     fn osc(&mut self, text: &[u8], cut: bool, bell: bool) {
         let end = text.iter().position(|&byte| byte == b';');
         let (command, rest) = text.split_at(end.unwrap_or(text.len()));

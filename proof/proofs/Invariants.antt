@@ -495,16 +495,14 @@ parser-impl-Params-group_end = record {
 
 abbrev pub parser-impl-Parser-whole_csi {𝓁} : (generics : _) → parser-impl-Parser-whole_csi-given {𝓁, _} generics
 parser-impl-Parser-whole_csi generics = record {
-  loop-rest = λ now. (length now.rest.now ≤ length now.bytes.now) × (length now.self.old.string ≤ 16777216);
+  loop-rest = λ now. (length now.rest.now ≤ length now.bytes.now) × (length now.self.old.string ≤ 16777216) × (now.value ≤ 65535);
   loop-rest-measure = λ now. length now.rest;
-  loop-rest-then-byte-le57 = λ now. (length now.rest.now ≤ length now.rest-initial.now) × (now.value ≤ 65535);
-  loop-rest-then-byte-le57-measure = λ now. length now.rest;
 }
 
 abbrev pub parser-impl-Parser-feed {𝓁} : (generics : _) → parser-impl-Parser-feed-given {𝓁, _} generics
 parser-impl-Parser-feed generics = record {
-  loop-at = λ now. (now.at ≤ length now.bytes.now) × (length now.self.old.string ≤ 16777216) × generics.A-Actions.good now.actions.old;
-  loop-at-measure = λ now. length now.bytes - now.at;
+  loop-rest = λ now. (length now.self.old.string ≤ 16777216) × (now.self.old.params.len ≤ 32) × generics.A-Actions.good now.actions.old;
+  loop-rest-measure = λ now. length now.rest;
 }
 
 abbrev pub sgr-apply {𝓁} : sgr-apply-given {𝓁, _}

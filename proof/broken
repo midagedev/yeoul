@@ -38,7 +38,8 @@ read@@run.end().min(self.cols)@@run.end()
 # Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
 parser@@if index >= MAX_PARAMS {@@if index > MAX_PARAMS {
 parser@@.min(0xffff);@@;
-parser@@at += used;@@at += used + 1;
+parser@@rest = &rest[1..];@@rest = &rest[2..];
+parser@@{ index + 1 };@@{ index + 2 };
 parser@@MAX_PICTURE.saturating_sub(self.string.len())@@MAX_PICTURE
 parser@@if self.len == MAX_INTERMEDIATES {@@if self.len > MAX_INTERMEDIATES {
 sgr@@if at >= params.len() {@@if at > params.len() {
