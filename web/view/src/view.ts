@@ -1,6 +1,7 @@
 // A terminal in an element of a page.
 
 import { Pictures, toBlob, type Shown } from './pictures'
+import { Beyond } from './beyond'
 import { Engine, RUN, cellText, type EngineModule, type Info, type RowData } from './engine'
 import { Metrics } from './font'
 import { TextInput } from './input'
@@ -490,6 +491,42 @@ export class TerminalView {
     this.#schedule()
   }
 
+  /**
+   * So many rows more above and below the screen while the view is in the scrollback. They lie outside the element, which has
+   * to be in one that shows them; the terminal's size stays. Pictures aren't in them.
+   */
+  setBeyond(above: number, below: number): void {
+    if ((this.#beyond?.above ?? 0) === above && (this.#beyond?.below ?? 0) === below) return
+    this.#beyond?.remove()
+    this.#beyond = above || below ? new Beyond(this.element, this.#painter, above, below) : null
+    this.element.style.overflow = this.#beyond ? 'visible' : 'hidden'
+    this.#allStale = true
+    this.#schedule()
+  }
+
+  #beyond: Beyond | null = null
+  #beyondKey = ''
+
+  #beyondRows(): [number, number] {
+    return this.#beyond?.rows(this.#info) ?? [0, 0]
+  }
+
+  #drawBeyond(changed: boolean): void {
+    if (!this.#beyond) return
+    const { cols, rows, history, frame } = this.#info
+    const key = `${this.#top} ${frame.offset} ${cols} ${rows}`
+    if (!changed && key === this.#beyondKey) return
+    this.#beyondKey = key
+    this.#beyond.draw(this.#painter, this.#engine, { cols, rows, history, offset: frame.offset }, this.#placed(), this.#ratio, (line, cols) => ({
+      selection: this.#selected(line + frame.offset, cols),
+      link: this.#linked(line + frame.offset, cols),
+      cursor: null,
+      draft: null,
+      pictures: [],
+      marks: this.#marks.get(this.#top + line + frame.offset) || [],
+    }))
+  }
+
   setScreenReader(on: boolean): void {
     this.settings.screenReader = on
     if (on === (this.#reader !== null)) return
@@ -630,6 +667,7 @@ export class TerminalView {
       if (this.#reader) this.#read(at, row)
     }
     engine.drawn()
+    this.#drawBeyond(drawn.length > 0)
     if (this.settings.markLinks && drawn.length) this.#markSoon()
     this.#stale.clear()
     this.#allStale = false
@@ -687,7 +725,8 @@ export class TerminalView {
   /** The line that a row of the view belongs to. */
   lineOn(row: number): { text: string; cells: number[]; row: number; rows: number } | null {
     const top = this.#lineOf(this.#top)
-    if (row < 0 || row >= this.#info.rows) return null
+    const [above, below] = this.#beyondRows()
+    if (row < -above || row >= this.#info.rows + below) return null
     const line = readLine(this.#engine, top + row, this.#info.cols)
     return line && { text: line.text, cells: line.cells, row: line.row - top, rows: line.rows }
   }
@@ -939,8 +978,9 @@ export class TerminalView {
     const across = ((x - box.left) / box.width) * cols
     const down = ((y - box.top) / box.height) * rows
     const col = Math.min(Math.max(Math.floor(across), 0), cols - 1)
-    const row = Math.min(Math.max(Math.floor(down), 0), rows - 1)
-    const inside = across >= 0 && across < cols && down >= 0 && down < rows
+    const [above, below] = this.#beyondRows()
+    const row = Math.min(Math.max(Math.floor(down), -above), rows + below - 1)
+    const inside = across >= 0 && across < cols && down >= -above && down < rows + below
     return { row, col, half: across - col >= 0.5, inside }
   }
 
@@ -1144,11 +1184,12 @@ export class TerminalView {
       else all.push([start, end])
       found.set(number, all)
     }
-    for (let at = 0; at < rows; ) {
+    const [above, below] = this.#beyondRows()
+    for (let at = -above; at < rows + below; ) {
       const line = readLine(this.#engine, this.#lineOf(this.#top + at), cols)
       if (!line) break
       const first = at + line.row - this.#lineOf(this.#top + at)
-      for (let n = Math.max(0, first); n < Math.min(rows, first + line.rows); n++) {
+      for (let n = Math.max(-above, first); n < Math.min(rows + below, first + line.rows); n++) {
         const runs = this.#engine.read(this.#lineOf(this.#top + n))?.runs ?? []
         for (let i = 0; i < runs.length; i += RUN) if (runs[i + 4]! >>> 16) add(n, i ? runs[i - RUN]! : 0, runs[i]!)
       }
@@ -1158,7 +1199,7 @@ export class TerminalView {
           if (!range) continue
           for (let n = Math.floor(range[0] / cols); n * cols < range[1]; n++) {
             const [row, start, end] = [first + n, Math.max(0, range[0] - n * cols), Math.min(cols, range[1] - n * cols)]
-            if (row >= 0 && row < rows) add(row, start, end)
+            if (row >= -above && row < rows + below) add(row, start, end)
           }
         }
       }
@@ -1167,12 +1208,13 @@ export class TerminalView {
     const old = this.#marks
     this.#marks = found
     let changed = false
-    for (let at = 0; at < rows; at++) {
+    for (let at = -above; at < rows + below; at++) {
       const [was, is] = [old.get(this.#top + at) ?? [], found.get(this.#top + at) ?? []]
       // Also those that lost their lines when they changed.
       if (is.length === 0 && was.length === 0) continue
       if (String(was) === String(is) && !this.#unmarked.has(this.#top + at)) continue
-      this.#stale.add(at)
+      if (at >= 0 && at < rows) this.#stale.add(at)
+      else this.#beyondKey = ''
       changed = true
     }
     this.#unmarked.clear()
