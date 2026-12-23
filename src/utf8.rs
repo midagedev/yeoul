@@ -97,7 +97,7 @@ fn fit_any(bytes: &[u8], room: usize, ascii: usize) -> (usize, usize) {
             } else {
                 table_width(point)
             };
-            if width == 0 || cols + width > room {
+            if width == 0 || width > room - cols {
                 break;
             }
             len += 3;
@@ -105,8 +105,8 @@ fn fit_any(bytes: &[u8], room: usize, ascii: usize) -> (usize, usize) {
             continue;
         }
         if bytes[len] < 0x80 {
-            let end = bytes.len().min(len + room - cols);
-            let run = ascii_run(&bytes[len..end]);
+            let rest = &bytes[len..];
+            let run = ascii_run(&rest[..rest.len().min(room - cols)]);
             if run == 0 {
                 break;
             }
@@ -118,7 +118,7 @@ fn fit_any(bytes: &[u8], room: usize, ascii: usize) -> (usize, usize) {
             break;
         };
         let width = char_width(ch);
-        if width == 0 || cols + width > room {
+        if width == 0 || width > room - cols {
             break;
         }
         len += size;

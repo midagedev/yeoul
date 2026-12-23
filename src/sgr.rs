@@ -53,7 +53,8 @@ pub(crate) fn describe(pen: Pen) -> String {
             text.push_str(code);
         }
     }
-    for (color, first) in [(pen.fg, 30), (pen.bg, 40), (pen.underline, 50)] {
+    for (color, first) in [(pen.fg, 30u8), (pen.bg, 40), (pen.underline, 50)] {
+        let first = u32::from(first);
         let _ = match color {
             Color::Default => Ok(()),
             Color::Indexed(index @ 0..8) if first < 50 => {

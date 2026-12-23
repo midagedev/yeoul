@@ -1,0 +1,2 @@
+fn after_semicolons(params: &Params, start: usize) -> (Option<Color>, usize)
+    ensures { start ≤ result.1 }

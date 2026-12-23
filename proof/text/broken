@@ -1,0 +1,6 @@
+# Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
+utf8@@run += 8;@@run += 9;
+utf8@@trailing_zeros() as usize / 8@@trailing_zeros() as usize
+utf8@@len += 3;@@len += 4;
+utf8@@rest.len().min(room - cols)@@room - cols
+width@@point < COMMON as u32@@point < COMMON as u32 * 2

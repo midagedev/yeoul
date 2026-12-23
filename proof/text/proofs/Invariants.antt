@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.yeoul.crate.given use
+    utf8-ascii_run-given,
+    utf8-fit_any-given,
+    utf8-last_of_any-given,
+    width-set-given
+from RattleGenerated.Prelude use length, ⊤
+
+abbrev pub utf8-ascii_run {𝓁} : utf8-ascii_run-given {𝓁, _}
+utf8-ascii_run = record {
+  loop-a = λ now. now.run ≤ length now.bytes.now;
+  loop-a-measure = λ now. length now.bytes - now.run;
+  loop-run = λ now. now.run ≤ length now.bytes.now;
+  loop-run-measure = λ now. length now.bytes - now.run;
+}
+
+abbrev pub utf8-last_of_any {𝓁} : utf8-last_of_any-given {𝓁, _}
+utf8-last_of_any = record {
+  loop-start = λ now. now.start < length now.text.now;
+  loop-start-measure = λ now. now.start;
+}
+
+abbrev pub utf8-fit_any {𝓁} : utf8-fit_any-given {𝓁, _}
+utf8-fit_any = record {
+  loop-len = λ now. (now.len ≤ length now.bytes.now) × (now.cols ≤ now.room);
+  loop-len-measure = λ now. length now.bytes - now.len;
+}
+
+abbrev pub width-set {𝓁} : width-set-given {𝓁, _}
+width-set = record {
+  loop-at = λ now. now.at ≤ length now.table.now;
+  loop-at-measure = λ now. length now.table - now.at;
+  loop-point = λ now. ⊤;
+  loop-point-measure = λ now. now.last + 1 - now.point;
+}
