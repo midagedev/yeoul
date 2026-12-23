@@ -226,8 +226,14 @@ fn least(read: impl Fn()) -> f64 {
     least
 }
 
-/// Resident memory of this process in KiB. Linux only.
+/// Resident memory of this process in KiB, from `/proc` or, where there is none, from `ps`.
 fn resident() -> u64 {
+    if !Path::new("/proc/self/status").exists() {
+        let id = std::process::id().to_string();
+        let output = Command::new("ps").args(["-o", "rss=", "-p", &id]).output();
+        let text = String::from_utf8_lossy(&output.expect("ps").stdout).into_owned();
+        return text.trim().parse().expect("a number");
+    }
     let status = std::fs::read_to_string("/proc/self/status").expect("/proc/self/status");
     let line = status.lines().find(|line| line.starts_with("VmRSS:"));
     line.and_then(|line| line.split_whitespace().nth(1))
