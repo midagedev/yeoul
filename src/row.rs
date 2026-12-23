@@ -203,11 +203,7 @@ impl Line {
     /// The text of a row that isn't spread out, without the spaces at its end.
     #[inline]
     pub(crate) fn kept_text(&self) -> &[u8] {
-        let mut text = &self.text[..];
-        while let [more @ .., b' '] = text {
-            text = more;
-        }
-        text
+        utf8::without_spaces(&self.text)
     }
 
     /// The runs of such a row, without the last one if it has the default style.
@@ -400,6 +396,11 @@ impl Line {
             end -= 1;
         }
         end.max(self.marked()).min(self.cols)
+    }
+
+    /// Whether the row is as [`Line::blank`] makes it.
+    pub(crate) fn is_new(&self) -> bool {
+        self.used == 0 && !self.spread && !self.wrapped && !self.pushed_wide
     }
 
     /// Whether nothing is in the row, not even spaces that ran on into the next one.

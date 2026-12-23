@@ -407,10 +407,7 @@ impl Grid {
 
     /// Moves the rows up to `bottom` up by one. The top one goes to the scrollback, and its memory to the blank one.
     fn scroll_row(&mut self, bottom: usize, style: Style) {
-        if self.history.len() == self.max_history {
-            self.history.drop_first();
-            self.dropped = self.dropped.saturating_add(1);
-        }
+        self.make_history_room();
         let at = self.place(0);
         let line = &mut self.screen[at];
         self.history.push(line);
@@ -419,6 +416,35 @@ impl Grid {
             self.next_first();
         } else {
             self.part_to_end(0, bottom);
+        }
+    }
+
+    /// Whether [`Grid::pass_line`] does as if the line had been in the last row: that is blank, and what leaves the
+    /// screen is kept.
+    pub(crate) fn can_pass(&self) -> bool {
+        self.max_history > 0
+            && self.pictures.is_empty()
+            && self.screen[self.place(self.rows - 1)].is_new()
+    }
+
+    /// Moves all rows but the last one, which is blank, to the scrollback, and the cursor to the first.
+    pub(crate) fn pass_screen(&mut self) {
+        self.scroll_up(0, self.rows, self.rows - 1, Style::default());
+        self.cursor.row = 0;
+    }
+
+    /// Adds a row of text in the default style to the scrollback.
+    pub(crate) fn pass_line(&mut self, text: &[u8]) {
+        self.make_history_room();
+        self.history.push_text(text);
+    }
+
+    /// Drops the oldest row of the scrollback if that is full.
+    #[inline]
+    fn make_history_room(&mut self) {
+        if self.history.len() == self.max_history {
+            self.history.drop_first();
+            self.dropped = self.dropped.saturating_add(1);
         }
     }
 

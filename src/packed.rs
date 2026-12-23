@@ -185,6 +185,16 @@ impl History {
         self.end_row(line.wrapped, line.pushed_wide, clusters);
     }
 
+    /// Adds a row of text in the default style.
+    pub(crate) fn push_text(&mut self, text: &[u8]) {
+        let text = utf8::without_spaces(text);
+        if !text.is_empty() {
+            utf8::append(&mut self.text, text);
+        }
+        self.keep_short();
+        self.end_row(false, false, false);
+    }
+
     /// Adds the text and the runs of a row that is spread out. Returns whether it has cells that [`ONE`] or [`TWO`] marks.
     fn push_spread(&mut self, line: &Line) -> bool {
         self.push_runs(&line.styles[..line.used]);
@@ -263,6 +273,7 @@ impl History {
     }
 
     /// Drops the oldest row, if there is one.
+    #[inline]
     pub(crate) fn drop_first(&mut self) {
         if self.is_empty() {
             return;

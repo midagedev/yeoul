@@ -9,6 +9,9 @@ struct Screen
 fn fit_tabs(tabs: &mut Vec<bool>, cols: usize)
     ensures { length tabs.new ≡ cols }
 
+fn whole_line(bytes: &[u8], cols: usize) -> Option<(&[u8], &[u8])>
+    ensures { elim result [ None ↦ ⊤ | Some pair ↦ length pair.1.now + 2 ≤ length bytes.now ] }
+
 every &self of impl Screen
     requires { specs.Good self.now }
 

@@ -16,6 +16,7 @@ packed@@let kept = ROWS - 1;@@let kept = ROWS;
 packed@@self.full.get(index / ROWS)@@self.full.get(index / ROWS + 1)
 packed@@self.text.len() <= u32::MAX as usize && @@
 packed@@width > cols - col@@width > cols
+packed@@let text = utf8::without_spaces(text);@@let text = &text[1..];
 packed@@let gone = if self.full.is_empty() { self.gone } else { 0 };@@let gone = self.gone;
 packed@@if self.rows.len() < ROWS - 1 {@@if self.rows.len() < ROWS {
 image@@self.part(to..end, left..right)@@self.part(to..end + 1, left..right)
@@ -30,6 +31,7 @@ grid@@if count < bottom - top - step {@@if count <= bottom - top - step {
 grid@@saturating_sub(up).min(rows - 1)@@saturating_sub(up)
 grid@@cursor.col = cursor.col.min(cols - 1);@@cursor.col = cursor.col.min(cols);
 grid@@            self.cursor.row += 1;@@            self.cursor.row += 2;
+grid@@        self.cursor.row = 0;@@        self.cursor.row = self.rows;
 grid@@            line.set_width(cols);@@            line.set_width(cols + 1);
 grid@@while self.screen.len() < self.rows {@@while self.screen.len() + 1 < self.rows {
 reflow@@if self.screen.len() >= rows@@if self.screen.len() > rows
@@ -108,3 +110,4 @@ term@@single_shift = Some(3)@@single_shift = Some(4)
 graphics@@self.scroll_up(self.top, count);@@self.scroll_up(self.bottom, count);
 graphics@@!hidden.pictures.forget_one(None) && !shown.pictures.forget_one(kept)@@self.modes.insert
 graphics@@rows.saturating_sub(cut)@@rows.saturating_add(cut)
+term@@[b'\r', b'\n', more @ ..] => Some((text, more)),@@[b'\r', b'\n', ..] => Some((text, bytes)),

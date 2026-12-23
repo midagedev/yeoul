@@ -311,6 +311,18 @@ fn copies(one: &[u8]) -> [u8; 256] {
     out
 }
 
+/// The line that `bytes` start with and what comes after its CR and LF, if it is nothing but printable ASCII in at most
+/// `cols` columns.
+#[inline]
+fn whole_line(bytes: &[u8], cols: usize) -> Option<(&[u8], &[u8])> {
+    let len = utf8::ascii_run(&bytes[..bytes.len().min(cols)]);
+    let (text, after) = bytes.split_at(len);
+    match after {
+        [b'\r', b'\n', more @ ..] => Some((text, more)),
+        _ => None,
+    }
+}
+
 /// Gives new columns the tab stops that a terminal starts with.
 fn fit_tabs(tabs: &mut Vec<bool>, cols: usize) {
     tabs.truncate(cols);
@@ -1015,6 +1027,19 @@ impl Screen {
             && !cursor.pending_wrap
             && cursor.single_shift.is_none()
             && matches!(cursor.charsets[cursor.active_charset], Charset::Ascii)
+    }
+
+    /// Whether lines of ASCII could go to the scrollback without being on the screen first. After a line feed they can if
+    /// the cursor is in the last row and that is blank, all rows scroll, and the text would have the default style.
+    fn can_pass(&self) -> bool {
+        let grid = self.grid();
+        grid.cursor.row + 1 == self.rows
+            && self.top == 0
+            && self.bottom == self.rows
+            && !self.is_split()
+            && self.is_plain()
+            && Style::new(grid.cursor.pen).is_default()
+            && grid.can_pass()
     }
 
     /// The character that `ch` stands for in the set in use.
@@ -1964,6 +1989,36 @@ impl Actions for Screen {
         self.cluster = None;
         self.carriage_return();
         self.index();
+    }
+
+    fn pass_lines(&mut self, bytes: &[u8]) -> (usize, usize) {
+        // With this much there are enough lines, however long they are.
+        if bytes.len() / (self.cols + 2) < self.rows || !self.can_pass() {
+            return (0, 0);
+        }
+        // This is as many lines ahead as the screen has rows, so there are enough to push out the one at `rest`.
+        let mut ahead = bytes;
+        for _ in 0..self.rows {
+            let Some((_, more)) = whole_line(ahead, self.cols) else {
+                return (0, bytes.len() - ahead.len());
+            };
+            ahead = more;
+        }
+        self.grid_mut().pass_screen();
+        let cols = self.cols;
+        let mut rest = bytes;
+        while let Some((text, more)) = whole_line(rest, cols) {
+            self.grid_mut().pass_line(text);
+            if !text.is_empty() {
+                self.last_printed = utf8::last(text);
+            }
+            rest = more;
+            let Some((_, more)) = whole_line(ahead, cols) else {
+                break;
+            };
+            ahead = more;
+        }
+        (bytes.len() - rest.len(), bytes.len() - ahead.len())
     }
 
     fn control(&mut self, byte: u8) {

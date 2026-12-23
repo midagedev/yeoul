@@ -65,6 +65,9 @@ packed-impl-History-take_last-invariant_of-self known = grind rows
 pub packed-impl-History-push-invariant_of-self : needs.packed-impl-History-push-invariant_of-self-goal
 packed-impl-History-push-invariant_of-self known = grind rows
 
+pub packed-impl-History-push_text-invariant_of-self : needs.packed-impl-History-push_text-invariant_of-self-goal
+packed-impl-History-push_text-invariant_of-self known = grind rows
+
 pub packed-impl-History-keep_short-returns : needs.packed-impl-History-keep_short-returns-goal
 packed-impl-History-keep_short-returns known = grind rows
 

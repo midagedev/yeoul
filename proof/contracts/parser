@@ -39,6 +39,11 @@ fn new_line(&mut self);
     requires { good self.old }
     ensures { good self.new }
 
+fn pass_lines(&mut self, bytes: &[u8]) -> (usize, usize);
+    requires { good self.old }
+    ensures { good self.new }
+    ensures some { (result.0 ≤ length bytes.now) × (result.1 ≤ length bytes.now) }
+
 fn escape(&mut self, intermediates: &[u8], last: u8);
     requires { good self.old }
     ensures { good self.new }

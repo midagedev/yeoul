@@ -17,6 +17,8 @@ pub(crate) const MAX_STRING: usize = 4096;
 pub(crate) const MAX_COPY: usize = 1 << 20;
 /// The same for a string with a picture.
 pub(crate) const MAX_PICTURE: usize = 16 << 20;
+/// How many bytes later lines that can pass are looked for again, as output with colours may never have them.
+const PASS_AGAIN: usize = 16 << 10;
 /// The most bytes that a sixel string can have before its `q`.
 const MAX_SIXEL_PARAMS: usize = 32;
 
@@ -157,6 +159,9 @@ pub(crate) trait Actions {
     fn control(&mut self, byte: u8);
     /// CR and LF, which end most lines, as one call.
     fn new_line(&mut self);
+    /// Takes the lines at the start of `bytes`, after such a call, that would have left the screen again by the end of
+    /// them. Returns their length and how far it looked.
+    fn pass_lines(&mut self, bytes: &[u8]) -> (usize, usize);
     /// An escape sequence.
     fn escape(&mut self, intermediates: &[u8], last: u8);
     /// A control sequence. `private` is one of `<=>?`, or 0.
@@ -245,6 +250,8 @@ impl Parser {
 
     pub(crate) fn feed<A: Actions>(&mut self, actions: &mut A, bytes: &[u8]) {
         let mut rest = bytes;
+        // Lines that can pass are looked for when no more than this is left.
+        let mut look = usize::MAX;
         while let [first, ..] = rest {
             if matches!(self.state, State::Ground) && self.partial.missing == 0 {
                 let used = match *first {
@@ -265,7 +272,14 @@ impl Parser {
                     0x20.. => actions.print(rest),
                     0x0d if matches!(rest, [_, 0x0a, ..]) => {
                         actions.new_line();
-                        2
+                        let after = &rest[2..];
+                        if after.len() <= look {
+                            let (passed, seen) = actions.pass_lines(after);
+                            look = after.len().saturating_sub(seen.max(PASS_AGAIN));
+                            2 + passed
+                        } else {
+                            2
+                        }
                     }
                     control => {
                         actions.control(control);
@@ -628,6 +642,10 @@ mod tests {
         fn new_line(&mut self) {
             self.control(0x0d);
             self.control(0x0a);
+        }
+
+        fn pass_lines(&mut self, _: &[u8]) -> (usize, usize) {
+            (0, 0)
         }
 
         fn control(&mut self, byte: u8) {

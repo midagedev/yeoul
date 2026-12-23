@@ -61,6 +61,9 @@ that every byte goes through, brought it nearer and cost `rustc` nothing:
 - **Scrolling moves no row.** The screen is a ring with a number for its top row. A `VecDeque` that is full does the same with
   `rotate_left(1)`, but Rattle's copies a row onto itself. A part of the screen, such as all but a status line, scrolls with
   `remove` and `insert`, which move the fewer rows; `rotate_left` on a slice took twice as long there, and `swap` too.
+- **A line that would leave the screen in the same call of `feed` never gets there.** If as many whole lines of ASCII follow as the
+  screen has rows, it goes to the scrollback at once (`pass_lines`). That takes a call with more than a screen of full lines,
+  such as 5 KB for 120 by 40. With anything but ASCII, looking ahead took longer than it saved.
 - **A few bytes come one by one, and nothing isn't copied.** A call that copies takes Rattle about 100 instructions, even for none.
 - **A small function that runs for each word is `#[inline(always)]`.** Rattle goes by the size and not by `#[inline]`, and a
   call that it leaves costs about 25 instructions.

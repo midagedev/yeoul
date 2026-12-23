@@ -165,6 +165,16 @@ fn last_of_any(text: &[u8]) -> Option<char> {
     decode(&text[start..]).map(|(ch, _)| ch)
 }
 
+/// `text` up to the last byte that isn't a space.
+#[inline]
+pub(crate) fn without_spaces(text: &[u8]) -> &[u8] {
+    let mut text = text;
+    while let [more @ .., b' '] = text {
+        text = more;
+    }
+    text
+}
+
 /// Adds `text` to `out`.
 ///
 /// Rattle's copy goes through what is left over from 8 bytes one by one, so its end comes as 16 bytes, some of which the

@@ -17,6 +17,9 @@ pub(crate) fn is_common(bytes: &[u8]) -> bool
 pub(crate) fn append(out: &mut Vec<u8>, text: &[u8])
     ensures { length out.new ≡ length out.old + length text.now }
 
+pub(crate) fn without_spaces(text: &[u8]) -> &[u8]
+    ensures { length result.now ≤ length text.now }
+
 pub(crate) fn push(text: &mut Vec<u8>, ch: char)
     ensures { length text.old ≤ length text.new }
 

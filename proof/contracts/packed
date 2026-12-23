@@ -37,6 +37,11 @@ pub(crate) fn push(&mut self, line: &Line)
         specs.rows self.new.full self.new.rows self.new.gone ≤ specs.rows self.old.full self.old.rows self.old.gone + 1
     }
 
+pub(crate) fn push_text(&mut self, text: &[u8])
+    ensures {
+        specs.rows self.new.full self.new.rows self.new.gone ≤ specs.rows self.old.full self.old.rows self.old.gone + 1
+    }
+
 fn keep_short(&mut self) -> bool
     ensures {
         (self.new.full ≡ self.old.full) × (self.new.rows ≡ self.old.rows) × (self.new.gone ≡ self.old.gone)
