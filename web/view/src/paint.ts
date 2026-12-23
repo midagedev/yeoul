@@ -18,6 +18,8 @@ export type CursorShape = 'block' | 'underline' | 'bar' | 'outline'
 export interface Overlay {
   selection: [number, number] | null
   link: [number, number] | null
+  /** The parts that are links, if the view marks them all. */
+  marks: readonly [number, number][]
   cursor: { col: number; shape: CursorShape } | null
   /** Text of an input method that isn't in the terminal yet. */
   draft: { col: number; text: string } | null
@@ -111,6 +113,7 @@ export class Painter {
       this.#run(row, i, start, end, y, null)
       start = end
     }
+    for (const [start, end] of over.marks) this.#underline(start, end, y, 0, this.palette[256]!)
     if (over.link) this.#underline(over.link[0], over.link[1], y, 0, this.palette[256]!)
     if (over.draft) this.#draft(over.draft.col, over.draft.text, y, row.cells.length)
     else if (over.cursor) this.#cursor(row, over.cursor.col, over.cursor.shape, y)

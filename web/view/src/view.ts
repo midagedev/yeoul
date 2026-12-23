@@ -1,6 +1,6 @@
 // A terminal in an element of a page.
 
-import { Engine, cellText, type EngineModule, type Info, type RowData } from './engine'
+import { Engine, RUN, cellText, type EngineModule, type Info, type RowData } from './engine'
 import { Metrics } from './font'
 import { TextInput } from './input'
 import { encodeKey, encodeMouse, encodePaste } from './keys'
@@ -39,6 +39,8 @@ export interface Settings {
    * and takes no key, pointer or focus. Only when the view is made.
    */
   interactive: boolean
+  /** Has a line under every link that is on screen, for who has no pointer to find them with. */
+  markLinks: boolean
   /** Offers the text to screen readers, as they can't read a canvas. */
   screenReader: boolean
   /** What a program is told that asks for the terminal's name (XTVERSION). */
@@ -63,6 +65,7 @@ const DEFAULTS: Settings = {
   optionIsMeta: false,
   wheelRows: 3,
   interactive: true,
+  markLinks: false,
   screenReader: false,
   hostName: 'yeoul',
   label: 'Terminal',
@@ -435,6 +438,7 @@ export class TerminalView {
     for (const timer of [this.#updateTimer, this.#echoTimer, this.#reader?.timer]) clearTimeout(timer)
     clearInterval(this.#blinkTimer)
     clearInterval(this.#dragTimer)
+    clearTimeout(this.#markTimer)
     this.#input.dispose()
     for (const cleanup of this.#cleanups) cleanup()
     this.element.remove()
@@ -591,17 +595,20 @@ export class TerminalView {
       if (!row) break
       if (!row.changed && !this.#allStale && !this.#stale.has(at)) continue
       drawn.push(at)
+      if (row.changed) this.#unmarked.add(this.#top + at)
       const here = at === cursor.row
       const over: Overlay = {
         selection: this.#selected(at, row.cells.length),
         link: this.#linked(at, row.cells.length),
         cursor: here && shape ? { col: cursor.col, shape } : null,
         draft: here && text ? { col: cursor.col, text } : null,
+        marks: (!row.changed && this.#marks.get(this.#top + at)) || [],
       }
       this.#painter.row(at, row, over)
       if (this.#reader) this.#read(at, row)
     }
     engine.drawn()
+    if (this.settings.markLinks && drawn.length) this.#markSoon()
     this.#stale.clear()
     this.#allStale = false
 
@@ -1036,6 +1043,117 @@ export class TerminalView {
             activate: (event) => link.activate(event),
           }
         }
+      }
+    }
+    return null
+  }
+
+  /** For each row by its number the cells that are links. */
+  #marks = new Map<number, [number, number][]>()
+  #markTimer: ReturnType<typeof setTimeout> | undefined
+
+  /** Not with each frame, as it reads all of the text. A row that changes loses its lines until then. */
+  #markSoon(): void {
+    if (this.#markTimer !== undefined) return
+    this.#markTimer = setTimeout(() => {
+      this.#markTimer = undefined
+      if (!this.#disposed) this.#guard(() => this.#mark())
+    }, 120)
+  }
+
+  #mark(): void {
+    const { cols, rows } = this.#info
+    const found = new Map<number, [number, number][]>()
+    const add = (at: number, start: number, end: number) => {
+      const number = this.#top + at
+      const all = found.get(number) ?? []
+      const last = all.at(-1)
+      if (last && last[1] === start) last[1] = end
+      else all.push([start, end])
+      found.set(number, all)
+    }
+    for (let at = 0; at < rows; ) {
+      const line = readLine(this.#engine, this.#lineOf(this.#top + at), cols)
+      if (!line) break
+      const first = at + line.row - this.#lineOf(this.#top + at)
+      for (let n = Math.max(0, first); n < Math.min(rows, first + line.rows); n++) {
+        const runs = this.#engine.read(this.#lineOf(this.#top + n))?.runs ?? []
+        for (let i = 0; i < runs.length; i += RUN) if (runs[i + 4]! >>> 16) add(n, i ? runs[i - RUN]! : 0, runs[i]!)
+      }
+      for (const provider of this.#providers) {
+        for (const link of provider(line.text)) {
+          const range = this.#cellsOf(line, link)
+          if (!range) continue
+          for (let n = Math.floor(range[0] / cols); n * cols < range[1]; n++) {
+            const [row, start, end] = [first + n, Math.max(0, range[0] - n * cols), Math.min(cols, range[1] - n * cols)]
+            if (row >= 0 && row < rows) add(row, start, end)
+          }
+        }
+      }
+      at = Math.max(at + 1, first + line.rows)
+    }
+    const old = this.#marks
+    this.#marks = found
+    let changed = false
+    for (let at = 0; at < rows; at++) {
+      const [was, is] = [old.get(this.#top + at) ?? [], found.get(this.#top + at) ?? []]
+      // Also those that lost their lines when they changed.
+      if (is.length === 0 && was.length === 0) continue
+      if (String(was) === String(is) && !this.#unmarked.has(this.#top + at)) continue
+      this.#stale.add(at)
+      changed = true
+    }
+    this.#unmarked.clear()
+    if (changed) this.#schedule()
+  }
+
+  /** Rows that were drawn without the lines that they may still need. */
+  #unmarked = new Set<number>()
+
+  /**
+   * The link under a point of the page, for a page with gestures of its own: where it goes, what is written there, whether the
+   * program marked it (then the two can differ), and its last cell. Nothing about its target was checked.
+   */
+  linkAt(x: number, y: number): { uri: string; text: string; marked: boolean; end: { row: number; col: number } } | null {
+    const cell = this.#cellAt(x, y)
+    if (!cell.inside) return null
+    const { cols } = this.#info
+    const row = this.#lineOf(this.#top + cell.row)
+    const uri = this.#engine.link(row, cell.col)
+    if (uri) {
+      // A link can go on in rows that the program itself broke.
+      const parts = (at: number) => {
+        const runs = this.#engine.read(at)?.runs ?? []
+        const all: [number, number][] = []
+        for (let i = 0; i < runs.length; i += RUN) {
+          const start = i ? runs[i - RUN]! : 0
+          if (runs[i + 4]! >>> 16 && this.#engine.link(at, start) === uri) all.push([start, runs[i]!])
+        }
+        return all
+      }
+      let first = row
+      while (first > row - 64 && parts(first - 1).length) first--
+      let [text, last, col] = ['', first, 0]
+      for (let at = first; at < row + 64; at++) {
+        const all = parts(at)
+        if (!all.length) break
+        for (const [start, end] of all) {
+          text += this.#engine.copy([at, start], [at, end - 1], false)
+          ;[last, col] = [at, end - 1]
+        }
+      }
+      return { uri, text: text.trim(), marked: true, end: { row: last - this.#lineOf(this.#top), col } }
+    }
+    const line = readLine(this.#engine, row, cols)
+    if (!line) return null
+    const at = (row - line.row) * cols + cell.col
+    for (const provider of this.#providers) {
+      for (const link of provider(line.text)) {
+        const range = this.#cellsOf(line, link)
+        if (!range || at < range[0] || at >= range[1]) continue
+        const text = line.text.slice(link.start, link.end)
+        const end = range[1] - 1
+        return { uri: text, text, marked: false, end: { row: line.row - this.#lineOf(this.#top) + Math.floor(end / cols), col: end % cols } }
       }
     }
     return null

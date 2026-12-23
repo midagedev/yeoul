@@ -245,3 +245,39 @@ test('a page can put in a picture of another size, select in it, and show a curs
     selected: { from: { row: 19, col: 0 }, to: { row: 19, col: got.selected!.to.col } },
   })
 })
+
+test('links have a line under them if the page asks for that, and can be found under a point', async ({ page }) => {
+  await open(page)
+  const got = await page.evaluate(async () => {
+    const { view } = window.demo
+    const rest = (time: number) => new Promise((done) => setTimeout(done, time))
+    view.addLinks((text) => Array.from(text.matchAll(/https:\/\/[a-z./0-9]+/g), (it) => ({ start: it.index, end: it.index + it[0].length, activate() {} })))
+    view.settings.markLinks = true
+    view.resize(20, 10)
+    view.write('\x1bc\x1b[?25l\x1b[Hgo https://a.example/0123456789 on\r\n\x1b]8;;https://b.example/\x07here\r\nand on\x1b]8;;\x07 no')
+    await rest(400)
+    const { width, height } = view.cell
+    const box = view.screen.getBoundingClientRect()
+    const at = (row: number, col: number) => view.linkAt(box.left + (col + 0.5) * width, box.top + (row + 0.5) * height)
+    const copy = document.createElement('canvas')
+    copy.width = view.screen.width
+    copy.height = view.screen.height
+    const context = copy.getContext('2d')!
+    context.drawImage(view.screen, 0, 0)
+    const [w, h] = [copy.width / 20, copy.height / 10]
+    /** Whether some row of pixels in the lower half of a cell is all ink. */
+    const lined = (row: number, col: number) => {
+      const { data } = context.getImageData(col * w, row * h, w, h)
+      for (let y = Math.floor(h * 0.6); y < h; y++) {
+        let all = true
+        for (let x = 0; x < w; x++) all &&= data[(y * w + x) * 4]! + data[(y * w + x) * 4 + 1]! > 200
+        if (all) return true
+      }
+      return false
+    }
+    return { found: [at(0, 1), at(0, 5), at(1, 3), at(2, 1), at(3, 3), at(3, 8)], lines: [lined(0, 1), lined(0, 10), lined(1, 3), lined(2, 1), lined(3, 3), lined(3, 8)] }
+  })
+  const long = { uri: 'https://a.example/0123456789', text: 'https://a.example/0123456789', marked: false, end: { row: 1, col: 10 } }
+  const own = { uri: 'https://b.example/', text: 'hereand on', marked: true, end: { row: 3, col: 5 } }
+  expect(got).toEqual({ found: [null, long, long, own, own, null], lines: [false, true, true, true, true, false] })
+})
