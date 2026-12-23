@@ -1,4 +1,0 @@
-mod specs where
-
--- An iterator gives only so many items.
-pub from Rattle.core.specs.Traits.Iterator.Ending use IsFinite

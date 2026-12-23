@@ -1,0 +1,41 @@
+struct Joined
+    ghost whole: { length styles ≡ length chars },
+
+fn text_len(row: &Line) -> usize
+    requires { row.now.spread ≡ true }
+    ensures { result ≤ row.now.cols }
+
+pub(crate) struct Rows
+    ghost small: { (2 ≤ cols) × (cols < 2 ^ 31) },
+    ghost wide: { specs.Wide cols screen },
+
+fn take(&mut self) -> Option<Line>
+    ensures same { self.new.cols ≡ self.old.cols }
+    ensures wide { elim result [ None ↦ ⊤ | Some line ↦ line.cols ≡ self.old.cols ] }
+    ensures fewer { elim result [ None ↦ ⊤ | Some _ ↦ specs.unwrapped self.new < specs.unwrapped self.old ] }
+
+fn add(&mut self, line: Line, rows: usize)
+    requires { (line.cols ≡ self.old.cols) × (1 ≤ rows) × (length self.old.screen ≤ rows) }
+    ensures { (self.new.cols ≡ self.old.cols) × (length self.new.screen ≤ rows) }
+
+pub(crate) fn reflow(mut old: Rows, cols: usize, rows: usize, marks: &mut [Mark]) -> Rows
+    requires { (2 ≤ cols) × (cols < 2 ^ 31) × (1 ≤ rows) }
+    ensures { (result.cols ≡ cols) × (length result.screen ≤ rows) }
+
+fn add(&mut self, row: &Line, len: usize)
+    requires { (row.now.spread ≡ true) × (len ≤ row.now.cols) }
+
+fn move_marks(starts: &[usize], len: usize, cols: usize, first: usize, offsets: &mut [Option<usize>], moved: &mut [Mark])
+    requires { 1 ≤ cols }
+
+fn wrap(line: &Joined, out: &mut Rows, rows: usize) -> Vec<usize>
+    requires { (1 ≤ rows) × (length out.old.screen ≤ rows) }
+    ensures { (out.new.cols ≡ out.old.cols) × (length out.new.screen ≤ rows) }
+
+-- That each row is further on is why wrapping ends. term.rs has at least two columns.
+fn row_end(chars: &[char], start: usize, cols: usize) -> (usize, bool)
+    requires { (2 ≤ cols) × (start ≤ length chars.now) }
+    ensures {
+        (start < length chars.now → start < result.0) × (start ≤ result.0)
+            × (result.0 ≤ length chars.now) × (result.0 ≤ start + cols)
+    }

@@ -1,0 +1,34 @@
+-- Lemmas about rows that all have the same columns.
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.yeoul.specs use Wide
+from Rattle.yeoul.types use row-Line as Line
+from native.List use drop, get_elem?, set, take
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use some
+from std.Path use ◌≡◌
+
+pub wide_append : (cols : ℕ) (one other : List Line) → Wide cols one → Wide cols other → Wide cols (one ++ other)
+wide_append cols [] other _ is = is
+wide_append cols (line ∷ rest) other (first , more) is = (first , wide_append cols rest other more is)
+
+pub wide_take : (cols count : ℕ) (list : List Line) → Wide cols list → Wide cols (take count list)
+wide_take cols zero list is = grind_qf
+wide_take cols (suc count) [] is = is
+wide_take cols (suc count) (line ∷ rest) (first , more) = (first , wide_take cols count rest more)
+
+pub wide_drop : (cols count : ℕ) (list : List Line) → Wide cols list → Wide cols (drop count list)
+wide_drop cols zero list is = is
+wide_drop cols (suc count) [] is = is
+wide_drop cols (suc count) (line ∷ rest) (first , more) = wide_drop cols count rest more
+
+pub wide_set : (cols index : ℕ) (list : List Line) (line : Line)
+    → Wide cols list → line.cols ≡ cols → Wide cols (set list index line)
+wide_set cols index [] line is new = is
+wide_set cols zero (_ ∷ rest) line (first , more) new = (new , more)
+wide_set cols (suc index) (_ ∷ rest) line (first , more) new = (first , wide_set cols index rest line more new)
+
+pub wide_at : (cols index : ℕ) (list : List Line) (line : Line)
+    → Wide cols list → get_elem? list index ≡ some line → line.cols ≡ cols
+wide_at cols index [] line is at = grind_qf
+wide_at cols zero (_ ∷ rest) line (first , more) at = grind_qf
+wide_at cols (suc index) (_ ∷ rest) line (first , more) at = wide_at cols index rest line more at

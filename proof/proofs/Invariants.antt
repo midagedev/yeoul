@@ -1,0 +1,635 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.yeoul.specs use
+    Good,
+    IsWithin,
+    Kept,
+    Level,
+    Shaped,
+    Whole,
+    Wide,
+    before,
+    count,
+    largest,
+    left,
+    rows,
+    unwrapped
+from Prim.Native.Nat use
+    ℕ,
+    ◌%◌,
+    ◌*◌,
+    ◌+◌,
+    ◌-◌,
+    ◌<◌,
+    ◌^◌,
+    ◌≤◌
+from Rattle.alloc.contracts use
+    boxed-slice-BoxSlice-read-Hidden
+from Rattle.std.contracts use
+    collections-vec_deque-VecDeque-read-Hidden
+from Rattle.yeoul.crate.given use
+    base64-decode-given,
+    cluster-apart-given,
+    color-number-given,
+    grid-impl-Grid-change_links-given,
+    grid-impl-Grid-clear_rows-given,
+    grid-impl-Grid-clear_to_history-given,
+    grid-impl-Grid-delete_rows-given,
+    grid-impl-Grid-fill-given,
+    grid-impl-Grid-make_room-given,
+    grid-impl-Grid-new-given,
+    grid-impl-Grid-reflow-given,
+    grid-impl-Grid-resize_plain-given,
+    grid-impl-Grid-scroll_down-given,
+    grid-impl-Grid-scroll_part-given,
+    grid-impl-Grid-scroll_up-given,
+    grid-impl-Grid-set_rows-given,
+    grid-impl-Grid-trim_history-given,
+    image-jpeg_size-given,
+    inflate-dynamic-given,
+    inflate-impl-Bits-take-given,
+    inflate-impl-Code-new-given,
+    inflate-impl-Code-read-given,
+    inflate-inflate-given,
+    packed-change_blocks-given,
+    packed-first_cell-given,
+    packed-impl-History-push_runs-given,
+    packed-impl-Packed-unpack-given,
+    packed-marked_cell-given,
+    packed-push_marked-given,
+    parser-impl-Params-group_end-given,
+    parser-impl-Parser-feed-given,
+    parser-impl-Parser-whole_csi-given,
+    reflow-reflow-given,
+    reflow-wrap-given,
+    row-impl-Line-content_end-given,
+    row-impl-Line-erase_unprotected-given,
+    row-impl-Line-mark-given,
+    row-impl-Line-packed-given,
+    row-impl-Line-push_bytes-given,
+    row-impl-Line-put_part-given,
+    row-impl-Line-put_text-given,
+    row-impl-Line-spread_out-given,
+    sgr-after_semicolons-given,
+    sgr-apply-given,
+    sixel-decode-given,
+    sixel-impl-Parts-next-given,
+    sixel-impl-Parts-numbers-given,
+    sixel-measure-given,
+    term-copies-given,
+    term-fit_tabs-given,
+    term-graphics-impl-Screen-limit_images-given,
+    term-graphics-impl-Screen-make_room-given,
+    term-impl-Screen-any_csi-given,
+    term-impl-Screen-change_area-given,
+    term-impl-Screen-change_colors-given,
+    term-impl-Screen-change_columns-given,
+    term-impl-Screen-copy_area-given,
+    term-impl-Screen-erase_area-given,
+    term-impl-Screen-fill_area-given,
+    term-impl-Screen-next_tab-given,
+    term-impl-Screen-print_clusters-given,
+    term-impl-Screen-print_text-given,
+    term-impl-Screen-protect-given,
+    term-impl-Screen-repeat-given,
+    term-impl-Screen-report_capabilities-given,
+    term-impl-Screen-selective_erase-given,
+    term-impl-Screen-tab_back-given,
+    term-impl-Screen-tab_before-given,
+    term-impl-Screen-tab_forward-given,
+    row-impl-Line-mark_all-given,
+    utf8-ascii_run-given,
+    utf8-fit_any-given,
+    utf8-last_of_any-given,
+    width-set-given
+from RattleGenerated.Prelude use
+    Bool,
+    cond,
+    false,
+    length,
+    true,
+    ⊤,
+    ◌≡◌
+from native.List use
+    get_or
+
+abbrev pub utf8-ascii_run {𝓁} : utf8-ascii_run-given {𝓁, _}
+utf8-ascii_run = record {
+  loop-a = λ now. now.run ≤ length now.bytes.now;
+  loop-a-measure = λ now. length now.bytes - now.run;
+  loop-run = λ now. now.run ≤ length now.bytes.now;
+  loop-run-measure = λ now. length now.bytes - now.run;
+}
+
+abbrev pub utf8-last_of_any {𝓁} : utf8-last_of_any-given {𝓁, _}
+utf8-last_of_any = record {
+  loop-start = λ now. now.start < length now.text.now;
+  loop-start-measure = λ now. now.start;
+}
+
+abbrev pub utf8-fit_any {𝓁} : utf8-fit_any-given {𝓁, _}
+utf8-fit_any = record {
+  loop-len = λ now. (now.len ≤ length now.bytes.now) × (now.cols ≤ now.room);
+  loop-len-measure = λ now. length now.bytes - now.len;
+}
+
+abbrev pub width-set {𝓁} : width-set-given {𝓁, _}
+width-set = record {
+  loop-at = λ now. now.at ≤ length now.table.now;
+  loop-at-measure = λ now. length now.table - now.at;
+  loop-point = λ now. ⊤;
+  loop-point-measure = λ now. now.last + 1 - now.point;
+}
+
+abbrev pub row-impl-Line-push_bytes {𝓁} : row-impl-Line-push_bytes-given {𝓁, _}
+row-impl-Line-push_bytes = record {
+  loop-col = λ now. length now.args.out.old ≤ length now.out.old;
+  loop-marks = λ now. length now.args.out.old ≤ length now.out.old;
+  loop-marks-measure = λ now. length now.marks;
+}
+
+abbrev pub row-impl-Line-content_end {𝓁} : row-impl-Line-content_end-given {𝓁, _}
+row-impl-Line-content_end = record {
+  loop-end = λ now. now.end ≤ now.self.now.used;
+  loop-end-measure = λ now. now.end;
+}
+
+abbrev pub row-impl-Line-packed {𝓁} : row-impl-Line-packed-given {𝓁, _}
+row-impl-Line-packed = record {
+  loop-end = λ now. now.end ≤ length now.self.now.text;
+  loop-end-measure = λ now. now.end;
+}
+
+abbrev pub row-impl-Line-put_text {𝓁} : row-impl-Line-put_text-given {𝓁, _}
+row-impl-Line-put_text = record {
+  loop-ch = λ now. ⊤;
+  loop-ch-else-len-cols = λ now. (now.at ≤ length now.text.now) × (now.cell ≤ length now.cells.old);
+  loop-ch-else-len-cols-measure = λ now. length now.text - now.at;
+}
+
+abbrev pub row-impl-Line-mark {𝓁} : row-impl-Line-mark-given {𝓁, _}
+row-impl-Line-mark = record {
+  loop-first = λ now. (now.first ≤ now.end) × (now.end ≤ length now.self.old.marks);
+  loop-first-measure = λ now. now.first;
+}
+
+abbrev pub row-impl-Line-spread_out {𝓁} : row-impl-Line-spread_out-given {𝓁, _}
+row-impl-Line-spread_out = record {
+  loop-ch = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true) × (now.self.old.used ≡ now.args.self.old.used)
+      × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
+      × (now.col ≤ now.self.old.cols);
+  loop-run = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true) × (now.self.old.used ≡ now.args.self.old.used)
+      × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
+      × (now.start ≤ now.self.old.cols);
+}
+
+abbrev pub row-impl-Line-erase_unprotected {𝓁} : row-impl-Line-erase_unprotected-given {𝓁, _}
+row-impl-Line-erase_unprotected = record {
+  loop-col = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true)
+      × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
+      × (now.self.old.used ≤ now.self.old.cols);
+}
+
+abbrev pub row-impl-Line-put_part {𝓁} : row-impl-Line-put_part-given {𝓁, _}
+row-impl-Line-put_part = record {
+  loop-at = λ now. ⊤;
+}
+
+abbrev pub reflow-wrap {𝓁} : reflow-wrap-given {𝓁, _}
+reflow-wrap = record {
+  loop-end = λ now. (now.start ≤ length now.line.now.chars) × (now.out.old.cols ≡ now.args.out.old.cols)
+      × (length now.out.old.screen ≤ now.rows);
+  loop-end-measure = λ now. length now.line.chars - now.start;
+  loop-marks = λ now. (now.row.cols ≡ now.cols) × (now.row.used ≤ now.row.cols)
+      × (now.row.spread ≡ true → (length now.row.chars ≡ now.row.cols) × (length now.row.styles ≡ now.row.cols));
+  loop-marks-measure = λ now. length now.marks;
+}
+
+abbrev pub reflow-reflow {𝓁} : reflow-reflow-given {𝓁, _}
+reflow-reflow = record {
+  loop-old = λ now. (length now.moved ≡ length now.args.marks.old) × (now.new.cols ≡ now.cols) × (length now.new.screen ≤ now.rows);
+  loop-old-measure = λ now. unwrapped now.old;
+  loop-mark = λ now. ⊤;
+}
+
+abbrev pub packed-marked_cell {𝓁} : packed-marked_cell-given {𝓁, _}
+packed-marked_cell = record {
+  loop-mark = λ now. (now.first ≤ now.end) × (now.end ≤ length now.text.now);
+  loop-mark-measure = λ now. length now.text - now.end;
+}
+
+abbrev pub packed-first_cell {𝓁} : packed-first_cell-given {𝓁, _}
+packed-first_cell = record {
+  loop-text = λ now. (now.len ≤ now.end) × (now.end ≤ length now.text.now);
+  loop-text-measure = λ now. length now.text - now.end;
+}
+
+abbrev pub packed-push_marked {𝓁} : packed-push_marked-given {𝓁, _}
+packed-push_marked = record {
+  loop-col = λ now. length now.args.out.old ≤ length now.out.old;
+  loop-marks = λ now. now.count ≤ length now.marks.now;
+  loop-marks-measure = λ now. length now.marks - now.count;
+  loop-mark = λ now. length now.args.out.old ≤ length now.out.old;
+}
+
+abbrev pub packed-impl-History-push_runs {𝓁} : packed-impl-History-push_runs-given {𝓁, _}
+packed-impl-History-push_runs = record {
+  loop-styles = λ now. (now.self.old.full ≡ now.args.self.old.full) × (now.self.old.text ≡ now.args.self.old.text)
+      × (now.self.old.rows ≡ now.args.self.old.rows) × (now.self.old.gone ≡ now.args.self.old.gone)
+      × (length now.args.self.old.runs ≤ length now.self.old.runs);
+  loop-styles-measure = λ now. length now.styles - now.start;
+}
+
+abbrev pub packed-impl-Packed-unpack {𝓁} : packed-impl-Packed-unpack-given {𝓁, _}
+packed-impl-Packed-unpack = record {
+  loop-text = λ now. (now.col ≤ now.cols) × (now.line.cols ≡ now.cols) × (now.line.spread ≡ true);
+  loop-text-measure = λ now. length now.text;
+  loop-marks = λ now. (now.line.cols ≡ now.cols) × (now.line.spread ≡ true);
+  loop-marks-measure = λ now. length now.marks;
+  loop-run = λ now. (now.line.cols ≡ now.cols) × (now.line.spread ≡ true) × (length now.line.chars ≡ now.cols)
+      × (length now.line.styles ≡ now.cols) × (now.start ≤ now.cols);
+}
+
+abbrev pub packed-change_blocks {𝓁} : ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → (generics : _) → packed-change_blocks-given {𝓁, _} generics
+packed-change_blocks generics = record {
+  loop-block = λ now. now.gone ≤ 64;
+}
+
+-- ---- grid
+
+abbrev pub grid-impl-Grid-new {𝓁} : grid-impl-Grid-new-given {𝓁, _}
+grid-impl-Grid-new = record {
+  loop-screen = λ now. Wide now.cols now.screen × (length now.screen ≡ now.for-counter);
+}
+
+abbrev pub grid-impl-Grid-change_links {𝓁} : ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ ⦃queues : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄
+    → (generics : _) → grid-impl-Grid-change_links-given {𝓁, _} generics
+grid-impl-Grid-change_links generics = record {
+  loop-row = λ now. Whole now.self.old × (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.rows ≡ now.args.self.old.rows) × (now.row-end ≡ now.args.self.old.rows);
+}
+
+abbrev pub grid-impl-Grid-trim_history {𝓁} : grid-impl-Grid-trim_history-given {𝓁, _}
+grid-impl-Grid-trim_history = record {
+  loop-self = λ now. Kept now.args.self.old now.self.old × (now.self.old.screen ≡ now.args.self.old.screen);
+  loop-self-measure = λ now. rows now.self.history.full now.self.history.rows now.self.history.gone;
+}
+
+abbrev pub grid-impl-Grid-clear_rows {𝓁} : grid-impl-Grid-clear_rows-given {𝓁, _}
+grid-impl-Grid-clear_rows = record {
+  loop-row = λ now. Whole now.self.old × Kept now.args.self.old now.self.old × (now.row-end ≡ now.end);
+}
+
+abbrev pub grid-impl-Grid-scroll_up {𝓁} : grid-impl-Grid-scroll_up-given {𝓁, _}
+grid-impl-Grid-scroll_up = record {
+  loop-self = λ now. Whole now.self.old × Kept now.args.self.old now.self.old;
+}
+
+abbrev pub grid-impl-Grid-delete_rows {𝓁} : grid-impl-Grid-delete_rows-given {𝓁, _}
+grid-impl-Grid-delete_rows = record {
+  loop-self = λ now. Whole now.self.old × Kept now.args.self.old now.self.old;
+}
+
+abbrev pub grid-impl-Grid-scroll_down {𝓁} : grid-impl-Grid-scroll_down-given {𝓁, _}
+grid-impl-Grid-scroll_down = record {
+  loop-top = λ now. Whole now.self.old × Kept now.args.self.old now.self.old;
+}
+
+abbrev pub grid-impl-Grid-scroll_part {𝓁} : grid-impl-Grid-scroll_part-given {𝓁, _}
+grid-impl-Grid-scroll_part = record {
+  loop-step = λ now. Whole now.self.old × Kept now.args.self.old now.self.old × (now.step-end ≡ now.bottom - now.top);
+}
+
+abbrev pub grid-impl-Grid-clear_to_history {𝓁} : grid-impl-Grid-clear_to_history-given {𝓁, _}
+grid-impl-Grid-clear_to_history = record {
+  loop-used = λ now. now.used ≤ now.self.old.rows;
+  loop-used-measure = λ now. now.used;
+}
+
+abbrev pub grid-impl-Grid-resize_plain {𝓁} : grid-impl-Grid-resize_plain-given {𝓁, _}
+grid-impl-Grid-resize_plain = record {
+  loop-line = λ now. Wide now.cols now.screen × (length now.screen + length now.line-iterator ≡ now.rows);
+}
+
+abbrev pub grid-impl-Grid-reflow {𝓁} : grid-impl-Grid-reflow-given {𝓁, _}
+grid-impl-Grid-reflow = record {
+  loop-place = λ now. 2 ≤ length now.marks;
+}
+
+abbrev pub grid-impl-Grid-make_room {𝓁} : grid-impl-Grid-make_room-given {𝓁, _}
+grid-impl-Grid-make_room = record {
+  loop-self = λ now. Kept now.args.self.old now.self.old × Wide now.self.old.cols now.self.old.screen × (length now.self.old.screen ≤ now.self.old.rows);
+  loop-self-measure = λ now. rows now.self.history.full now.self.history.rows now.self.history.gone;
+  loop-self-2 = λ now. Kept now.args.self.old now.self.old × Wide now.self.old.cols now.self.old.screen × (length now.self.old.screen ≤ now.self.old.rows);
+  loop-self-2-measure = λ now. now.self.rows - length now.self.screen;
+}
+
+abbrev pub grid-impl-Grid-set_rows {𝓁} : grid-impl-Grid-set_rows-given {𝓁, _}
+grid-impl-Grid-set_rows = record {
+  loop-self = λ now. Wide now.self.old.cols now.self.old.screen × (now.self.old.cols ≡ now.args.self.old.cols)
+      × (now.self.old.cursor.row < length now.self.old.screen) × (now.self.old.saved.row < length now.self.old.screen)
+      × (now.self.old.cursor.col ≡ now.args.self.old.cursor.col) × (now.self.old.saved.col ≡ now.args.self.old.saved.col);
+  loop-self-measure = λ now. now.rows - length now.self.screen;
+  loop-self-2 = λ now. Wide now.self.old.cols now.self.old.screen × (now.self.old.cols ≡ now.args.self.old.cols)
+      × (now.self.old.cursor.row < length now.self.old.screen) × (now.self.old.saved.row < length now.self.old.screen)
+      × (now.self.old.cursor.col ≡ now.args.self.old.cursor.col) × (now.self.old.saved.col ≡ now.args.self.old.saved.col);
+  loop-self-2-measure = λ now. now.rows - length now.self.screen;
+  loop-self-3 = λ now. Wide now.self.old.cols now.self.old.screen
+      × (length now.self.old.screen + now.for-counter ≡ length now.self-initial.old.screen);
+}
+
+abbrev pub grid-impl-Grid-fill {𝓁} : grid-impl-Grid-fill-given {𝓁, _}
+grid-impl-Grid-fill = record {
+  loop-row = λ now. Whole now.self.old × Kept now.args.self.old now.self.old × (now.row-end ≡ now.args.self.old.rows);
+}
+
+abbrev pub base64-decode {𝓁} : base64-decode-given {𝓁, _}
+base64-decode = record {
+  loop-end = λ now. now.end ≤ length now.text.now;
+  loop-end-measure = λ now. now.end;
+  loop-group = λ now. (now.group-iterator.size ≡ 4)
+      × (length now.out * 4 + length now.group-iterator.rest * 3 ≤ length now.digits.now * 3);
+  loop-digit = λ now. ⊤;
+  loop-byte = λ now. length now.out ≡ length now.out-initial + now.byte;
+}
+
+abbrev pub inflate-impl-Bits-take {𝓁} : inflate-impl-Bits-take-given {𝓁, _}
+inflate-impl-Bits-take = record {
+  loop-self = λ now. (now.self.old.count < 16 + now.count) × (now.self.old.at ≤ length now.self.old.bytes.now)
+      × (left now.self.old.bytes.now now.self.old.at now.self.old.count
+        ≡ left now.self-initial.old.bytes.now now.self-initial.old.at now.self-initial.old.count);
+  loop-self-measure = λ now. 32 - now.self.count;
+}
+
+-- How far a loop over 1..=15 is: every length below this one is done.
+abbrev pub done : (start : ℕ) (is_exhausted : Bool) → ℕ
+done start is_exhausted = cond is_exhausted (start + 1) start
+
+abbrev pub inflate-impl-Code-new {𝓁} : inflate-impl-Code-new-given {𝓁, _}
+inflate-impl-Code-new = record {
+  loop-length = λ now.
+      ((i : ℕ) → i < 16 → get_or now.counts i 0 + count i now.length-iterator ≡ count i now.lengths.now)
+      × (largest now.length-iterator ≤ 15) × (largest now.counts ≤ 320);
+  loop-length-2 = λ now.
+      let top = done now.length-iterator.start now.length-iterator.is_exhausted in
+      (now.length-iterator.end ≡ 15) × (0 < now.length-iterator.start) × (now.length-iterator.start ≤ 15)
+      × (now.length-iterator.is_exhausted ≡ true → now.length-iterator.start ≡ 15)
+      × (now.left * 2 ≤ 2 ^ top)
+      × ((i : ℕ) → i ≤ top → get_or now.starts i 0 ≡ before i now.lengths.now);
+  loop-symbol = λ now.
+      (length now.symbols ≡ before 16 now.lengths.now)
+      × (now.symbol-iterator.count + length now.symbol-iterator.source ≡ length now.lengths.now)
+      × ((l : ℕ) → 0 < l → l < 16
+        → get_or now.starts l 0 + count l now.symbol-iterator.source ≡ before (l + 1) now.lengths.now)
+      × (largest now.symbol-iterator.source ≤ 15)
+      × (largest now.symbols ≤ length now.lengths.now - 1);
+}
+
+abbrev pub inflate-impl-Code-read {𝓁} : inflate-impl-Code-read-given {𝓁, _}
+inflate-impl-Code-read = record {
+  loop-length = λ now.
+      let k = now.length-iterator.start in
+      (now.bits.old.bytes ≡ now.bits-initial.old.bytes)
+      × (now.length-iterator.end ≡ 15) × (0 < k) × (k ≤ 15)
+      × (left now.bits.old.bytes.now now.bits.old.at now.bits.old.count + (k - 1)
+        ≤ left now.bits-initial.old.bytes.now now.bits-initial.old.at now.bits-initial.old.count)
+      × (now.first ≤ now.code)
+      × (now.length-iterator.is_exhausted ≡ false → (now.code + 2 ≤ 2 ^ k) × (now.index + 320 ≤ 320 * k));
+}
+
+abbrev pub inflate-dynamic {𝓁} : inflate-dynamic-given {𝓁, _}
+inflate-dynamic = record {
+  loop-at = λ now.
+      (now.bits.old.bytes ≡ now.args.bits.old.bytes)
+      × (left now.bits.old.bytes.now now.bits.old.at now.bits.old.count
+        ≤ left now.args.bits.old.bytes.now now.args.bits.old.at now.args.bits.old.count)
+      × (largest now.lengths ≤ 15)
+      × (largest now.at-iterator ≤ 18);
+  loop-lengths = λ now.
+      (now.bits.old.bytes ≡ now.args.bits.old.bytes)
+      × (left now.bits.old.bytes.now now.bits.old.at now.bits.old.count
+        ≤ left now.args.bits.old.bytes.now now.args.bits.old.at now.args.bits.old.count)
+      × (largest now.lengths ≤ 15);
+  loop-lengths-measure = λ now. now.literals + now.distances - length now.lengths;
+  loop-lengths-2 = λ now.
+      (length now.lengths ≡ length now.lengths-initial + now.for-counter)
+      × (largest now.lengths ≤ 15);
+}
+
+abbrev pub inflate-inflate {𝓁} : inflate-inflate-given {𝓁, _}
+inflate-inflate = record {
+  loop-bits = λ now. (now.bits.bytes ≡ now.bytes) × (now.bits.count < 16) × (now.bits.at ≤ length now.bytes.now)
+      × (length now.out ≤ now.most);
+  loop-bits-measure = λ now. left now.bits.bytes.now now.bits.at now.bits.count;
+  loop-symbol = λ now. (now.bits.bytes ≡ now.bytes) × (now.bits.count < 16) × (now.bits.at ≤ length now.bytes.now)
+      × (length now.out ≤ now.most)
+      × (left now.bits.bytes.now now.bits.at now.bits.count
+        ≤ left now.bits-initial.bytes.now now.bits-initial.at now.bits-initial.count);
+  loop-symbol-measure = λ now. left now.bits.bytes.now now.bits.at now.bits.count;
+  loop-at = λ now. length now.out + now.from ≡ length now.out-initial + now.at;
+}
+
+abbrev pub sixel-impl-Parts-numbers {𝓁} : sixel-impl-Parts-numbers-given {𝓁, _}
+sixel-impl-Parts-numbers = record {
+  loop-self = λ now. (now.self.old.text ≡ now.self-initial.old.text)
+      × (now.self-initial.old.at ≤ now.self.old.at) × (now.self.old.at ≤ length now.self.old.text.now)
+      × (now.index ≤ now.self.old.at) × (largest now.values ≤ 100000);
+  loop-self-measure = λ now. length now.self.text.now - now.self.at;
+}
+
+abbrev pub sixel-impl-Parts-next {𝓁} : sixel-impl-Parts-next-given {𝓁, _}
+sixel-impl-Parts-next = record {
+  loop-self = λ now. (now.self.old.text ≡ now.self-initial.old.text)
+      × (now.self-initial.old.at ≤ now.self.old.at) × (now.self.old.at ≤ length now.self.old.text.now);
+  loop-self-measure = λ now. length now.self.text.now - now.self.at;
+}
+
+abbrev pub sixel-measure {𝓁} : sixel-measure-given {𝓁, _}
+sixel-measure = record {
+  loop-parts = λ now. (now.parts.text ≡ now.text) × (now.parts.at ≤ length now.text.now)
+      × (now.col ≤ 10000) × (now.width ≤ 10000) × (now.top ≤ 10000) × (now.height ≤ 10000)
+      × (now.said ≤ 10000) × (now.drawn ≤ 1066884096);
+  loop-parts-measure = λ now. length now.text - now.parts.at;
+}
+
+abbrev pub sixel-decode {𝓁} : sixel-decode-given {𝓁, _}
+sixel-decode = record {
+  loop-to = λ now. ⊤;
+  loop-parts = λ now. (now.parts.text ≡ now.text) × (now.parts.at ≤ length now.text.now)
+      × (now.col ≤ 10000) × (now.top ≤ 10000) × (length now.colors ≡ 1024)
+      × (length now.data ≡ now.width * now.height * 4);
+  loop-parts-measure = λ now. length now.text - now.parts.at;
+  loop-line = λ now. length now.data ≡ now.width * now.height * 4;
+  loop-dot = λ now. (now.dot-iterator.chunks.size ≡ 4) × (length now.dot-iterator.chunks.rest.old % 4 ≡ 0);
+}
+
+-- A segment can end after the data does, by at most its length. Then the next look at the data ends the loop.
+abbrev pub image-jpeg_size {𝓁} : image-jpeg_size-given {𝓁, _}
+image-jpeg_size = record {
+  loop-data = λ now. now.at ≤ length now.data.now + 65537;
+  loop-data-measure = λ now. length now.data + 65537 - now.at;
+}
+
+abbrev pub cluster-apart {𝓁} : cluster-apart-given {𝓁, _}
+cluster-apart = record {
+  loop-text = λ now. now.at ≤ length now.text.now;
+  loop-text-measure = λ now. length now.text - now.at;
+  loop-text-2 = λ now. (now.at-initial ≤ now.at) × (now.at ≤ length now.text.now);
+  loop-text-2-measure = λ now. length now.text - now.at;
+}
+
+abbrev pub parser-impl-Params-group_end {𝓁} : parser-impl-Params-group_end-given {𝓁, _}
+parser-impl-Params-group_end = record {
+  loop-end = λ now. (now.start < now.end) × (now.end ≤ 32);
+  loop-end-measure = λ now. 32 - now.end;
+}
+
+abbrev pub parser-impl-Parser-whole_csi {𝓁} : (generics : _) → parser-impl-Parser-whole_csi-given {𝓁, _} generics
+parser-impl-Parser-whole_csi generics = record {
+  loop-at = λ now. (now.at ≤ length now.bytes.now) × (length now.self.old.string ≤ 16777216);
+  loop-at-measure = λ now. length now.bytes - now.at;
+  loop-at-then-byte-le57 = λ now. (now.at-initial ≤ now.at) × (now.at ≤ length now.bytes.now) × (now.value ≤ 65535);
+  loop-at-then-byte-le57-measure = λ now. length now.bytes - now.at;
+}
+
+abbrev pub parser-impl-Parser-feed {𝓁} : (generics : _) → parser-impl-Parser-feed-given {𝓁, _} generics
+parser-impl-Parser-feed generics = record {
+  loop-at = λ now. (now.at ≤ length now.bytes.now) × (length now.self.old.string ≤ 16777216) × generics.A-Actions.good now.actions.old;
+  loop-at-measure = λ now. length now.bytes - now.at;
+}
+
+abbrev pub sgr-apply {𝓁} : sgr-apply-given {𝓁, _}
+sgr-apply = record {
+  loop-at = λ now. ⊤;
+  loop-at-measure = λ now. 32 - now.at;
+}
+
+abbrev pub sgr-after_semicolons {𝓁} : sgr-after_semicolons-given {𝓁, _}
+sgr-after_semicolons = record {
+  loop-value = λ now. now.start ≤ now.at;
+}
+
+abbrev pub color-number {𝓁} : color-number-given {𝓁, _}
+color-number = record {
+  loop-byte = λ now. now.value < 100000;
+}
+
+abbrev pub term-fit_tabs {𝓁} : term-fit_tabs-given {𝓁, _}
+term-fit_tabs = record {
+  loop-col = λ now. length now.tabs.old ≡ now.col;
+}
+
+abbrev pub term-impl-Screen-next_tab {𝓁} : term-impl-Screen-next_tab-given {𝓁, _}
+term-impl-Screen-next_tab = record {
+  loop-col = λ now. now.col-end ≡ now.end;
+}
+
+abbrev pub term-impl-Screen-tab_before {𝓁} : term-impl-Screen-tab_before-given {𝓁, _}
+term-impl-Screen-tab_before = record {
+  loop-col = λ now. now.col ≤ now.args.col;
+  loop-col-measure = λ now. now.col;
+}
+
+abbrev pub term-impl-Screen-tab_forward {𝓁} : term-impl-Screen-tab_forward-given {𝓁, _}
+term-impl-Screen-tab_forward = record {
+  loop-self = λ now. now.col < now.end;
+}
+
+abbrev pub term-impl-Screen-tab_back {𝓁} : term-impl-Screen-tab_back-given {𝓁, _}
+term-impl-Screen-tab_back = record {
+  loop-self = λ now. now.col < now.args.self.old.cols;
+}
+
+abbrev pub term-impl-Screen-change_columns {𝓁} : term-impl-Screen-change_columns-given {𝓁, _}
+term-impl-Screen-change_columns = record {
+  loop-row = λ now. Good now.self.old × Level now.args.self.old now.self.old × (now.row-end ≡ now.args.self.old.bottom);
+}
+
+abbrev pub term-impl-Screen-selective_erase {𝓁} : term-impl-Screen-selective_erase-given {𝓁, _}
+term-impl-Screen-selective_erase = record {
+  loop-row = λ now. Good now.self.old × Level now.args.self.old now.self.old × (now.row-end ≤ now.args.self.old.rows);
+}
+
+abbrev pub term-impl-Screen-protect {𝓁} : term-impl-Screen-protect-given {𝓁, _}
+term-impl-Screen-protect = record {
+  loop-index = λ now. Good now.self.old;
+}
+
+abbrev pub term-impl-Screen-fill_area {𝓁} : term-impl-Screen-fill_area-given {𝓁, _}
+term-impl-Screen-fill_area = record {
+  loop-row = λ now. Good now.self.old × IsWithin now.self.old.cols now.self.old.rows now.area × (now.row-end ≡ now.area.bottom);
+}
+
+abbrev pub term-impl-Screen-erase_area {𝓁} : term-impl-Screen-erase_area-given {𝓁, _}
+term-impl-Screen-erase_area = record {
+  loop-row = λ now. Good now.self.old × IsWithin now.self.old.cols now.self.old.rows now.area × (now.row-end ≡ now.area.bottom);
+}
+
+abbrev pub term-impl-Screen-change_area {𝓁} : term-impl-Screen-change_area-given {𝓁, _}
+term-impl-Screen-change_area = record {
+  loop-row = λ now. Good now.self.old × IsWithin now.self.old.cols now.self.old.rows now.area × (now.row-end ≡ now.area.bottom) × (now.cols ≡ now.self.old.cols);
+}
+
+abbrev pub term-impl-Screen-copy_area {𝓁} : term-impl-Screen-copy_area-given {𝓁, _}
+term-impl-Screen-copy_area = record {
+  loop-done = λ now. Good now.self.old × Level now.args.self.old now.self.old × (now.done-end ≡ now.count);
+}
+
+abbrev pub row-impl-Line-mark_all {𝓁} : row-impl-Line-mark_all-given {𝓁, _}
+row-impl-Line-mark_all = record {
+  loop-mark = λ now. now.self.old.cols ≡ now.args.self.old.cols;
+}
+
+abbrev pub term-impl-Screen-change_colors {𝓁} : term-impl-Screen-change_colors-given {𝓁, _}
+term-impl-Screen-change_colors = record {
+  loop-request = λ now. Good now.self.old;
+}
+
+abbrev pub term-impl-Screen-report_capabilities {𝓁} : term-impl-Screen-report_capabilities-given {𝓁, _}
+term-impl-Screen-report_capabilities = record {
+  loop-name = λ now. Good now.self.old;
+  loop-known = λ now. ⊤;
+}
+
+abbrev pub term-impl-Screen-any_csi {𝓁} : term-impl-Screen-any_csi-given {𝓁, _}
+term-impl-Screen-any_csi = record {
+  loop-index = λ now. Good now.self.old;
+  loop-index-in_115 = λ now. Good now.self.old;
+  loop-index-in_114 = λ now. Good now.self.old;
+}
+
+abbrev pub term-impl-Screen-print_text {𝓁} : term-impl-Screen-print_text-given {𝓁, _}
+term-impl-Screen-print_text = record {
+  loop-at = λ now. Good now.self.old × (now.at ≤ length now.bytes.now);
+  loop-at-measure = λ now. length now.bytes - now.at;
+}
+
+abbrev pub term-impl-Screen-print_clusters {𝓁} : term-impl-Screen-print_clusters-given {𝓁, _}
+term-impl-Screen-print_clusters = record {
+  loop-ch = λ now. Good now.self.old × (now.at ≤ length now.bytes.now);
+  loop-ch-measure = λ now. length now.bytes - now.at;
+}
+
+abbrev pub term-impl-Screen-repeat {𝓁} : term-impl-Screen-repeat-given {𝓁, _}
+term-impl-Screen-repeat = record {
+  loop-self = λ now. Good now.self.old;
+  loop-left = λ now. Good now.self.old × (now.left < 65536);
+  loop-left-measure = λ now. now.left;
+}
+
+abbrev pub term-graphics-impl-Screen-limit_images {𝓁} : term-graphics-impl-Screen-limit_images-given {𝓁, _}
+term-graphics-impl-Screen-limit_images = record {
+  loop-self = λ now. Good now.self.old × Level now.args.self.old now.self.old;
+  loop-self-measure = λ now. length now.self.main.pictures.stored + length now.self.alt.pictures.stored;
+}
+
+abbrev pub term-graphics-impl-Screen-make_room {𝓁} : term-graphics-impl-Screen-make_room-given {𝓁, _}
+term-graphics-impl-Screen-make_room = record {
+  loop-left = λ now. Good now.self.old × Level now.args.self.old now.self.old;
+  loop-left-measure = λ now. now.left;
+}
+
+abbrev pub term-copies {𝓁} : term-copies-given {𝓁, _}
+term-copies = record {
+  loop-at = λ now. now.at-end ≡ 256;
+}

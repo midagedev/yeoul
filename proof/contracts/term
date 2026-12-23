@@ -1,0 +1,160 @@
+-- The library's `Debug for VecDeque` doesn't say that it ends, so nor does that of what has one.
+pub struct Term
+    without Debug
+    ghost good: { specs.Good screen },
+
+struct Screen
+    without Debug
+
+fn fit_tabs(tabs: &mut Vec<bool>, cols: usize)
+    ensures { length tabs.new ≡ cols }
+
+every &self of impl Screen
+    requires { specs.Good self.now }
+
+every &mut self of impl Screen but grid_mut, cursor_mut
+    requires { specs.Good self.old }
+    ensures { specs.Good self.new }
+
+fn grid(&self) -> &Grid
+    ensures { result.now ≡ specs.shown self.now }
+
+fn grid_mut(&mut self) -> &mut Grid
+    ensures old { result.old ≡ specs.shown self.old }
+    ensures new { self.new ≡ specs.with_shown self.old result.new }
+
+fn cursor(&self) -> &Cursor
+    ensures { result.now ≡ (specs.shown self.now).cursor }
+
+fn cursor_mut(&mut self) -> &mut Cursor
+    ensures old { result.old ≡ (specs.shown self.old).cursor }
+    ensures new { self.new ≡ specs.with_shown self.old (specs.with_cursor (specs.shown self.old) result.new) }
+
+fn resize(&mut self, cols: usize, rows: usize)
+    requires size { (2 ≤ cols) × (cols < 2 ^ 31) × (1 ≤ rows) × (rows < 2 ^ 31) }
+
+fn is_split(&self) -> bool
+    ensures { result ≡ false → (self.now.left ≡ 0) × (self.now.right ≡ self.now.cols) }
+
+fn end(&self) -> usize
+    ensures after { (specs.shown self.now).cursor.col < result }
+    ensures either { (result ≡ self.now.right) ⊎ (result ≡ self.now.cols) }
+
+fn start(&self) -> usize
+    ensures { (result ≡ 0) ⊎ (result ≡ self.now.left) }
+
+fn set_sides(&mut self, left: usize, right: usize)
+    requires first { 1 ≤ left }
+
+fn move_to(&mut self, row: usize, col: usize)
+    ensures steady { specs.Steady self }
+    ensures there { col < self.old.cols → (specs.shown self.new).cursor.col ≡ col }
+
+fn addressed_row(&self, row: usize) -> usize
+    requires small { row < 2 ^ 31 }
+
+fn addressed_col(&self, col: usize) -> usize
+    requires small { col < 2 ^ 31 }
+
+fn address(&mut self, row: usize, col: usize)
+    requires small { (row < 2 ^ 31) × (col < 2 ^ 31) }
+
+fn forward(&mut self, count: usize)
+    requires small { count < 2 ^ 31 }
+
+fn down(&mut self, count: usize)
+    requires small { count < 2 ^ 31 }
+
+fn index(&mut self)
+    ensures steady { specs.Steady self }
+
+fn next_tab(&self, col: usize, end: usize) -> usize
+    requires there { (col < end) × (end ≤ self.now.cols) }
+    ensures { result < end }
+
+fn tab_before(&self, mut col: usize) -> usize
+    requires there { col < self.now.cols }
+    ensures { result ≤ col }
+
+fn scroll_up(&mut self, top: usize, count: usize)
+    requires region { top < self.old.bottom }
+    ensures steady { specs.Steady self }
+
+fn scroll_down(&mut self, top: usize, count: usize)
+    requires region { top < self.old.bottom }
+
+fn scroll_columns(&mut self, top: usize, count: usize, up: bool)
+    requires region { top < self.old.bottom }
+    ensures steady { specs.Steady self }
+
+fn is_inside(&self) -> bool
+    ensures {
+        result ≡ true → (self.now.top ≤ (specs.shown self.now).cursor.row) × ((specs.shown self.now).cursor.row < self.now.bottom)
+            × (self.now.left ≤ (specs.shown self.now).cursor.col) × ((specs.shown self.now).cursor.col < self.now.right)
+    }
+
+fn change_columns(&mut self, col: usize, count: usize, insert: bool)
+    requires region { col ≤ self.old.right }
+
+fn erase_from(&self) -> usize
+    ensures { result ≤ self.now.cols }
+
+fn erase_in_line(&mut self, what: u16)
+    ensures steady { specs.Steady self }
+
+fn change_characters(&mut self, last: u8, count: usize)
+    requires small { count < 2 ^ 31 }
+
+fn area(&self, params: &Params, first: usize) -> Option<Area>
+    requires few { first ≤ 8 }
+    ensures { elim result [ None ↦ ⊤ | Some it ↦ specs.IsWithin self.now.cols self.now.rows it ] }
+
+fn origin(&self) -> (usize, usize)
+    ensures { (result.0 < self.now.rows) × (result.1 < self.now.cols) }
+
+fn write_over(&mut self, rows: Range<usize>, cols: Range<usize>)
+    ensures steady { specs.Steady self }
+
+fn wrap(&mut self)
+    ensures steady { specs.Steady self }
+    ensures there { ((specs.shown self.new).cursor.col ≡ 0) ⊎ ((specs.shown self.new).cursor.col ≡ self.new.left) }
+
+fn put_here(&mut self, ch: char, width: usize, end: usize)
+    requires cells { (1 ≤ width) × (width ≤ 2) }
+    requires room { ((specs.shown self.old).cursor.col + width ≤ end) × (end ≤ self.old.cols) }
+
+fn put(&mut self, ch: char, width: usize) -> bool
+    requires cells { (1 ≤ width) × (width ≤ 2) }
+
+fn advance(&mut self, width: usize, end: usize)
+    requires there { (1 ≤ end) × (end ≤ self.old.cols) × (width < 2 ^ 31) }
+
+fn put_text(&mut self, text: &[u8]) -> usize
+    ensures some { result ≤ length text.now }
+
+fn copies(one: &[u8]) -> [u8; 256]
+    requires { 1 ≤ length one.now }
+
+fn print_text(&mut self, bytes: &[u8]) -> (usize, bool)
+    ensures some { result.0 ≤ length bytes.now }
+
+fn print_clusters(&mut self, bytes: &[u8]) -> usize
+    ensures some { result ≤ length bytes.now }
+
+fn widen(&mut self, col: usize)
+    requires there { col < self.old.cols }
+
+fn put_wide(&mut self, ch: char, style: Style, marks: &[char])
+    requires there { ((specs.shown self.old).cursor.col ≡ 0) ⊎ ((specs.shown self.old).cursor.col ≡ self.old.left) }
+
+fn repeat(&mut self, ch: char, count: usize)
+    requires some { (1 ≤ count) × (count < 65536) }
+
+fn move_to_after(&mut self, col: usize, width: usize)
+    requires there { (col < self.old.cols) × (width < 2 ^ 31) }
+
+fn margins(&mut self, top: usize, bottom: usize)
+    requires first { 1 ≤ top }
+
+impl Actions for Screen
+    ghost good = { specs.Good };

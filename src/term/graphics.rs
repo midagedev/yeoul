@@ -240,7 +240,10 @@ impl Screen {
     }
 
     pub(super) fn image_bytes(&self) -> usize {
-        self.main.pictures.bytes() + self.alt.pictures.bytes()
+        self.main
+            .pictures
+            .bytes()
+            .saturating_add(self.alt.pictures.bytes())
     }
 
     /// Drops pictures until the others keep to the limit, those of the screen that isn't shown first.
@@ -258,7 +261,7 @@ impl Screen {
     }
 
     fn keep_image(&mut self, id: u32, number: u32, image: Image) -> u64 {
-        let key = self.grid().pictures.add(id, number, image);
+        let key = self.grid_mut().pictures.add(id, number, image);
         self.limit_images(Some(key));
         key
     }
@@ -267,7 +270,7 @@ impl Screen {
     #[cold]
     #[inline(never)]
     pub(super) fn cover(&mut self, rows: Range<usize>, cols: Range<usize>) {
-        self.grid().cover_pictures(rows, cols);
+        self.grid_mut().cover_pictures(rows, cols);
         self.graphics.in_cells =
             self.main.pictures.any_in_cells() || self.alt.pictures.any_in_cells();
     }
@@ -304,7 +307,7 @@ impl Screen {
             is_virtual: command.is_virtual,
         };
         if place.is_virtual {
-            self.grid().pictures.place(place);
+            self.grid_mut().pictures.place(place);
             return;
         }
         let (row, col) = (self.cursor().row, self.cursor().col);
@@ -324,38 +327,50 @@ impl Screen {
         };
         let up = (to_row + 1).saturating_sub(end);
         if up > 0 && inside && !self.is_split() {
-            let mut left = up;
-            while left > 0 {
-                let count = left.min(self.bottom - self.top);
-                self.scroll_up(self.top, count);
-                left -= count;
-            }
-            place.row = self.grid().first_row() + row as u64;
+            self.make_room(up);
+            place.row = self.grid().first_row().saturating_add(row as u64);
             let first = if self.top == 0 && !self.modes.alt_screen {
                 // Its first rows are in the scrollback, as far as that goes back.
                 self.main.dropped_rows()
             } else {
-                self.grid().first_row() + self.top as u64
+                self.grid().first_row().saturating_add(self.top as u64)
             };
-            let cut = (first + up as u64).saturating_sub(place.row) as usize;
-            place.row = (place.row + cut as u64).saturating_sub(up as u64);
+            let cut = first.saturating_add(up as u64).saturating_sub(place.row) as usize;
+            place.row = place
+                .row
+                .saturating_add(cut as u64)
+                .saturating_sub(up as u64);
             place.rows = rows.saturating_sub(cut);
             place.y -= cut as f64;
         } else {
-            place.row = self.grid().first_row() + row as u64;
+            place.row = self.grid().first_row().saturating_add(row as u64);
         }
         place.col = col;
         if after != After::Stay {
             self.move_to(to_row.min(end - 1), to_col);
         }
+        self.keep_place(place);
+    }
+
+    /// Scrolls up by `count` rows, which can be more than the scroll region has.
+    fn make_room(&mut self, count: usize) {
+        let mut left = count;
+        while left > 0 {
+            let count = left.min(self.bottom - self.top);
+            self.scroll_up(self.top, count);
+            left -= count;
+        }
+    }
+
+    fn keep_place(&mut self, place: Place) {
         if place.in_cells {
             // It takes the place of the pictures that were in its cells, and is found by whatever is written next.
             self.graphics.in_cells = true;
-            let rows = place.row..place.end();
-            self.grid().cover_rows(rows, col..col + cols, Some(key));
+            let (rows, cols) = (place.row..place.end(), place.col..place.col + place.cols);
+            self.grid_mut().cover_rows(rows, cols, Some(place.key));
         }
         if place.rows > 0 {
-            self.grid().pictures.place(place);
+            self.grid_mut().pictures.place(place);
         }
     }
 
@@ -443,7 +458,10 @@ impl Screen {
     fn transfer(&mut self, mut transfer: Transfer, payload: &[u8], cut: bool) {
         if transfer.failure.is_none() {
             match base64::decode(payload) {
-                _ if cut || transfer.data.len() + payload.len() / 4 * 3 > self.most() + 2 => {
+                _ if cut
+                    || transfer.data.len().saturating_add(payload.len() / 4 * 3)
+                        > self.most().saturating_add(2) =>
+                {
                     transfer.failure = Some("EFBIG:too much data");
                 }
                 Some(part) if transfer.data.is_empty() => transfer.data = part,
@@ -534,16 +552,17 @@ impl Screen {
         };
         let free = what.is_ascii_uppercase();
         let (first, cols, rows) = (self.grid().first_row(), self.cols, self.rows);
-        let screen = first..first + rows as u64;
+        let screen = first..first.saturating_add(rows as u64);
         let (cursor_row, cursor_col) = (self.cursor().row, self.cursor().col);
         // The first row and column are 1.
         let [x, y, ..] = command.source;
-        let row_at = |row: usize| first + row as u64..first + row as u64 + 1;
+        let row_at =
+            |row: usize| first.saturating_add(row as u64)..first.saturating_add(row as u64 + 1);
         let (row, col) = (
             row_at((y as usize).max(1) - 1),
             (x as usize).max(1) - 1..(x as usize).max(1),
         );
-        let pictures = &mut self.grid().pictures;
+        let pictures = &mut self.grid_mut().pictures;
         let only = |place: &Place| command.placement == 0 || place.placement == command.placement;
         let (low, high) = match what.to_ascii_lowercase() {
             b'a' => {
@@ -599,7 +618,7 @@ impl Screen {
             let cursor = *self.cursor();
             self.move_to(0, 0);
             self.show_in_cells(image, (0, 0), true, After::Stay);
-            *self.cursor() = cursor;
+            *self.cursor_mut() = cursor;
         } else {
             self.show_in_cells(image, (0, 0), true, After::Below);
         }
@@ -622,7 +641,7 @@ impl Screen {
             let most = self.most();
             if let Some((_, data)) = &mut self.graphics.file {
                 match base64::decode(part) {
-                    Some(part) if !cut && data.len() + part.len() <= most => {
+                    Some(part) if !cut && data.len().saturating_add(part.len()) <= most => {
                         data.extend_from_slice(&part);
                     }
                     _ => self.graphics.file = None,
@@ -694,11 +713,7 @@ impl Screen {
 
     /// The pictures in `lines`, those to draw first at the start.
     pub(super) fn pictures(&self, lines: Range<isize>) -> Vec<Placement> {
-        let grid = if self.modes.alt_screen {
-            &self.alt
-        } else {
-            &self.main
-        };
+        let grid = self.grid();
         let pictures: &Pictures = &grid.pictures;
         let mut out = Vec::new();
         if pictures.places.is_empty() {
@@ -711,9 +726,9 @@ impl Screen {
             } else if place.col < self.cols
                 && let Some(mut place) = grid.placement(place)
                 && place.line < lines.end
-                && place.line + place.rows as isize > lines.start
+                && place.line.saturating_add(place.rows as isize) > lines.start
             {
-                place.cols = place.cols.min(self.cols - place.col);
+                place.cols = place.cols.min(self.cols.saturating_sub(place.col));
                 out.push(place);
             }
         }
@@ -723,7 +738,7 @@ impl Screen {
                     continue;
                 };
                 let mut left = None;
-                for (col, cell) in row.cells().enumerate() {
+                for (cell, col) in row.cells().zip(0..self.cols) {
                     let before = left;
                     left = Tile::of(&cell, before);
                     let Some(tile) = left else {
@@ -731,7 +746,7 @@ impl Screen {
                     };
                     let goes_on = before.is_some_and(|before| {
                         Tile {
-                            col: before.col + 1,
+                            col: before.col.saturating_add(1),
                             ..before
                         } == tile
                     });
@@ -739,9 +754,9 @@ impl Screen {
                         && let Some(last) = out.last_mut()
                         && last.is_virtual
                         && last.line == line
-                        && last.col + last.cols == col
+                        && last.col.saturating_add(last.cols) == col
                     {
-                        last.cols += 1;
+                        last.cols = last.cols.saturating_add(1);
                     } else {
                         out.extend(self.tile(pictures, tile, line, col));
                     }

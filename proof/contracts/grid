@@ -1,0 +1,130 @@
+-- The library's `Debug for VecDeque` doesn't say that it ends.
+pub struct Grid
+    without Debug
+
+impl Clone for Grid
+    ghost is_clone = { specs.IsCopy };
+
+pub struct Cursor
+    ghost sets: { (active_charset < 4) × specs.IsSet single_shift },
+
+pub(crate) fn new(cols: usize, rows: usize, max_history: usize) -> Grid
+    requires { (2 ≤ cols) × (cols < 2 ^ 31) × (1 ≤ rows) }
+    ensures { specs.Whole result × (result.cols ≡ cols) × (result.rows ≡ rows) }
+
+pub(crate) fn follow(&mut self, old: &Grid)
+    ensures { specs.Same self }
+
+fn trim_pictures(&mut self)
+    ensures { specs.Same self }
+
+fn scroll_pictures(&mut self, rows: (usize, usize), cols: Range<usize>, count: usize, up: bool)
+    ensures { specs.Same self }
+
+pub(crate) fn cover_pictures(&mut self, rows: Range<usize>, cols: Range<usize>)
+    ensures { specs.Same self }
+
+pub(crate) fn cover_rows(&mut self, rows: Range<u64>, cols: Range<usize>, new: Option<u64>)
+    ensures { specs.Same self }
+
+pub(crate) fn kitty_set(&mut self, flags: u8)
+    ensures { specs.Same self }
+
+pub(crate) fn kitty_push(&mut self, flags: u8)
+    ensures { specs.Same self }
+
+pub(crate) fn kitty_pop(&mut self, count: usize)
+    ensures { specs.Same self }
+
+pub(crate) fn line(&mut self, row: usize) -> &mut Line
+    requires { row < length self.old.screen }
+    ensures old { specs.Lends self.old.screen row result.old }
+    ensures new { self.new ≡ specs.with_line self.old row result.new }
+
+pub(crate) fn cursor_line(&mut self) -> &mut Line
+    requires { self.old.cursor.row < length self.old.screen }
+    ensures old { specs.Lends self.old.screen self.old.cursor.row result.old }
+    ensures new { self.new ≡ specs.with_line self.old self.old.cursor.row result.new }
+
+pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId)
+    requires { specs.Whole self.old }
+    ensures { specs.Whole self.new × (self.new.cols ≡ self.old.cols) × (self.new.rows ≡ self.old.rows) }
+
+fn trim_history(&mut self)
+    ensures { specs.Same self }
+
+pub(crate) fn set_max_history(&mut self, max_history: usize)
+    ensures { specs.Same self }
+
+pub(crate) fn clear_history(&mut self)
+    ensures { specs.Same self }
+
+pub(crate) fn clear_rows(&mut self, start: usize, end: usize, style: Style)
+    requires { specs.Whole self.old × (end ≤ self.old.rows) }
+    ensures { specs.Whole self.new × specs.Still self }
+
+pub(crate) fn scroll_up(&mut self, top: usize, bottom: usize, count: usize, style: Style)
+    requires { specs.Whole self.old × (top < bottom) × (bottom ≤ self.old.rows) }
+    ensures { specs.Whole self.new × specs.Still self }
+
+fn row_to_end(&mut self, top: usize, bottom: usize, style: Style)
+    requires { specs.Whole self.old × (top < bottom) × (bottom ≤ self.old.rows) }
+    ensures { specs.Whole self.new × specs.Still self }
+
+pub(crate) fn delete_rows(&mut self, top: usize, bottom: usize, count: usize, style: Style)
+    requires { specs.Whole self.old × (top < bottom) × (bottom ≤ self.old.rows) }
+    ensures { specs.Whole self.new × specs.Still self }
+
+pub(crate) fn scroll_down(&mut self, top: usize, bottom: usize, count: usize, style: Style)
+    requires { specs.Whole self.old × (top < bottom) × (bottom ≤ self.old.rows) }
+    ensures { specs.Whole self.new × specs.Still self }
+
+pub(crate) fn scroll_part(&mut self, rows: (usize, usize), cols: (usize, usize), count: usize, up: bool, style: Style)
+    requires down { specs.Whole self.old × (rows.0 < rows.1) × (rows.1 ≤ self.old.rows) }
+    requires across { (cols.0 < cols.1) × (cols.1 ≤ self.old.cols) }
+    ensures { specs.Whole self.new × specs.Still self }
+
+pub(crate) fn clear_to_history(&mut self, style: Style)
+    requires { specs.Whole self.old }
+    ensures { specs.Whole self.new × specs.Still self }
+
+pub(crate) fn resize_plain(&mut self, cols: usize, rows: usize)
+    requires { specs.Whole self.old × (2 ≤ cols) × (cols < 2 ^ 31) × (1 ≤ rows) }
+    ensures { specs.Whole self.new × (self.new.cols ≡ cols) × (self.new.rows ≡ rows) }
+
+pub(crate) fn resize_reflow(&mut self, cols: usize, rows: usize)
+    requires { specs.Whole self.old × (2 ≤ cols) × (cols < 2 ^ 31) × (1 ≤ rows) }
+    ensures { specs.Whole self.new × (self.new.cols ≡ cols) × (self.new.rows ≡ rows) }
+
+fn reflow(&mut self, cols: usize)
+    requires { specs.Whole self.old × (2 ≤ cols) × (cols < 2 ^ 31) }
+    ensures { specs.Shaped self.new × (self.new.cols ≡ cols) × (self.new.rows ≡ self.old.rows) }
+
+fn make_room(&mut self, row: usize)
+    requires {
+        specs.Wide self.old.cols self.old.screen × (2 ≤ self.old.cols) × (self.old.cols < 2 ^ 31) × (1 ≤ self.old.rows)
+            × (length self.old.screen ≤ self.old.rows)
+    }
+    ensures { specs.Shaped self.new × specs.Still self }
+
+fn set_rows(&mut self, rows: usize)
+    requires { specs.Whole self.old × (1 ≤ rows) }
+    ensures { specs.Whole self.new × (self.new.cols ≡ self.old.cols) × (self.new.rows ≡ rows) }
+
+fn clamp_cursors(&mut self)
+    requires { specs.Shaped self.old }
+    ensures { specs.Whole self.new × (self.new.cols ≡ self.old.cols) × (self.new.rows ≡ self.old.rows) }
+
+fn follow_mark(cursor: &mut Cursor, mark: reflow::Mark, history: usize, cols: usize)
+    requires { 1 ≤ cols }
+
+fn follow_marks(places: &mut [Place], marks: &[reflow::Mark], dropped: u64, cols: usize)
+    requires { (1 ≤ cols) × (cols < 2 ^ 31) }
+
+fn clamp(cursor: &mut Cursor, cols: usize, rows: usize)
+    requires { (1 ≤ cols) × (1 ≤ rows) }
+    ensures { specs.Inside cols rows cursor.new }
+
+pub(crate) fn fill(&mut self, ch: char)
+    requires { specs.Whole self.old }
+    ensures { specs.Whole self.new × specs.Still self }

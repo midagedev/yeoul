@@ -44,7 +44,7 @@ impl Iterator for Runs<'_> {
             Styles::Runs(runs) => match runs.split_first() {
                 Some((run, rest)) => {
                     *runs = rest;
-                    (run.end(), run.style())
+                    (run.end().min(self.cols), run.style())
                 }
                 None => (self.cols, Style::default()),
             },

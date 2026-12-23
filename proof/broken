@@ -1,0 +1,107 @@
+# Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
+reflow@@(end - 1, true)@@(end - 2, true)
+reflow@@.saturating_sub(usize::from(row.pushed_wide))@@.saturating_add(usize::from(row.pushed_wide))
+reflow@@col.min(if full { cols } else { cols - 1 })@@col.min(if full { cols } else { cols - 2 })
+row@@if width > self.cols - col {@@if width > self.cols {
+row@@end.max(self.marked()).min(self.cols)@@end.max(self.marked())
+row@@0 < col && col < self.chars.len()@@col < self.chars.len()
+row@@for col in start..end.min(self.used) {@@for col in start..end {
+row@@self.chars[col..col + count].fill(' ');@@self.chars[col..end + count].fill(' ');
+row@@self.open(col + 1, col + 2);@@self.open(col + 1, col + 3);
+row@@self.used = cols;@@self.used = cols + 1;
+packed@@&text[end + len..]@@&text[end + len + 1..]
+packed@@&text[len..end], &text[end..]@@&text[end..len], &text[end..]
+packed@@if self.gone == ROWS {@@if self.gone > ROWS {
+packed@@let kept = ROWS - 1;@@let kept = ROWS;
+packed@@self.full.get(index / ROWS)@@self.full.get(index / ROWS + 1)
+packed@@self.text.len() <= u32::MAX as usize && @@
+packed@@width > cols - col@@width > cols
+packed@@let gone = if self.full.is_empty() { self.gone } else { 0 };@@let gone = self.gone;
+packed@@if self.rows.len() == ROWS {@@if self.rows.len() > ROWS {
+image@@self.part(to..end, left..right)@@self.part(to..end + 1, left..right)
+image@@if cols.end < right {@@if cols.end > right {
+image@@self.stored.len() == MAX_IMAGES@@self.stored.len() > MAX_IMAGES
+image@@if at >= self.stored.len() {@@if at > self.stored.len() {
+image@@place.row.saturating_add(count as u64);@@place.row + count as u64;
+image@@place.row < row && row < place.end()@@place.row < row && row > place.row
+image@@let more = self.places.len() - MAX_PLACES;@@let more = MAX_PLACES - self.places.len();
+grid@@self.screen.insert(bottom - 1, line);@@self.screen.insert(bottom, line);
+grid@@if count < bottom - top - step {@@if count <= bottom - top - step {
+grid@@saturating_sub(up).min(rows - 1)@@saturating_sub(up)
+grid@@cursor.col = cursor.col.min(cols - 1);@@cursor.col = cursor.col.min(cols);
+grid@@            self.cursor.row += 1;@@            self.cursor.row += 2;
+grid@@            line.set_width(cols);@@            line.set_width(cols + 1);
+grid@@while self.screen.len() < self.rows {@@while self.screen.len() + 1 < self.rows {
+reflow@@if self.screen.len() >= rows@@if self.screen.len() > rows
+reflow@@let mut row = Line::blank(cols);@@let mut row = Line::blank(cols + 1);
+read@@run.end().min(self.cols)@@run.end()
+# Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
+parser@@if self.len == MAX_PARAMS {@@if self.len > MAX_PARAMS {
+parser@@.min(0xffff);@@;
+parser@@at += used;@@at += used + 1;
+parser@@MAX_PICTURE.saturating_sub(self.string.len())@@MAX_PICTURE
+parser@@if self.len == MAX_INTERMEDIATES {@@if self.len > MAX_INTERMEDIATES {
+sgr@@if at >= params.len() {@@if at > params.len() {
+sgr@@u32::from(index - 8)@@u32::from(index - 9)
+sgr@@from(100, 8)@@from(101, 8)
+# Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
+base64@@0..group.len() - 1@@0..group.len()
+base64@@&& text[end - 1]@@&& text[end]
+base64@@digits.chunks(4)@@digits.chunks(5)
+base64@@(16 - 8 * byte)@@(8 - 8 * byte)
+base64@@b'/' => 63,@@b'/' => 64,
+inflate@@            self.at += 1;@@
+inflate@@self.count -= count;@@self.count -= 1;
+inflate@@usize::from(starts[MAX_BITS + 1])@@usize::from(starts[MAX_BITS])
+inflate@@*start += 1;@@*start += 2;
+inflate@@            code += bits.take(1)? as usize;@@            code += bits.take(2)? as usize;
+inflate@@first = (first + count) * 2;@@first = (first + count) * 3;
+inflate@@let mut lengths = [0u8; 19];@@let mut lengths = [0u8; 18];
+inflate@@|| out.len() + len > most@@
+sixel@@said = height.min(MAX_SIDE)@@said = height
+sixel@@b'0'..=b'9' if index < 5 =>@@b'0'..=b'9' if index < 6 =>
+sixel@@index as usize % COLORS@@index as usize
+sixel@@chunks_exact_mut(4)@@chunks_exact_mut(5)
+sixel@@width * height * 4 <= most@@width * height <= most
+image@@bytes[0], bytes[1]]@@bytes[0], bytes[2]]
+image@@at += 2;@@at += 0;
+image@@(1..=MAX, 1..=MAX)@@(0..=MAX, 1..=MAX)
+graphics@@if len > most {@@if len < most {
+graphics@@clamp(1, MAX_CELLS)@@min(MAX_CELLS)
+graphics@@width.min(right)@@width
+graphics@@(ImageFormat::Rgb, 3)@@(ImageFormat::Rgb, 2)
+graphics@@byte - b'0'@@byte - b'1'
+# Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
+color@@self.values.resize(SLOTS, None)@@self.values.resize(SLOTS - 1, None)
+color@@value > 9999@@value > 99999
+color@@(1 << (4 * len)) - 1@@(1 << (4 * len - 4)) - 1
+color@@shown.saturating_add(1)@@shown + 1
+color@@text.len() > 4@@text.len() > 9
+link@@&text[at + 1..]@@&text[at + 2..]
+# Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
+utf8@@run += 8;@@run += 9;
+utf8@@trailing_zeros() as usize / 8@@trailing_zeros() as usize
+utf8@@len += 3;@@len += 4;
+utf8@@rest.len().min(room - cols)@@room - cols
+cluster@@at += 3;@@at += 4;
+cluster@@ROOTS[point / 128]@@ROOTS[point / 64]
+width@@point < COMMON as u32@@point < COMMON as u32 * 2
+grid@@            cursor: self.cursor,@@            cursor: self.saved,
+placeholder@@before.saturating_add((mark - first) as usize)@@before + (mark - first) as usize
+term@@self.left = left - 1;@@self.left = left;
+term@@top < bottom && bottom <= self.rows@@top < bottom
+term@@self.right = cols;@@self.right = cols + 1;
+term@@cursor.col = col.min(last_col);@@cursor.col = col.min(last_col + 1);
+term@@if self.cursor().col + width > end {@@if self.cursor().col + 1 > end {
+term@@for col in tabs.len()..cols {@@for col in tabs.len()..cols + 1 {
+term@@left: left - 1,@@left,
+term@@area.right.min(area.left + self.cols - to_col)@@area.right.min(area.left + self.cols)
+term@@cursor.col = end - 1;@@cursor.col = end;
+term@@at += run.len();@@at += run.len() - 1;
+term@@self.scroll_down(row, count);@@self.scroll_down(row + 1, count);
+term@@(if display { rows - 1 } else { row }, cols),@@(if display { rows } else { row }, cols),
+term@@b'_'..=b'~' => GLYPHS@@b'_'..=0x7f => GLYPHS
+term@@single_shift = Some(3)@@single_shift = Some(4)
+graphics@@self.scroll_up(self.top, count);@@self.scroll_up(self.bottom, count);
+graphics@@!hidden.pictures.forget_one(None) && !shown.pictures.forget_one(kept)@@self.modes.insert
+graphics@@rows.saturating_sub(cut)@@rows.saturating_add(cut)

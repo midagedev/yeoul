@@ -15,6 +15,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   prove:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [proofs, refusals]
     runs-on: macos-26
     timeout-minutes: 90
     env:
@@ -40,5 +44,4 @@ jobs:
         with:
           path: target/prove
           key: prove-${{ hashFiles('tools/prove.sh', '.github/workflows/prove.yml') }}
-      - run: bash tools/prove.sh proofs
-      - run: JOBS=2 THREADS=2 bash tools/prove.sh refusals
+      - run: bash tools/prove.sh ${{ matrix.what }}

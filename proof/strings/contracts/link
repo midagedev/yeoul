@@ -1,6 +1,0 @@
--- Of a table's own numbers, which is up to term.rs.
-pub(crate) fn mark(&mut self, id: LinkId)
-    requires { id.field-0 < length self.old.field-0 }
-
-pub(crate) fn new_id(&self, old: LinkId) -> LinkId
-    requires { old.field-0 < length self.now.field-0 }

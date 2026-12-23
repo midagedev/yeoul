@@ -1,7 +1,0 @@
-# Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
-color@@self.values.resize(SLOTS, None)@@self.values.resize(SLOTS - 1, None)
-color@@value > 9999@@value > 99999
-color@@(1 << (4 * len)) - 1@@(1 << (4 * len - 4)) - 1
-color@@shown.saturating_add(1)@@shown + 1
-color@@text.len() > 4@@text.len() > 9
-link@@&text[at + 1..]@@&text[at + 2..]

@@ -1,0 +1,9 @@
+pub struct Runs<'a>
+    ghost inside: { at ≤ cols },
+    ghost fits: { specs.Fits styles (cols - at) },
+
+pub struct Cells<'a>
+    ghost inside: { col ≤ cols },
+
+pub(crate) fn new(place: Place<'a>) -> Cells<'a>
+    requires { specs.IsSpread place }

@@ -21,6 +21,8 @@ use std::ops::Range;
 
 /// A wide character has to fit in a row.
 const MIN_COLS: usize = 2;
+/// The most rows and columns. No machine has the memory for that many, and sums of a few of them are still numbers.
+const MAX_SIDE: usize = (1 << 31) - 1;
 const TAB: usize = 8;
 /// Longest title in bytes. The rest is cut off.
 const MAX_TITLE: usize = 1024;
@@ -88,11 +90,13 @@ fn color_scheme(dark: bool) -> &'static str {
 }
 
 impl Term {
-    /// A terminal of `cols` by `rows` that keeps up to `scrollback` rows. It has at least 2 columns and 1 row.
+    /// A terminal of `cols` by `rows` that keeps up to `scrollback` rows. It has at least 2 columns and 1 row,
+    /// and at most 2³¹ - 1 of either.
     #[must_use]
     pub fn new(cols: usize, rows: usize, scrollback: usize) -> Term {
-        let cols = cols.max(MIN_COLS);
-        let rows = rows.max(1);
+        let (cols, rows) = (cols.clamp(MIN_COLS, MAX_SIDE), rows.clamp(1, MAX_SIDE));
+        let mut tabs = Vec::new();
+        fit_tabs(&mut tabs, cols);
         Term {
             parser: Parser::new(),
             screen: Screen {
@@ -106,7 +110,7 @@ impl Term {
                 left: 0,
                 right: cols,
                 rectangles: false,
-                tabs: (0..cols).map(is_default_tab).collect(),
+                tabs,
                 last_printed: None,
                 cluster: None,
                 cursor_style: None,
@@ -134,7 +138,8 @@ impl Term {
 
     /// Changes the size. Long lines of the main screen wrap anew, and the scroll region becomes the whole screen.
     pub fn resize(&mut self, cols: usize, rows: usize) {
-        self.screen.resize(cols.max(MIN_COLS), rows.max(1));
+        let (cols, rows) = (cols.clamp(MIN_COLS, MAX_SIDE), rows.clamp(1, MAX_SIDE));
+        self.screen.resize(cols, rows);
     }
 
     /// Changes how many rows of scrollback are kept. If there are more, the oldest go.
@@ -256,11 +261,7 @@ impl Term {
     /// The screen that is shown.
     #[must_use]
     pub fn grid(&self) -> &Grid {
-        if self.screen.modes.alt_screen {
-            &self.screen.alt
-        } else {
-            &self.screen.main
-        }
+        self.screen.grid()
     }
 
     /// The main screen, shown or not. Only this one has scrollback.
@@ -301,8 +302,21 @@ impl Term {
     }
 }
 
-fn is_default_tab(col: usize) -> bool {
-    col.is_multiple_of(TAB)
+/// The bytes of `one`, again and again.
+fn copies(one: &[u8]) -> [u8; 256] {
+    let mut out = [0; 256];
+    for at in 0..256 {
+        out[at] = one[at % one.len()];
+    }
+    out
+}
+
+/// Gives new columns the tab stops that a terminal starts with.
+fn fit_tabs(tabs: &mut Vec<bool>, cols: usize) {
+    tabs.truncate(cols);
+    for col in tabs.len()..cols {
+        tabs.push(col.is_multiple_of(TAB));
+    }
 }
 
 /// DEC Special Graphics for the codes `_` to `~`.
@@ -311,10 +325,9 @@ fn line_drawing(byte: u8) -> char {
         ' ', '◆', '▒', '␉', '␌', '␍', '␊', '°', '±', '␤', '␋', '┘', '┐', '┌', '└', '┼', '⎺', '⎻',
         '─', '⎼', '⎽', '├', '┤', '┴', '┬', '│', '≤', '≥', 'π', '≠', '£', '·',
     ];
-    if (b'_'..=b'~').contains(&byte) {
-        GLYPHS[usize::from(byte - b'_')]
-    } else {
-        char::from(byte)
+    match byte {
+        b'_'..=b'~' => GLYPHS[usize::from(byte - b'_')],
+        _ => char::from(byte),
     }
 }
 
@@ -336,7 +349,16 @@ struct Area {
 }
 
 impl Screen {
-    fn grid(&mut self) -> &mut Grid {
+    /// The screen that is shown.
+    fn grid(&self) -> &Grid {
+        if self.modes.alt_screen {
+            &self.alt
+        } else {
+            &self.main
+        }
+    }
+
+    fn grid_mut(&mut self) -> &mut Grid {
         if self.modes.alt_screen {
             &mut self.alt
         } else {
@@ -344,12 +366,16 @@ impl Screen {
         }
     }
 
-    fn cursor(&mut self) -> &mut Cursor {
-        &mut self.grid().cursor
+    fn cursor(&self) -> &Cursor {
+        &self.grid().cursor
+    }
+
+    fn cursor_mut(&mut self) -> &mut Cursor {
+        &mut self.grid_mut().cursor
     }
 
     /// The style that erased cells get.
-    fn eraser(&mut self) -> Style {
+    fn eraser(&self) -> Style {
         self.cursor().pen.erased()
     }
 
@@ -359,10 +385,7 @@ impl Screen {
         }
         self.main.resize_reflow(cols, rows);
         self.alt.resize_plain(cols, rows);
-        self.tabs.truncate(cols);
-        for col in self.tabs.len()..cols {
-            self.tabs.push(is_default_tab(col));
-        }
+        fit_tabs(&mut self.tabs, cols);
         self.cols = cols;
         self.rows = rows;
         self.top = 0;
@@ -382,7 +405,7 @@ impl Screen {
 
     /// The column after the last one that text from the cursor on can reach.
     #[inline]
-    fn end(&mut self) -> usize {
+    fn end(&self) -> usize {
         if !self.is_split() {
             return self.cols;
         }
@@ -396,7 +419,7 @@ impl Screen {
 
     /// The column where CR goes.
     #[inline]
-    fn start(&mut self) -> usize {
+    fn start(&self) -> usize {
         if !self.is_split() {
             return 0;
         }
@@ -411,7 +434,7 @@ impl Screen {
     /// Ends a pending wrap where a margin no longer is.
     fn check_pending_wrap(&mut self) {
         if self.cursor().pending_wrap && self.cursor().col + 1 != self.end() {
-            self.cursor().pending_wrap = false;
+            self.cursor_mut().pending_wrap = false;
         }
     }
 
@@ -436,7 +459,7 @@ impl Screen {
     /// Moves the cursor, which also cancels a pending wrap.
     fn move_to(&mut self, row: usize, col: usize) {
         let (last_row, last_col) = (self.rows - 1, self.cols - 1);
-        let cursor = self.cursor();
+        let cursor = self.cursor_mut();
         cursor.row = row.min(last_row);
         cursor.col = col.min(last_col);
         cursor.pending_wrap = false;
@@ -518,7 +541,7 @@ impl Screen {
         let Cursor { row, col, .. } = *self.cursor();
         if row + 1 == self.bottom {
             self.scroll_up(self.top, 1);
-            self.cursor().pending_wrap = false;
+            self.cursor_mut().pending_wrap = false;
         } else {
             self.move_to(row + 1, col);
         }
@@ -529,7 +552,7 @@ impl Screen {
         let Cursor { row, col, .. } = *self.cursor();
         if row == self.top {
             self.scroll_down(self.top, 1);
-            self.cursor().pending_wrap = false;
+            self.cursor_mut().pending_wrap = false;
         } else {
             self.move_to(row.saturating_sub(1), col);
         }
@@ -551,12 +574,32 @@ impl Screen {
         }
     }
 
+    /// The tab stop after `col`, or the last column before `end`.
+    fn next_tab(&self, col: usize, end: usize) -> usize {
+        for col in col + 1..end {
+            if self.tabs[col] {
+                return col;
+            }
+        }
+        end - 1
+    }
+
+    /// The tab stop before `col`, or the first column.
+    fn tab_before(&self, mut col: usize) -> usize {
+        while col > 0 {
+            col -= 1;
+            if self.tabs[col] {
+                break;
+            }
+        }
+        col
+    }
+
     fn tab_forward(&mut self, count: usize) {
         let end = self.end();
         let Cursor { row, mut col, .. } = *self.cursor();
         for _ in 0..count.min(end) {
-            let next = (col + 1..end).find(|&col| self.tabs[col]);
-            col = next.unwrap_or(end - 1);
+            col = self.next_tab(col, end);
         }
         self.move_to(row, col);
     }
@@ -564,7 +607,7 @@ impl Screen {
     fn tab_back(&mut self, count: usize) {
         let Cursor { row, mut col, .. } = *self.cursor();
         for _ in 0..count.min(self.cols) {
-            col = (0..col).rev().find(|&col| self.tabs[col]).unwrap_or(0);
+            col = self.tab_before(col);
         }
         self.move_to(row, col);
     }
@@ -577,7 +620,7 @@ impl Screen {
             self.scroll_columns(top, count, true);
             return;
         }
-        self.grid().scroll_up(top, bottom, count, pen);
+        self.grid_mut().scroll_up(top, bottom, count, pen);
     }
 
     fn scroll_down(&mut self, top: usize, count: usize) {
@@ -586,18 +629,18 @@ impl Screen {
             self.scroll_columns(top, count, false);
             return;
         }
-        self.grid().scroll_down(top, bottom, count, pen);
+        self.grid_mut().scroll_down(top, bottom, count, pen);
     }
 
     /// Scrolls what is between the left and right margins.
     fn scroll_columns(&mut self, top: usize, count: usize, up: bool) {
         let (rows, cols) = ((top, self.bottom), (self.left, self.right));
         let pen = self.eraser();
-        self.grid().scroll_part(rows, cols, count, up, pen);
+        self.grid_mut().scroll_part(rows, cols, count, up, pen);
     }
 
     /// Whether the cursor is between all four margins.
-    fn is_inside(&mut self) -> bool {
+    fn is_inside(&self) -> bool {
         let Cursor { row, col, .. } = *self.cursor();
         row >= self.top && row < self.bottom && col >= self.left && col < self.right
     }
@@ -606,7 +649,7 @@ impl Screen {
     fn change_columns(&mut self, col: usize, count: usize, insert: bool) {
         let (right, pen) = (self.right, self.eraser());
         for row in self.top..self.bottom {
-            let line = self.grid().line(row);
+            let line = self.grid_mut().line(row);
             if insert {
                 line.insert(col, right, count, pen);
             } else {
@@ -614,7 +657,7 @@ impl Screen {
             }
         }
         self.write_over(self.top..self.bottom, col..right);
-        self.cursor().pending_wrap = false;
+        self.cursor_mut().pending_wrap = false;
     }
 
     /// DECFI: one column forward, or everything between the margins one back at the right margin.
@@ -650,14 +693,14 @@ impl Screen {
         } else {
             // Not `scroll_up`: deleted lines are gone, also from the top of the screen.
             let (bottom, pen) = (self.bottom, self.eraser());
-            self.grid().delete_rows(row, bottom, count, pen);
+            self.grid_mut().delete_rows(row, bottom, count, pen);
         }
         self.carriage_return();
     }
 
     /// Where EL and ED start to erase. While a wrap is pending the cursor is after the last character, and they keep both,
     /// as xterm.js does. DEC STD 070 has them end the wrap and erase that character.
-    fn erase_from(&mut self) -> usize {
+    fn erase_from(&self) -> usize {
         let Cursor {
             col, pending_wrap, ..
         } = *self.cursor();
@@ -673,7 +716,7 @@ impl Screen {
             2 => (0, cols),
             _ => return,
         };
-        self.grid().cursor_line().erase(start, end, pen);
+        self.grid_mut().cursor_line().erase(start, end, pen);
         self.write_over(row..row + 1, start..end);
     }
 
@@ -691,10 +734,10 @@ impl Screen {
             2 => ((row, 0), (row, cols)),
             _ => return,
         };
-        for row in start.0..=end.0 {
+        for row in start.0..end.0 + 1 {
             let first = if row == start.0 { start.1 } else { 0 };
             let last = if row == end.0 { end.1 } else { cols };
-            self.grid().line(row).erase_unprotected(first, last);
+            self.grid_mut().line(row).erase_unprotected(first, last);
             self.write_over(row..row + 1, first..last);
         }
     }
@@ -702,7 +745,7 @@ impl Screen {
     /// DECSCA.
     fn protect(&mut self, params: &Params) {
         for index in 0..params.len().max(1) {
-            let attrs = &mut self.cursor().pen.attrs;
+            let attrs = &mut self.cursor_mut().pen.attrs;
             match params.get(index) {
                 0 | 2 => attrs.remove(Attrs::PROTECTED),
                 1 => attrs.insert(Attrs::PROTECTED),
@@ -717,16 +760,16 @@ impl Screen {
         match what {
             0 => {
                 self.erase_in_line(0);
-                self.grid().clear_rows(row + 1, rows, pen);
+                self.grid_mut().clear_rows(row + 1, rows, pen);
                 self.write_over(row + 1..rows, 0..usize::MAX);
             }
             1 => {
                 self.erase_in_line(1);
-                self.grid().clear_rows(0, row, pen);
+                self.grid_mut().clear_rows(0, row, pen);
                 self.write_over(0..row, 0..usize::MAX);
             }
-            2 => self.grid().clear_to_history(pen),
-            3 => self.grid().clear_history(),
+            2 => self.grid_mut().clear_to_history(pen),
+            3 => self.grid_mut().clear_history(),
             _ => {}
         }
     }
@@ -735,10 +778,10 @@ impl Screen {
     fn change_characters(&mut self, last: u8, count: usize) {
         let (left, right, pen) = (self.left, self.right, self.eraser());
         let Cursor { row, col, .. } = *self.cursor();
-        self.cursor().pending_wrap = false;
+        self.cursor_mut().pending_wrap = false;
         let end = if last == b'X' { col + count } else { right };
         self.write_over(row..row + 1, col..end);
-        let line = self.grid().cursor_line();
+        let line = self.grid_mut().cursor_line();
         match last {
             b'X' => line.erase(col, col + count, pen),
             _ if col < left || col >= right => {}
@@ -796,7 +839,7 @@ impl Screen {
         }
         if let Some(area) = self.area(params, 1) {
             for row in area.top..area.bottom {
-                let line = self.grid().line(row);
+                let line = self.grid_mut().line(row);
                 line.fill_part(area.left, area.right, ch, Style::new(cursor.pen));
             }
             self.write_over(area.top..area.bottom, area.left..area.right);
@@ -808,7 +851,7 @@ impl Screen {
         let pen = self.eraser();
         if let Some(area) = self.area(params, 0) {
             for row in area.top..area.bottom {
-                let line = self.grid().line(row);
+                let line = self.grid_mut().line(row);
                 if selective {
                     line.erase_unprotected(area.left, area.right);
                 } else {
@@ -830,19 +873,18 @@ impl Screen {
         // What would leave the page isn't copied.
         let bottom = area.bottom.min(area.top + self.rows - to_row);
         let right = area.right.min(area.left + self.cols - to_col);
-        // The areas can overlap.
-        let mut parts = Vec::new();
-        for row in area.top..bottom {
-            parts.push(self.grid().line(row).part(area.left, right));
+        let count = bottom - area.top;
+        for done in 0..count {
+            // The areas can overlap, so no row is written before it is read.
+            let at = if to_row > area.top {
+                count - 1 - done
+            } else {
+                done
+            };
+            let part = self.grid_mut().line(area.top + at).part(area.left, right);
+            self.grid_mut().line(to_row + at).put_part(to_col, &part);
         }
-        for (at, part) in parts.iter().enumerate() {
-            self.grid().line(to_row + at).put_part(to_col, part);
-        }
-        let to_end = (
-            to_row + parts.len(),
-            to_col + right.saturating_sub(area.left),
-        );
-        self.write_over(to_row..to_end.0, to_col..to_end.1);
+        self.write_over(to_row..to_row + count, to_col..to_col + (right - area.left));
     }
 
     /// DECCARA, and DECRARA if it is to `reverse`.
@@ -857,7 +899,7 @@ impl Screen {
             let last = rectangles || row + 1 == area.bottom;
             let left = if first { area.left } else { 0 };
             let right = if last { area.right } else { cols };
-            let line = self.grid().line(row);
+            let line = self.grid_mut().line(row);
             line.change_attrs(left, right, |attrs| {
                 if reverse {
                     sgr::reverse(attrs, codes);
@@ -881,7 +923,7 @@ impl Screen {
     // Printing.
 
     /// Whether the text goes on in the next row as a long line does, which is from the last column to the first.
-    fn runs_on(&mut self) -> bool {
+    fn runs_on(&self) -> bool {
         self.start() == 0 && self.end() == self.cols
     }
 
@@ -889,7 +931,7 @@ impl Screen {
     fn wrap(&mut self) {
         let start = self.start();
         if self.runs_on() {
-            self.grid().cursor_line().wrapped = true;
+            self.grid_mut().cursor_line().wrapped = true;
         }
         self.index();
         let row = self.cursor().row;
@@ -897,7 +939,7 @@ impl Screen {
     }
 
     fn charset(&mut self) -> Charset {
-        let cursor = self.cursor();
+        let cursor = self.cursor_mut();
         let index = cursor.single_shift.take().unwrap_or(cursor.active_charset);
         cursor.charsets[index]
     }
@@ -905,27 +947,33 @@ impl Screen {
     /// Puts `ch` at the cursor and moves on. `width` is not 0. False if there is no room for it.
     fn put(&mut self, ch: char, width: usize) -> bool {
         self.last_printed = Some(ch);
-        let insert = self.modes.insert;
         if self.cursor().pending_wrap && self.modes.autowrap {
             self.wrap();
         }
-        let end = self.end();
+        let mut end = self.end();
         if self.cursor().col + width > end {
             if !self.modes.autowrap {
-                self.cursor().pending_wrap = true;
+                self.cursor_mut().pending_wrap = true;
                 return false;
             }
             let style = Style::new(self.cursor().pen);
             let runs_on = self.runs_on();
-            let line = self.grid().cursor_line();
+            let line = self.grid_mut().cursor_line();
             line.put(end - 1, ' ', style, 1);
             line.pushed_wide = runs_on;
             self.wrap();
+            end = self.end();
         }
-        let end = self.end();
+        self.put_here(ch, width, end);
+        true
+    }
+
+    /// The same where there is room up to `end`, which is what [`Screen::end`] says.
+    fn put_here(&mut self, ch: char, width: usize, end: usize) {
+        let insert = self.modes.insert;
         let Cursor { col, pen, .. } = *self.cursor();
         let style = Style::new(pen);
-        let line = self.grid().cursor_line();
+        let line = self.grid_mut().cursor_line();
         if insert {
             line.insert(col, end, width, style);
         }
@@ -934,12 +982,11 @@ impl Screen {
             self.cover_in_row(col, col + width);
         }
         self.advance(width, end);
-        true
     }
 
     /// Moves the cursor over what was printed. `end` is what [`Screen::end`] said before.
     fn advance(&mut self, width: usize, end: usize) {
-        let cursor = self.cursor();
+        let cursor = self.cursor_mut();
         if cursor.col + width < end {
             cursor.col += width;
         } else {
@@ -949,7 +996,7 @@ impl Screen {
     }
 
     /// Whether characters can go straight into the cursor's row, as far as they fit.
-    fn is_plain(&mut self) -> bool {
+    fn is_plain(&self) -> bool {
         let insert = self.modes.insert;
         let cursor = self.cursor();
         !insert
@@ -963,7 +1010,7 @@ impl Screen {
         if ch.is_ascii() {
             in_set(self.charset(), ch)
         } else {
-            self.cursor().single_shift = None;
+            self.cursor_mut().single_shift = None;
             ch
         }
     }
@@ -983,7 +1030,7 @@ impl Screen {
         if self.modes.grapheme_clusters && cluster::is_regional(ch) {
             // Half a flag is an emoji too, and the other half must not move the cursor.
             let drawn = self.put(ch, 2);
-            self.grid().cursor_line().has_clusters();
+            self.grid_mut().cursor_line().has_clusters();
             return drawn;
         }
         match char_width(ch) {
@@ -991,8 +1038,24 @@ impl Screen {
                 self.stack(ch);
                 true
             }
-            width => self.put(ch, width),
+            width => self.put(ch, width.min(2)),
         }
+    }
+
+    /// Puts as much of `text` at the cursor as goes straight into its row, and returns the length of that.
+    #[inline]
+    fn put_text(&mut self, text: &[u8]) -> usize {
+        let limit = self.end();
+        let Cursor { col, pen, .. } = *self.cursor();
+        let line = self.grid_mut().cursor_line();
+        let (len, end) = line.put_text(col, limit, text, Style::new(pen));
+        if len > 0 {
+            if self.graphics.in_cells {
+                self.cover_in_row(col, end);
+            }
+            self.advance(end - col, limit);
+        }
+        len
     }
 
     /// Prints the text that `bytes` starts with, without clusters. Returns its length, and false if there was no room for
@@ -1002,15 +1065,8 @@ impl Screen {
         let mut drawn = true;
         while at < bytes.len() {
             if self.is_plain() {
-                let limit = self.end();
-                let Cursor { col, pen, .. } = *self.cursor();
-                let line = self.grid().cursor_line();
-                let (len, end) = line.put_text(col, limit, &bytes[at..], Style::new(pen));
+                let len = self.put_text(&bytes[at..]);
                 if len > 0 {
-                    if self.graphics.in_cells {
-                        self.cover_in_row(col, end);
-                    }
-                    self.advance(end - col, limit);
                     at += len;
                     self.last_printed = utf8::last(&bytes[at - len..at]);
                     drawn = true;
@@ -1088,7 +1144,7 @@ impl Screen {
             col, pending_wrap, ..
         } = *self.cursor();
         let last = col - usize::from(!pending_wrap && col > 0);
-        let line = self.grid().cursor_line();
+        let line = self.grid_mut().cursor_line();
         line.spread();
         line.mark(last, ch);
         if char_width(ch) > 0 {
@@ -1104,32 +1160,38 @@ impl Screen {
         let end = self.end();
         let insert = self.modes.insert;
         if col + 1 < end {
-            let line = self.grid().cursor_line();
+            let line = self.grid_mut().cursor_line();
             if insert {
+                line.spread();
                 line.insert(col + 1, end, 1, line.styles[col]);
             }
             line.widen(col);
             self.move_to_after(col, 2);
         } else if self.modes.autowrap {
             let runs_on = self.runs_on();
-            let line = self.grid().cursor_line();
+            let line = self.grid_mut().cursor_line();
+            line.spread();
             let (ch, style) = (line.chars[col], line.styles[col]);
             let marks = line.marks_at(col);
             line.put(col, ' ', style, 1);
             line.pushed_wide = runs_on;
             self.wrap();
-            let (col, end) = (self.cursor().col, self.end());
-            let line = self.grid().cursor_line();
-            if insert {
-                line.insert(col, end, 2, style);
-            }
-            line.put(col, ch, style, 2);
-            for mark in marks {
-                line.mark(col, mark);
-            }
-            line.has_clusters();
-            self.move_to_after(col, 2);
+            self.put_wide(ch, style, &marks);
         }
+    }
+
+    /// Puts a character that is now two columns wide where a row starts, with the marks that it has.
+    fn put_wide(&mut self, ch: char, style: Style, marks: &[char]) {
+        let (col, end) = (self.cursor().col, self.end());
+        let insert = self.modes.insert;
+        let line = self.grid_mut().cursor_line();
+        if insert {
+            line.insert(col, end, 2, style);
+        }
+        line.put(col, ch, style, 2);
+        line.mark_all(col, marks);
+        line.has_clusters();
+        self.move_to_after(col, 2);
     }
 
     /// REP: `ch` comes `count` more times, but isn't translated again.
@@ -1137,12 +1199,11 @@ impl Screen {
         self.repeat_once(ch);
         // A few bytes ask for as many as 65,535, so what they come to matters.
         let clusters = self.modes.grapheme_clusters;
-        let bytes = ch.len_utf8();
-        let mut text = [0; 256];
-        let text = &mut text[..256 / bytes * bytes];
-        for copy in text.chunks_exact_mut(bytes) {
-            ch.encode_utf8(copy);
-        }
+        let mut one = [0; 4];
+        let one = ch.encode_utf8(&mut one).as_bytes();
+        let bytes = one.len();
+        let text = copies(one);
+        let text = &text[..256 / bytes * bytes];
         if char_width(ch) == 0 || clusters && cluster::apart(text) < text.len() {
             for _ in 1..count {
                 self.repeat_once(ch);
@@ -1152,23 +1213,11 @@ impl Screen {
         let mut left = count - 1;
         let mut drawn = true;
         while left > 0 {
-            let limit = self.end();
-            let Cursor {
-                col,
-                pen,
-                pending_wrap,
-                ..
-            } = *self.cursor();
+            let pending_wrap = self.cursor().pending_wrap;
             if !pending_wrap && !self.modes.insert {
-                let text = &text[..text.len().min(left * bytes)];
-                let line = self.grid().cursor_line();
-                let (len, end) = line.put_text(col, limit, text, Style::new(pen));
+                let len = self.put_text(&text[..text.len().min(left * bytes)]);
                 if len > 0 {
-                    if self.graphics.in_cells {
-                        self.cover_in_row(col, end);
-                    }
-                    self.advance(end - col, limit);
-                    left -= len / bytes;
+                    left -= (len / bytes).max(1).min(left);
                     drawn = true;
                     continue;
                 }
@@ -1202,8 +1251,8 @@ impl Screen {
 
     /// Puts the cursor after the `width` columns at `col`, as printing there does.
     fn move_to_after(&mut self, col: usize, width: usize) {
-        self.cursor().col = col;
-        self.cursor().pending_wrap = false;
+        self.cursor_mut().col = col;
+        self.cursor_mut().pending_wrap = false;
         let end = self.end();
         self.advance(width, end);
     }
@@ -1219,21 +1268,21 @@ impl Screen {
         } else {
             col.saturating_sub(1)
         };
-        self.grid().cursor_line().mark(col, mark);
+        self.grid_mut().cursor_line().mark(col, mark);
     }
 
     // State.
 
     fn save_cursor(&mut self) {
         let origin = self.modes.origin;
-        let grid = self.grid();
+        let grid = self.grid_mut();
         grid.saved = grid.cursor;
         grid.saved_origin = origin;
     }
 
     fn restore_cursor(&mut self) {
         let (top, bottom, left, right) = (self.top, self.bottom, self.left, self.right);
-        let grid = self.grid();
+        let grid = self.grid_mut();
         grid.cursor = grid.saved;
         let origin = grid.saved_origin;
         if origin {
@@ -1248,7 +1297,7 @@ impl Screen {
     fn swap(&mut self) {
         let cursor = *self.cursor();
         self.modes.alt_screen = !self.modes.alt_screen;
-        *self.cursor() = cursor;
+        *self.cursor_mut() = cursor;
     }
 
     fn enter_alt(&mut self) {
@@ -1278,7 +1327,7 @@ impl Screen {
             7 => {
                 self.modes.autowrap = on;
                 if !on {
-                    self.cursor().pending_wrap = false;
+                    self.cursor_mut().pending_wrap = false;
                 }
             }
             25 => self.modes.cursor_visible = on,
@@ -1344,7 +1393,7 @@ impl Screen {
         // Five flags are defined.
         let flags = (params.get(0) & 0x1f) as u8;
         let pops = params.at_least_1(0);
-        let grid = self.grid();
+        let grid = self.grid_mut();
         match private {
             b'>' => grid.kitty_push(flags),
             b'<' => grid.kitty_pop(pops),
@@ -1403,7 +1452,7 @@ impl Screen {
         self.top = 0;
         self.bottom = self.rows;
         self.reset_sides();
-        let grid = self.grid();
+        let grid = self.grid_mut();
         grid.cursor = Cursor {
             row: grid.cursor.row,
             col: grid.cursor.col,
@@ -1596,7 +1645,11 @@ impl Screen {
                 if let Some((width, height)) = self.graphics.cell {
                     let (width, height) = (usize::from(width), usize::from(height));
                     self.reply(match what {
-                        14 => format!("\x1b[4;{};{}t", height * self.rows, width * self.cols),
+                        14 => format!(
+                            "\x1b[4;{};{}t",
+                            height.saturating_mul(self.rows),
+                            width.saturating_mul(self.cols)
+                        ),
                         _ => format!("\x1b[6;{height};{width}t"),
                     });
                 }
@@ -1655,22 +1708,22 @@ impl Screen {
                 }
             },
         };
-        self.cursor().pen.link = link;
+        self.cursor_mut().pen.link = link;
     }
 
     /// Makes room for new links.
     fn sweep_links(&mut self) {
         let mut used = Used::none(&self.links);
-        for grid in [&mut self.main, &mut self.alt] {
-            grid.change_links(&mut |link| {
-                used.mark(link);
-                link
-            });
-        }
+        let mut mark = |link| {
+            used.mark(link);
+            link
+        };
+        self.main.change_links(&mut mark);
+        self.alt.change_links(&mut mark);
         let moved = self.links.keep(&used);
-        for grid in [&mut self.main, &mut self.alt] {
-            grid.change_links(&mut |link| moved.new_id(link));
-        }
+        let mut change = |link| moved.new_id(link);
+        self.main.change_links(&mut change);
+        self.alt.change_links(&mut change);
     }
 
     /// DECALN.
@@ -1679,7 +1732,7 @@ impl Screen {
         self.bottom = self.rows;
         self.reset_sides();
         self.move_to(0, 0);
-        self.grid().fill('E');
+        self.grid_mut().fill('E');
         self.write_over(0..self.rows, 0..usize::MAX);
     }
 
@@ -1859,9 +1912,8 @@ impl Screen {
                 self.reply(format!("\x1b[>4;{value}m"));
             }
             (b'?', b'W') if params.get(0) == 5 => {
-                for (col, stop) in self.tabs.iter_mut().enumerate() {
-                    *stop = is_default_tab(col);
-                }
+                self.tabs.clear();
+                fit_tabs(&mut self.tabs, self.cols);
             }
             (b'<' | b'=' | b'>', b'u') => self.kitty(private, params),
             _ => {}
@@ -1890,8 +1942,8 @@ impl Actions for Screen {
             0x09 => self.tab_forward(1),
             0x0a..=0x0c => self.line_feed(),
             0x0d => self.carriage_return(),
-            0x0e => self.cursor().active_charset = 1,
-            0x0f => self.cursor().active_charset = 0,
+            0x0e => self.cursor_mut().active_charset = 1,
+            0x0f => self.cursor_mut().active_charset = 0,
             _ => {}
         }
     }
@@ -1918,11 +1970,11 @@ impl Actions for Screen {
                 self.tabs[col] = true;
             }
             ([], b'M') => self.reverse_index(),
-            ([], b'N') => self.cursor().single_shift = Some(2),
-            ([], b'O') => self.cursor().single_shift = Some(3),
+            ([], b'N') => self.cursor_mut().single_shift = Some(2),
+            ([], b'O') => self.cursor_mut().single_shift = Some(3),
             ([], b'c') => self.reset(),
-            ([], b'n') => self.cursor().active_charset = 2,
-            ([], b'o') => self.cursor().active_charset = 3,
+            ([], b'n') => self.cursor_mut().active_charset = 2,
+            ([], b'o') => self.cursor_mut().active_charset = 3,
             ([b'#'], b'8') => self.alignment_pattern(),
             ([slot @ b'('..=b'+', rest @ ..], _) => {
                 let set = match (rest, last) {
@@ -1930,7 +1982,7 @@ impl Actions for Screen {
                     ([], b'A') => Charset::British,
                     _ => Charset::Ascii,
                 };
-                self.cursor().charsets[usize::from(slot - b'(')] = set;
+                self.cursor_mut().charsets[usize::from(slot - b'(')] = set;
             }
             _ => {}
         }
@@ -1940,7 +1992,7 @@ impl Actions for Screen {
     fn csi(&mut self, private: u8, params: &Params, intermediates: &[u8], last: u8) {
         // SGR moves nothing, and is more common than the rest together.
         if last == b'm' && private == 0 && intermediates.is_empty() {
-            sgr::apply(&mut self.cursor().pen, params);
+            sgr::apply(&mut self.cursor_mut().pen, params);
         } else {
             self.any_csi(private, params, intermediates, last);
         }

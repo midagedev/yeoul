@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Huffman
+pub mod Copies
+pub mod Image
+pub mod Inflate
+pub mod Lists
+pub mod Packed
+pub mod Rows
+pub mod Sixel
+pub mod Utf8
+pub mod Wide
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.crate.needs use grid-impl-Clone-for-Grid-clone-returns-goal
+from Rattle.yeoul.crate.proofs.Copies use alike_length, alike_wide, clones_alike
+from Rattle.yeoul.crate.proofs.Rows use nothing_there
+from Rattle.yeoul.crate.proofs.Wide use wide_append, wide_at, wide_drop, wide_set, wide_take
+from native.List use lengths
+
+pub ruleset default_tactic = (auto, alike_length, alike_wide, lengths, nothing_there, wide_append, wide_at, wide_drop, wide_set, wide_take)
+
+pub grid-impl-Clone-for-Grid-clone-returns {𝓁} : grid-impl-Clone-for-Grid-clone-returns-goal {𝓁}
+grid-impl-Clone-for-Grid-clone-returns known =
+    (grind_qf , clones_alike _ (λ _ _ it. it.0.cols) _ _ known.clone-2.ensures.value)

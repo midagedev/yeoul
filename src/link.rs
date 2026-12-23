@@ -147,7 +147,9 @@ impl Used {
     }
 
     pub(crate) fn mark(&mut self, id: LinkId) {
-        self.0[usize::from(id.0)] = true;
+        if let Some(used) = self.0.get_mut(usize::from(id.0)) {
+            *used = true;
+        }
     }
 }
 
@@ -156,6 +158,9 @@ pub(crate) struct Moved(Vec<LinkId>);
 
 impl Moved {
     pub(crate) fn new_id(&self, old: LinkId) -> LinkId {
-        self.0[usize::from(old.0)]
+        match self.0.get(usize::from(old.0)) {
+            Some(new) => *new,
+            None => LinkId::default(),
+        }
     }
 }

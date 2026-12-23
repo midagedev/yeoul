@@ -1,5 +1,0 @@
-# Not for Bazel. rattle-prove reads from a file like this that constants call functions of the library.
-rattle_library(
-    name = "yeoul",
-    const_eval = True,
-)

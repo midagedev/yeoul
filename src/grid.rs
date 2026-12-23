@@ -41,11 +41,35 @@ pub struct Cursor {
     pub single_shift: Option<usize>,
 }
 
+/// Puts a cursor where the text went that it was on. The scrollback now has `history` rows.
+fn follow_mark(cursor: &mut Cursor, mark: reflow::Mark, history: usize, cols: usize) {
+    cursor.row = mark.row.saturating_sub(history);
+    cursor.pending_wrap = mark.col >= cols;
+    cursor.col = mark.col.min(cols - 1);
+}
+
+/// Puts pictures where the text went that was at their corners. `dropped` rows are gone.
+fn follow_marks(places: &mut [Place], marks: &[reflow::Mark], dropped: u64, cols: usize) {
+    for (place, mark) in places.iter_mut().zip(marks) {
+        // One with rows that were gone already keeps them.
+        let gone = dropped.saturating_sub(place.row);
+        place.row = dropped.saturating_add(mark.row as u64).saturating_sub(gone);
+        place.col = mark.col.min(cols - 1);
+    }
+}
+
+/// Puts a cursor on the screen.
+fn clamp(cursor: &mut Cursor, cols: usize, rows: usize) {
+    cursor.row = cursor.row.min(rows - 1);
+    cursor.col = cursor.col.min(cols - 1);
+    cursor.pending_wrap = cursor.pending_wrap && cursor.col == cols - 1;
+}
+
 /// A stack this deep is a program that pushes in a loop. The protocol has the oldest entry go then.
 const MAX_KITTY_STACK: usize = 256;
 
 /// A screen, main or alternate.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Grid {
     cols: usize,
     rows: usize,
@@ -63,6 +87,25 @@ pub struct Grid {
     /// The flags in force are the last entry's. Empty means none.
     kitty: Vec<u8>,
     pub(crate) pictures: Pictures,
+}
+
+// As a derived one. Written out, a proof can say what the copy has.
+impl Clone for Grid {
+    fn clone(&self) -> Grid {
+        Grid {
+            cols: self.cols,
+            rows: self.rows,
+            history: self.history.clone(),
+            screen: self.screen.clone(),
+            max_history: self.max_history,
+            dropped: self.dropped,
+            cursor: self.cursor,
+            saved: self.saved,
+            saved_origin: self.saved_origin,
+            kitty: self.kitty.clone(),
+            pictures: self.pictures.clone(),
+        }
+    }
 }
 
 impl Grid {
@@ -102,12 +145,12 @@ impl Grid {
 
     /// Goes on with the count of a grid that this one takes the place of.
     pub(crate) fn follow(&mut self, old: &Grid) {
-        self.dropped = old.dropped + old.history.len() as u64;
+        self.dropped = old.first_row();
     }
 
     /// The number of the first visible row, counted from the first row there ever was.
     pub(crate) fn first_row(&self) -> u64 {
-        self.dropped + self.history.len() as u64
+        self.dropped.saturating_add(self.history.len() as u64)
     }
 
     /// `place` with its row as [`Grid::row`] counts, and its picture.
@@ -131,7 +174,7 @@ impl Grid {
             image: Arc::clone(&stored.image),
             id: stored.id,
             placement: place.placement,
-            line: place.row as isize - self.first_row() as isize,
+            line: (place.row as isize).wrapping_sub(self.first_row() as isize),
             col,
             rows,
             cols,
@@ -176,14 +219,15 @@ impl Grid {
     #[inline]
     fn scroll_pictures(
         &mut self,
-        (top, bottom): (usize, usize),
+        rows: (usize, usize),
         cols: Range<usize>,
         count: usize,
         up: bool,
     ) {
         if !self.pictures.is_empty() {
+            let (top, bottom) = rows;
             let first = self.first_row();
-            let rows = first + top as u64..first + bottom as u64;
+            let rows = first.saturating_add(top as u64)..first.saturating_add(bottom as u64);
             let open = bottom == self.rows;
             self.pictures.scroll(rows, cols, open, count, up);
             self.trim_pictures();
@@ -193,7 +237,7 @@ impl Grid {
     /// Something else is in these cells of the screen now.
     pub(crate) fn cover_pictures(&mut self, rows: Range<usize>, cols: Range<usize>) {
         let first = self.first_row();
-        let rows = first + rows.start as u64..first + rows.end as u64;
+        let rows = first.saturating_add(rows.start as u64)..first.saturating_add(rows.end as u64);
         self.cover_rows(rows, cols, None);
     }
 
@@ -279,18 +323,17 @@ impl Grid {
     /// Gives the links that cells and both cursors have to `change`, and puts what it returns in their place.
     pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId) {
         self.history.change_links(change);
-        for line in &mut self.screen {
-            line.change_links(change);
+        for row in 0..self.rows {
+            self.line(row).change_links(change);
         }
-        for cursor in [&mut self.cursor, &mut self.saved] {
-            cursor.pen.link = change(cursor.pen.link);
-        }
+        self.cursor.pen.link = change(self.cursor.pen.link);
+        self.saved.pen.link = change(self.saved.pen.link);
     }
 
     fn trim_history(&mut self) {
         while self.history.len() > self.max_history {
             self.history.drop_first();
-            self.dropped += 1;
+            self.dropped = self.dropped.saturating_add(1);
         }
         self.trim_pictures();
     }
@@ -305,7 +348,7 @@ impl Grid {
     }
 
     pub(crate) fn clear_history(&mut self) {
-        self.dropped += self.history.len() as u64;
+        self.dropped = self.first_row();
         self.history.clear();
         self.trim_pictures();
     }
@@ -324,13 +367,13 @@ impl Grid {
             return;
         }
         if bottom < self.rows && !self.pictures.is_empty() {
-            let row = self.first_row() + bottom as u64;
+            let row = self.first_row().saturating_add(bottom as u64);
             self.pictures.push_down(row, count.min(bottom));
         }
         for _ in 0..count.min(bottom) {
             if self.history.len() == self.max_history {
                 self.history.drop_first();
-                self.dropped += 1;
+                self.dropped = self.dropped.saturating_add(1);
             }
             self.history.push(&self.screen[0]);
             self.row_to_end(0, bottom, style);
@@ -372,17 +415,18 @@ impl Grid {
         }
     }
 
-    /// Moves the columns `left..right` of the rows `top..bottom` up or down by `count` and blanks what is left. Rows of
+    /// Moves `cols` of `rows`, each from the first to before the last, up or down by `count` and blanks what is left. Rows of
     /// which only a part moves don't go to the scrollback.
     pub(crate) fn scroll_part(
         &mut self,
-        (top, bottom): (usize, usize),
-        (left, right): (usize, usize),
+        rows: (usize, usize),
+        cols: (usize, usize),
         count: usize,
         up: bool,
         style: Style,
     ) {
-        self.scroll_pictures((top, bottom), left..right, count.min(bottom - top), up);
+        let ((top, bottom), (left, right)) = (rows, cols);
+        self.scroll_pictures(rows, left..right, count.min(bottom - top), up);
         for step in 0..bottom - top {
             // Each row after the one that takes its cells.
             let row = if up { top + step } else { bottom - 1 - step };
@@ -401,7 +445,7 @@ impl Grid {
         let mut used = self.rows;
         let end = self.pictures.end().saturating_sub(self.first_row());
         let pictured = usize::try_from(end).unwrap_or(used).min(used);
-        while used > pictured && self.line(used - 1).is_unused() {
+        while used > pictured && self.screen[used - 1].is_unused() {
             used -= 1;
         }
         self.scroll_up(0, self.rows, used, style);
@@ -412,9 +456,12 @@ impl Grid {
     pub(crate) fn resize_plain(&mut self, cols: usize, rows: usize) {
         self.set_rows(rows);
         self.cols = cols;
-        for line in &mut self.screen {
+        let mut screen = VecDeque::with_capacity(rows);
+        for mut line in std::mem::take(&mut self.screen) {
             line.set_width(cols);
+            screen.push_back(line);
         }
+        self.screen = screen;
         self.clamp_cursors();
     }
 
@@ -428,78 +475,59 @@ impl Grid {
     }
 
     fn reflow(&mut self, cols: usize) {
-        let mut history = std::mem::take(&mut self.history);
-        let screen = std::mem::take(&mut self.screen);
-        let mut marks = [self.cursor, self.saved]
-            .map(|cursor| reflow::Mark {
-                row: history.len() + cursor.row.min(self.rows - 1),
-                col: cursor.col + usize::from(cursor.pending_wrap),
-            })
-            .to_vec();
+        let old = reflow::Rows {
+            cols: self.cols,
+            history: std::mem::take(&mut self.history),
+            screen: std::mem::take(&mut self.screen),
+        };
+        let mark = |cursor: &Cursor| reflow::Mark {
+            row: old.history.len().saturating_add(cursor.row),
+            col: cursor.col + usize::from(cursor.pending_wrap),
+        };
+        let mut marks = vec![mark(&self.cursor), mark(&self.saved)];
         // A picture stays with the text at its corner.
         let dropped = self.dropped;
-        let last = history.len() + screen.len() - 1;
+        let last = (old.history.len().saturating_add(old.screen.len())).saturating_sub(1);
         for place in &self.pictures.places {
             marks.push(reflow::Mark {
                 row: (place.row.saturating_sub(dropped) as usize).min(last),
                 col: place.col,
             });
         }
-        let old_cols = self.cols;
-        let old = std::iter::from_fn(move || history.take_first(old_cols));
+        let new = reflow::reflow(old, cols, self.rows, &mut marks);
         self.cols = cols;
-        reflow::reflow(old.chain(screen), cols, &mut marks, |line| {
-            if self.screen.len() == self.rows {
-                self.first_to_history();
-            }
-            self.screen.push_back(line);
-        });
-        // Rows that are still empty below the cursor make room before anything goes to the scrollback.
-        while !self.history.is_empty()
-            && self.history.len() + self.screen.len() > marks[0].row + 1
-            && self.screen.back().is_some_and(Line::is_unused)
-        {
-            self.screen.pop_back();
-            self.last_from_history();
-        }
-        while self.screen.len() < self.rows {
-            self.screen.push_back(Line::blank(cols));
-        }
+        self.history = new.history;
+        self.screen = new.screen;
+        self.make_room(marks[0].row);
         let history = self.history.len();
-        for (cursor, mark) in [&mut self.cursor, &mut self.saved].into_iter().zip(&marks) {
-            cursor.row = mark.row.saturating_sub(history);
-            cursor.pending_wrap = mark.col >= cols;
-            cursor.col = mark.col.min(cols - 1);
-        }
-        for (place, mark) in self.pictures.places.iter_mut().zip(marks.iter().skip(2)) {
-            // One with rows that were gone already keeps them.
-            let gone = dropped.saturating_sub(place.row);
-            place.row = (dropped + mark.row as u64).saturating_sub(gone);
-            place.col = mark.col.min(cols - 1);
-        }
+        follow_mark(&mut self.cursor, marks[0], history, cols);
+        follow_mark(&mut self.saved, marks[1], history, cols);
+        follow_marks(&mut self.pictures.places, &marks[2..], dropped, cols);
         self.trim_history();
     }
 
-    /// Moves the first visible row to the scrollback, whether it has room or not.
-    fn first_to_history(&mut self) {
-        if let Some(line) = self.screen.pop_front() {
-            self.history.push(&line);
+    /// Fills the screen up after its lines were wrapped. Rows that are still empty below the cursor, which is in `row` from
+    /// the first one of the scrollback, make room before anything goes to the scrollback.
+    fn make_room(&mut self, row: usize) {
+        while self.history.len().saturating_add(self.screen.len()) > row.saturating_add(1)
+            && self.screen.back().is_some_and(Line::is_unused)
+            && let Some(line) = self.history.take_last(self.cols)
+        {
+            self.screen.pop_back();
+            self.screen.push_front(line);
         }
-    }
-
-    /// Makes the newest row of the scrollback the first visible one. False if there is none.
-    fn last_from_history(&mut self) -> bool {
-        let Some(line) = self.history.take_last(self.cols) else {
-            return false;
-        };
-        self.screen.push_front(line);
-        true
+        while self.screen.len() < self.rows {
+            self.screen.push_back(Line::blank(self.cols));
+        }
     }
 
     /// Changes the number of rows. The cursor stays on its text: rows come back from the scrollback at the top, and
     /// only as many go there as it takes to keep the cursor on the screen.
     fn set_rows(&mut self, rows: usize) {
-        while self.screen.len() < rows && self.last_from_history() {
+        while self.screen.len() < rows
+            && let Some(line) = self.history.take_last(self.cols)
+        {
+            self.screen.push_front(line);
             self.cursor.row += 1;
             self.saved.row += 1;
         }
@@ -508,22 +536,20 @@ impl Grid {
         }
         let up = (self.cursor.row + 1).saturating_sub(rows);
         for _ in 0..up {
-            self.first_to_history();
+            if let Some(line) = self.screen.pop_front() {
+                self.history.push(&line);
+            }
         }
         self.screen.truncate(rows);
         self.rows = rows;
         self.cursor.row -= up;
-        self.saved.row = self.saved.row.saturating_sub(up);
+        self.saved.row = self.saved.row.saturating_sub(up).min(rows - 1);
         self.trim_history();
     }
 
     fn clamp_cursors(&mut self) {
-        let (cols, rows) = (self.cols, self.rows);
-        for cursor in [&mut self.cursor, &mut self.saved] {
-            cursor.row = cursor.row.min(rows - 1);
-            cursor.col = cursor.col.min(cols - 1);
-            cursor.pending_wrap = cursor.pending_wrap && cursor.col == cols - 1;
-        }
+        clamp(&mut self.cursor, self.cols, self.rows);
+        clamp(&mut self.saved, self.cols, self.rows);
     }
 
     /// Fills the visible rows with `ch`.
