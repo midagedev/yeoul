@@ -17,7 +17,7 @@ packed@@self.full.get(index / ROWS)@@self.full.get(index / ROWS + 1)
 packed@@self.text.len() <= u32::MAX as usize && @@
 packed@@width > cols - col@@width > cols
 packed@@let gone = if self.full.is_empty() { self.gone } else { 0 };@@let gone = self.gone;
-packed@@if self.rows.len() == ROWS {@@if self.rows.len() > ROWS {
+packed@@if self.rows.len() < ROWS - 1 {@@if self.rows.len() < ROWS {
 image@@self.part(to..end, left..right)@@self.part(to..end + 1, left..right)
 image@@if cols.end < right {@@if cols.end > right {
 image@@self.stored.len() == MAX_IMAGES@@self.stored.len() > MAX_IMAGES

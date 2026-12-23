@@ -64,6 +64,13 @@ impl Run {
         }
     }
 
+    /// Whether it has the default style.
+    #[inline]
+    pub(crate) fn is_plain(&self) -> bool {
+        let [fg, bg, underline, others] = self.style;
+        fg | bg | underline | others == 0
+    }
+
     #[inline]
     pub(crate) fn end(&self) -> usize {
         self.end as usize
@@ -128,7 +135,9 @@ impl fmt::Debug for History {
 
 impl History {
     pub(crate) fn len(&self) -> usize {
-        self.full.len() * ROWS + self.rows.len() - self.gone
+        // It fits. Written like this, no check of that is left in a build that has them.
+        let full = self.full.len().wrapping_mul(ROWS);
+        full.wrapping_add(self.rows.len()).wrapping_sub(self.gone)
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -159,26 +168,31 @@ impl History {
 
     pub(crate) fn push(&mut self, line: &Line) {
         let mut clusters = false;
-        if let Some(packed) = line.packed() {
-            utf8::append(&mut self.text, packed.text);
-            let runs = match packed.runs {
-                [runs @ .., last] if last.style() == Style::default() => runs,
-                runs => runs,
-            };
-            // Nearly always there are none, and a copy of nothing is a call too.
+        if line.is_spread() {
+            clusters = self.push_spread(line);
+        } else {
+            // Often there is nothing to copy, and that would be a call too.
+            let text = line.kept_text();
+            if !text.is_empty() {
+                utf8::append(&mut self.text, text);
+            }
+            let runs = line.kept_runs();
             if !runs.is_empty() {
                 self.runs.extend_from_slice(runs);
-            }
-        } else {
-            self.push_runs(&line.styles[..line.used]);
-            if line.clusters {
-                clusters = push_marked(line, &mut self.text);
-            } else {
-                line.push_bytes(&mut self.text);
             }
         }
         clusters &= self.keep_short();
         self.end_row(line.wrapped, line.pushed_wide, clusters);
+    }
+
+    /// Adds the text and the runs of a row that is spread out. Returns whether it has cells that [`ONE`] or [`TWO`] marks.
+    fn push_spread(&mut self, line: &Line) -> bool {
+        self.push_runs(&line.styles[..line.used]);
+        if line.clusters {
+            return push_marked(line, &mut self.text);
+        }
+        line.push_bytes(&mut self.text);
+        false
     }
 
     /// Takes back what was added for the next row if it would end too far on. Returns whether it is still there.
@@ -196,28 +210,37 @@ impl History {
     /// What is in the last block without a row is one now.
     #[inline]
     fn end_row(&mut self, wrapped: bool, pushed_wide: bool, clusters: bool) {
-        self.rows.push(Entry {
+        let entry = Entry {
             text: self.text.len() as u32,
             runs: self.runs.len() as u32,
             wrapped,
             pushed_wide,
             clusters,
-        });
-        if self.rows.len() == ROWS {
-            if self.full.len() == MAX_BLOCKS {
-                self.full.pop_front();
-                self.gone = 0;
-            }
-            // Copies, as cutting off what is left over would leave holes that nothing fits in.
-            self.full.push_back(Block {
-                text: Box::from(&self.text[..]),
-                runs: Box::from(&self.runs[..]),
-                rows: Box::from(&self.rows[..]),
-            });
-            self.text.clear();
-            self.runs.clear();
-            self.rows.clear();
+        };
+        if self.rows.len() < ROWS - 1 {
+            self.rows.push(entry);
+        } else {
+            self.close_block(entry);
         }
+    }
+
+    /// Adds the row that makes the last block a full one.
+    #[inline(never)]
+    fn close_block(&mut self, entry: Entry) {
+        self.rows.push(entry);
+        if self.full.len() == MAX_BLOCKS {
+            self.full.pop_front();
+            self.gone = 0;
+        }
+        // Copies, as cutting off what is left over would leave holes that nothing fits in.
+        self.full.push_back(Block {
+            text: Box::from(&self.text[..]),
+            runs: Box::from(&self.runs[..]),
+            rows: Box::from(&self.rows[..]),
+        });
+        self.text.clear();
+        self.runs.clear();
+        self.rows.clear();
     }
 
     fn push_runs(&mut self, styles: &[Style]) {

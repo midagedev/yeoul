@@ -58,6 +58,11 @@ that every byte goes through, brought it nearer and cost `rustc` nothing:
 - **The frequent case comes before the `match`**, which becomes one compare after another.
 - **A field that is changed in a loop is held in a local**, and `self.grid_mut()` and the like are called once.
 - **Text goes to the end of a `Vec` with `utf8::append`.** Rattle's copy takes what is left over from 8 bytes one by one.
+- **Scrolling moves no row.** The screen is a ring with a number for its top row. A `VecDeque` that is full does the same with
+  `rotate_left(1)`, but Rattle's copies a row onto itself. A part of the screen, such as all but a status line, scrolls with
+  `remove` and `insert`, which move the fewer rows; `rotate_left` on a slice took twice as long there, and `swap` too.
+- **A few bytes come one by one, and nothing isn't copied.** A call that copies takes Rattle about 100 instructions, even for none.
+- **What is rare has a function of its own** (`close_block`, `push_spread`), so that the frequent way has a small frame.
 
 Measure before using one of them somewhere else: a digit test by `wrapping_sub` and two characters at a time gave nothing, or
 made `rustc`'s build slower.

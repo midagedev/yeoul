@@ -158,6 +158,8 @@ pub(crate) trait Actions {
     fn print(&mut self, bytes: &[u8]) -> usize;
     /// A C0 control.
     fn control(&mut self, byte: u8);
+    /// CR and LF, which end most lines, as one call.
+    fn new_line(&mut self);
     /// An escape sequence.
     fn escape(&mut self, intermediates: &[u8], last: u8);
     /// A control sequence. `private` is one of `<=>?`, or 0.
@@ -249,6 +251,11 @@ impl Parser {
                 let used = match bytes[at] {
                     0x1b => self.whole_csi(actions, &bytes[at..]),
                     0x20.. => actions.print(&bytes[at..]),
+                    0x0d if matches!(bytes[at..], [_, 0x0a, ..]) => {
+                        actions.new_line();
+                        at += 2;
+                        continue;
+                    }
                     control => {
                         actions.control(control);
                         at += 1;
@@ -586,6 +593,11 @@ mod tests {
                 at += len;
             }
             at
+        }
+
+        fn new_line(&mut self) {
+            self.control(0x0d);
+            self.control(0x0a);
         }
 
         fn control(&mut self, byte: u8) {

@@ -539,13 +539,21 @@ impl Screen {
     }
 
     /// IND: down one row, scrolling at the bottom margin.
+    #[inline]
     fn index(&mut self) {
-        let Cursor { row, col, .. } = *self.cursor();
-        if row + 1 == self.bottom {
-            self.scroll_up(self.top, 1);
-            self.cursor_mut().pending_wrap = false;
+        let (top, bottom, last) = (self.top, self.bottom, self.rows - 1);
+        let split = self.is_split();
+        // Once, as this runs for each line.
+        let grid = self.grid_mut();
+        grid.cursor.pending_wrap = false;
+        let row = grid.cursor.row;
+        if row + 1 != bottom {
+            grid.cursor.row = (row + 1).min(last);
+        } else if split {
+            self.scroll_columns(top, 1, true);
         } else {
-            self.move_to(row + 1, col);
+            let style = grid.cursor.pen.erased();
+            grid.scroll_up(top, bottom, 1, style);
         }
     }
 
@@ -560,6 +568,7 @@ impl Screen {
         }
     }
 
+    #[inline]
     fn line_feed(&mut self) {
         if self.modes.linefeed_newline {
             self.carriage_return();
@@ -1942,6 +1951,12 @@ impl Actions for Screen {
         } else {
             self.print_text(bytes).0
         }
+    }
+
+    fn new_line(&mut self) {
+        self.cluster = None;
+        self.carriage_return();
+        self.index();
     }
 
     fn control(&mut self, byte: u8) {

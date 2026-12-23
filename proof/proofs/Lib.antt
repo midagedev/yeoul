@@ -13,10 +13,11 @@ pub mod Utf8
 pub mod Wide
 
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.yeoul.crate.needs use grid-impl-Clone-for-Grid-clone-returns-goal
+from Rattle.yeoul.crate.needs use grid-impl-Clone-for-Grid-clone-returns-goal, grid-impl-Grid-place-returns-goal
 from Rattle.yeoul.crate.proofs.Copies use alike_length, alike_wide, clones_alike
 from Rattle.yeoul.crate.proofs.Rows use nothing_there
 from Rattle.yeoul.crate.proofs.Wide use wide_append, wide_at, wide_drop, wide_set, wide_take
+from Rattle.yeoul.specs use place
 from native.List use lengths
 
 pub ruleset default_tactic = (auto, alike_length, alike_wide, lengths, nothing_there, wide_append, wide_at, wide_drop, wide_set, wide_take)
@@ -24,3 +25,7 @@ pub ruleset default_tactic = (auto, alike_length, alike_wide, lengths, nothing_t
 pub grid-impl-Clone-for-Grid-clone-returns {𝓁} : grid-impl-Clone-for-Grid-clone-returns-goal {𝓁}
 grid-impl-Clone-for-Grid-clone-returns known =
     (grind_qf , clones_alike _ (λ _ _ it. it.0.cols) _ _ known.clone-2.ensures.value)
+
+pub grid-impl-Grid-place-returns {𝓁} : grid-impl-Grid-place-returns-goal {𝓁}
+unfolding place
+grid-impl-Grid-place-returns known = grind_qf

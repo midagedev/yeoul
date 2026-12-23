@@ -39,8 +39,17 @@ packed-impl-History-keep_short-invariant_of-self known = grind (rows,
     rising_cut _ known.args.self.old.rows known.args.self.old.text known.borrow-truncate.new known.len-2.result known.start-text.result.0,
     rising_cut _ known.args.self.old.rows known.args.self.old.runs known.borrow-truncate-2.new known.len-2.result known.start-text.result.1)
 
-pub packed-impl-History-end_row-invariant_of : needs.packed-impl-History-end_row-invariant_of-goal
-packed-impl-History-end_row-invariant_of known = grind rows
+pub packed-impl-History-close_block-invariant_of : needs.packed-impl-History-close_block-invariant_of-goal
+packed-impl-History-close_block-invariant_of known = grind rows
+
+pub packed-impl-History-close_block-invariant_of-self : needs.packed-impl-History-close_block-invariant_of-self-goal
+packed-impl-History-close_block-invariant_of-self known = grind rows
+
+pub packed-impl-History-push_spread-invariant_of-self : needs.packed-impl-History-push_spread-invariant_of-self-goal
+packed-impl-History-push_spread-invariant_of-self known = grind rows
+
+pub packed-impl-History-push_spread-invariant_of-self-2 : needs.packed-impl-History-push_spread-invariant_of-self-2-goal
+packed-impl-History-push_spread-invariant_of-self-2 known = grind rows
 
 pub packed-impl-History-end_row-invariant_of-self : needs.packed-impl-History-end_row-invariant_of-self-goal
 packed-impl-History-end_row-invariant_of-self known = grind rows

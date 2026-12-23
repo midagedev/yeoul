@@ -36,14 +36,22 @@ pub(crate) fn kitty_push(&mut self, flags: u8)
 pub(crate) fn kitty_pop(&mut self, count: usize)
     ensures { specs.Same self }
 
+fn place(&self, row: usize) -> usize
+    ensures { result ≡ specs.place self.now row }
+    ensures there { row < length self.now.screen → result < length self.now.screen }
+
+fn straighten(&mut self)
+    ensures { specs.Still self × (length self.new.screen ≡ length self.old.screen) }
+    ensures wide { specs.Wide self.old.cols self.old.screen → specs.Wide self.new.cols self.new.screen }
+
 pub(crate) fn line(&mut self, row: usize) -> &mut Line
     requires { row < length self.old.screen }
-    ensures old { specs.Lends self.old.screen row result.old }
+    ensures old { specs.Lends self.old row result.old }
     ensures new { self.new ≡ specs.with_line self.old row result.new }
 
 pub(crate) fn cursor_line(&mut self) -> &mut Line
     requires { self.old.cursor.row < length self.old.screen }
-    ensures old { specs.Lends self.old.screen self.old.cursor.row result.old }
+    ensures old { specs.Lends self.old self.old.cursor.row result.old }
     ensures new { self.new ≡ specs.with_line self.old self.old.cursor.row result.new }
 
 pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId)
@@ -67,7 +75,19 @@ pub(crate) fn scroll_up(&mut self, top: usize, bottom: usize, count: usize, styl
     requires { specs.Whole self.old × (top < bottom) × (bottom ≤ self.old.rows) }
     ensures { specs.Whole self.new × specs.Still self }
 
-fn row_to_end(&mut self, top: usize, bottom: usize, style: Style)
+fn scroll_row(&mut self, bottom: usize, style: Style)
+    requires { specs.Whole self.old × (0 < bottom) × (bottom ≤ self.old.rows) }
+    ensures { specs.Whole self.new × specs.Still self }
+
+fn next_first(&mut self)
+    requires { 1 ≤ self.old.rows }
+    ensures { specs.Same self }
+
+fn previous_first(&mut self)
+    requires { 1 ≤ self.old.rows }
+    ensures { specs.Same self }
+
+fn part_to_end(&mut self, top: usize, bottom: usize)
     requires { specs.Whole self.old × (top < bottom) × (bottom ≤ self.old.rows) }
     ensures { specs.Whole self.new × specs.Still self }
 

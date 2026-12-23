@@ -75,8 +75,10 @@ pub struct Grid {
     rows: usize,
     /// The scrollback, oldest first.
     history: History,
-    /// The visible rows.
+    /// The visible rows. The top one is at `first`, and after the last place comes the one before it, so that scrolling
+    /// moves none of them.
     screen: VecDeque<Line>,
+    first: usize,
     max_history: usize,
     /// How many rows have left the scrollback for good.
     dropped: u64,
@@ -97,6 +99,7 @@ impl Clone for Grid {
             rows: self.rows,
             history: self.history.clone(),
             screen: self.screen.clone(),
+            first: self.first,
             max_history: self.max_history,
             dropped: self.dropped,
             cursor: self.cursor,
@@ -119,6 +122,7 @@ impl Grid {
             rows,
             history: History::default(),
             screen,
+            first: 0,
             max_history,
             dropped: 0,
             cursor: Cursor::default(),
@@ -253,7 +257,10 @@ impl Grid {
     #[must_use]
     pub fn row(&self, line: isize) -> Option<Row<'_>> {
         if let Ok(row) = usize::try_from(line) {
-            return self.screen.get(row).map(Row::on_screen);
+            if row >= self.screen.len() {
+                return None;
+            }
+            return self.screen.get(self.place(row)).map(Row::on_screen);
         }
         let index = self.history.len().checked_sub(line.unsigned_abs())?;
         let packed = self.history.get(index)?;
@@ -310,9 +317,31 @@ impl Grid {
         self.kitty.truncate(kept);
     }
 
+    /// Where a visible row is in `screen`.
+    #[inline]
+    fn place(&self, row: usize) -> usize {
+        let before_end = self.screen.len().saturating_sub(self.first);
+        if row < before_end {
+            self.first + row
+        } else {
+            row - before_end
+        }
+    }
+
+    /// Has the visible rows in their order in `screen`.
+    fn straighten(&mut self) {
+        if self.first > 0 {
+            let first = self.first.min(self.screen.len());
+            self.screen.rotate_left(first);
+            self.first = 0;
+        }
+    }
+
     /// A visible row.
+    #[inline]
     pub(crate) fn line(&mut self, row: usize) -> &mut Line {
-        &mut self.screen[row]
+        let at = self.place(row);
+        &mut self.screen[at]
     }
 
     /// The row the cursor is on.
@@ -371,25 +400,53 @@ impl Grid {
             self.pictures.push_down(row, count.min(bottom));
         }
         for _ in 0..count.min(bottom) {
-            if self.history.len() == self.max_history {
-                self.history.drop_first();
-                self.dropped = self.dropped.saturating_add(1);
-            }
-            self.history.push(&self.screen[0]);
-            self.row_to_end(0, bottom, style);
+            self.scroll_row(bottom, style);
         }
         self.trim_pictures();
     }
 
-    /// Moves row `top` to the end of `top..bottom` and blanks it.
-    fn row_to_end(&mut self, top: usize, bottom: usize, style: Style) {
-        if top == 0 && bottom == self.rows {
-            // Nothing moves in memory, as the ring is full.
-            self.screen.rotate_left(1);
-        } else if let Some(line) = self.screen.remove(top) {
+    /// Moves the rows up to `bottom` up by one. The top one goes to the scrollback, and its memory to the blank one.
+    fn scroll_row(&mut self, bottom: usize, style: Style) {
+        if self.history.len() == self.max_history {
+            self.history.drop_first();
+            self.dropped = self.dropped.saturating_add(1);
+        }
+        let at = self.place(0);
+        let line = &mut self.screen[at];
+        self.history.push(line);
+        line.clear(style);
+        if bottom == self.rows {
+            self.next_first();
+        } else {
+            self.part_to_end(0, bottom);
+        }
+    }
+
+    /// Makes the top row the bottom one.
+    #[inline]
+    fn next_first(&mut self) {
+        self.first = if self.first < self.rows - 1 {
+            self.first + 1
+        } else {
+            0
+        };
+    }
+
+    /// Makes the bottom row the top one.
+    fn previous_first(&mut self) {
+        self.first = if self.first > 0 {
+            self.first - 1
+        } else {
+            self.rows - 1
+        };
+    }
+
+    /// Moves row `top` to the end of `top..bottom`, where some of the rows stay.
+    fn part_to_end(&mut self, top: usize, bottom: usize) {
+        self.straighten();
+        if let Some(line) = self.screen.remove(top) {
             self.screen.insert(bottom - 1, line);
         }
-        self.line(bottom - 1).clear(style);
     }
 
     /// Removes `count` rows at `top`; the rest up to `bottom` moves up and blank rows fill the end.
@@ -397,7 +454,12 @@ impl Grid {
         let count = count.min(bottom - top);
         self.scroll_pictures((top, bottom), 0..usize::MAX, count, true);
         for _ in 0..count {
-            self.row_to_end(top, bottom, style);
+            self.line(top).clear(style);
+            if top == 0 && bottom == self.rows {
+                self.next_first();
+            } else {
+                self.part_to_end(top, bottom);
+            }
         }
     }
 
@@ -407,9 +469,12 @@ impl Grid {
         self.scroll_pictures((top, bottom), 0..usize::MAX, count, false);
         for _ in 0..count {
             if top == 0 && bottom == self.rows {
-                self.screen.rotate_right(1);
-            } else if let Some(line) = self.screen.remove(bottom - 1) {
-                self.screen.insert(top, line);
+                self.previous_first();
+            } else {
+                self.straighten();
+                if let Some(line) = self.screen.remove(bottom - 1) {
+                    self.screen.insert(top, line);
+                }
             }
             self.line(top).clear(style);
         }
@@ -445,7 +510,7 @@ impl Grid {
         let mut used = self.rows;
         let end = self.pictures.end().saturating_sub(self.first_row());
         let pictured = usize::try_from(end).unwrap_or(used).min(used);
-        while used > pictured && self.screen[used - 1].is_unused() {
+        while used > pictured && self.screen[self.place(used - 1)].is_unused() {
             used -= 1;
         }
         self.scroll_up(0, self.rows, used, style);
@@ -524,6 +589,7 @@ impl Grid {
     /// Changes the number of rows. The cursor stays on its text: rows come back from the scrollback at the top, and
     /// only as many go there as it takes to keep the cursor on the screen.
     fn set_rows(&mut self, rows: usize) {
+        self.straighten();
         while self.screen.len() < rows
             && let Some(line) = self.history.take_last(self.cols)
         {

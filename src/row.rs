@@ -180,17 +180,38 @@ impl Line {
         if self.spread {
             return None;
         }
-        let mut end = self.text.len();
-        while end > 0 && self.text[end - 1] == b' ' {
-            end -= 1;
-        }
         Some(Packed {
-            text: &self.text[..end],
+            text: self.kept_text(),
             runs: &self.runs,
             wrapped: self.wrapped,
             pushed_wide: self.pushed_wide,
             clusters: false,
         })
+    }
+
+    /// The text of a row that isn't spread out, without the spaces at its end.
+    #[inline]
+    pub(crate) fn kept_text(&self) -> &[u8] {
+        let mut text = &self.text[..];
+        while let [more @ .., b' '] = text {
+            text = more;
+        }
+        text
+    }
+
+    /// The runs of such a row, without the last one if it has the default style.
+    #[inline]
+    pub(crate) fn kept_runs(&self) -> &[Run] {
+        match &self.runs[..] {
+            [runs @ .., last] if last.is_plain() => runs,
+            runs => runs,
+        }
+    }
+
+    /// Whether the row is in `chars`, `styles` and `marks`.
+    #[inline]
+    pub(crate) fn is_spread(&self) -> bool {
+        self.spread
     }
 
     /// Makes `chars`, `styles` and `marks` what the row is in.
@@ -472,8 +493,9 @@ impl Line {
     }
 
     /// Blanks the row.
+    #[inline]
     pub(crate) fn clear(&mut self, style: Style) {
-        if self.spread || style != Style::default() {
+        if self.spread || !style.is_default() {
             self.erase(0, self.cols, style);
         } else {
             self.empty();
@@ -523,7 +545,9 @@ impl Line {
         }
         let end = col + cols;
         if self.takes_text(col) {
-            self.pad(col);
+            if col > self.used {
+                self.pad(col);
+            }
             if len <= 16
                 && let Some(more) = text.first_chunk::<16>()
             {

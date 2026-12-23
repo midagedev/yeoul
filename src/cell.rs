@@ -301,6 +301,11 @@ impl Style {
         }
     }
 
+    #[inline]
+    pub(crate) fn is_default(self) -> bool {
+        self.colors | self.rest == 0
+    }
+
     /// The same in parts of 32 bits.
     #[inline]
     pub(crate) fn parts(self) -> [u32; 4] {

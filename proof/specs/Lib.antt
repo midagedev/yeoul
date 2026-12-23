@@ -111,11 +111,15 @@ Still it = Kept it.old it.new
 abbrev pub Same : MutValue Grid → Type 0
 Same it = Still it × (it.new.screen ≡ it.old.screen)
 
-abbrev pub Lends : List Line → (row : ℕ) → Line → Type 0
-Lends screen row line = get_elem? screen row ≡ some line
+-- Where a row of the screen is in the list.
+unfoldable pub place : Grid → (row : ℕ) → ℕ
+place it row = cond (ltb row (length it.screen - it.first)) (it.first + row) (row - (length it.screen - it.first))
+
+abbrev pub Lends : Grid → (row : ℕ) → Line → Type 0
+Lends it row line = get_elem? it.screen (place it row) ≡ some line
 
 abbrev pub with_line : Grid → (row : ℕ) → Line → Grid
-with_line it row line = record it { screen = set it.screen row line }
+with_line it row line = record it { screen = set it.screen (place it row) line }
 
 -- The row after a place. Numbers end at the highest one.
 abbrev pub end : (row rows : ℕ) → ℕ

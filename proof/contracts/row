@@ -138,6 +138,9 @@ pub(crate) fn put_text(&mut self, col: usize, limit: usize, text: &[u8], style: 
         (self.new.cols ≡ self.old.cols) × (result.0 ≤ length text.now) × (col ≤ result.1) × (result.1 ≤ limit)
     }
 
+pub(crate) fn is_spread(&self) -> bool
+    ensures { result ≡ self.now.spread }
+
 pub(crate) fn packed(&self) -> Option<Packed<'_>>
     ensures { elim result [ None ↦ self.now.spread ≡ true | Some _ ↦ self.now.spread ≡ false ] }
 

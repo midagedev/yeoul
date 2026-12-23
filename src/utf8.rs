@@ -168,10 +168,16 @@ fn last_of_any(text: &[u8]) -> Option<char> {
 /// Adds `text` to `out`.
 ///
 /// Rattle's copy goes through what is left over from 8 bytes one by one, so its end comes as 16 bytes, some of which the
-/// first copy may have brought already.
+/// first copy may have brought already. And a copy of a few bytes costs it as much as ten or so that come one by one.
 #[inline]
 pub(crate) fn append(out: &mut Vec<u8>, text: &[u8]) {
-    if let Some(last) = text.last_chunk::<16>() {
+    if text.len() < 8 {
+        let mut rest = text;
+        while let [byte, more @ ..] = rest {
+            out.push(*byte);
+            rest = more;
+        }
+    } else if let Some(last) = text.last_chunk::<16>() {
         let end = out.len() + text.len();
         out.extend_from_slice(&text[..text.len() / 16 * 16]);
         out.truncate(end - 16);

@@ -35,6 +35,10 @@ fn control(&mut self, byte: u8);
     requires { good self.old }
     ensures { good self.new }
 
+fn new_line(&mut self);
+    requires { good self.old }
+    ensures { good self.new }
+
 fn escape(&mut self, intermediates: &[u8], last: u8);
     requires { good self.old }
     ensures { good self.new }

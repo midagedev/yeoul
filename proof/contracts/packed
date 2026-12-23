@@ -49,6 +49,20 @@ fn end_row(&mut self, wrapped: bool, pushed_wide: bool, clusters: bool)
         specs.rows self.new.full self.new.rows self.new.gone ≤ specs.rows self.old.full self.old.rows self.old.gone + 1
     }
 
+fn close_block(&mut self, entry: Entry)
+    requires { length self.old.rows ≡ 63 }
+    requires ends { (entry.text ≡ length self.old.text) × (entry.runs ≡ length self.old.runs) }
+    ensures {
+        specs.rows self.new.full self.new.rows self.new.gone ≤ specs.rows self.old.full self.old.rows self.old.gone + 1
+    }
+
+fn push_spread(&mut self, line: &Line) -> bool
+    requires { line.now.spread ≡ true }
+    ensures {
+        (self.new.full ≡ self.old.full) × (self.new.rows ≡ self.old.rows) × (self.new.gone ≡ self.old.gone)
+            × (length self.old.text ≤ length self.new.text) × (length self.old.runs ≤ length self.new.runs)
+    }
+
 fn open_block(&mut self)
     requires { (length self.old.rows ≡ 0) × (self.old.gone < length self.old.full * 64) }
     ensures {

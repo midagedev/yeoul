@@ -66,7 +66,7 @@ from Rattle.yeoul.crate.given use
     row-impl-Line-content_end-given,
     row-impl-Line-erase_unprotected-given,
     row-impl-Line-mark-given,
-    row-impl-Line-packed-given,
+    row-impl-Line-kept_text-given,
     row-impl-Line-push_bytes-given,
     row-impl-Line-put_part-given,
     row-impl-Line-put_text-given,
@@ -99,6 +99,7 @@ from Rattle.yeoul.crate.given use
     term-impl-Screen-tab_before-given,
     term-impl-Screen-tab_forward-given,
     row-impl-Line-mark_all-given,
+    utf8-append-given,
     utf8-ascii_run-given,
     utf8-fit_any-given,
     utf8-last_of_any-given,
@@ -120,6 +121,12 @@ utf8-ascii_run = record {
   loop-rest-measure = λ now. length now.rest;
   loop-rest-2 = λ now. length now.rest.now ≤ length now.bytes.now;
   loop-rest-2-measure = λ now. length now.rest;
+}
+
+abbrev pub utf8-append {𝓁} : utf8-append-given {𝓁, _}
+utf8-append = record {
+  loop-rest = λ now. length now.out.old + length now.rest.now ≡ length now.args.out.old + length now.args.text.now;
+  loop-rest-measure = λ now. length now.rest;
 }
 
 abbrev pub utf8-last_of_any {𝓁} : utf8-last_of_any-given {𝓁, _}
@@ -155,10 +162,10 @@ row-impl-Line-content_end = record {
   loop-end-measure = λ now. now.end;
 }
 
-abbrev pub row-impl-Line-packed {𝓁} : row-impl-Line-packed-given {𝓁, _}
-row-impl-Line-packed = record {
-  loop-end = λ now. now.end ≤ length now.self.now.text;
-  loop-end-measure = λ now. now.end;
+abbrev pub row-impl-Line-kept_text {𝓁} : row-impl-Line-kept_text-given {𝓁, _}
+row-impl-Line-kept_text = record {
+  loop-text = λ now. ⊤;
+  loop-text-measure = λ now. length now.text;
 }
 
 abbrev pub row-impl-Line-put_text {𝓁} : row-impl-Line-put_text-given {𝓁, _}
