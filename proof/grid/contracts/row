@@ -1,15 +1,5 @@
-only
-use crate::cell::{Attrs, Style}
-use crate::link::LinkId
-use crate::packed::{self, Packed, Run}
-use crate::utf8
-use crate::width::char_width
-pub(crate) const CONTINUATION
-const MAX_MARKS
-pub(crate) struct Part
-pub(crate) struct Line
-fn change_links_of(styles: &mut [Style], change: &mut impl FnMut(LinkId) -> LinkId)
-impl Line
+pub struct Row<'a>
+    ghost spread: { specs.IsSpread place },
 
 pub(crate) struct Part
     ghost whole: { length styles ≡ length chars },
@@ -55,10 +45,11 @@ pub(crate) fn is_continuation(&self, col: usize) -> bool
     ensures { result ≡ true → (0 < col) × (col < length self.now.chars) }
 
 pub(crate) fn has_clusters(&mut self)
-    ensures { self.new.cols ≡ self.old.cols }
+    ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ true) }
 
 pub(crate) fn push_bytes(&self, out: &mut Vec<u8>)
     requires { self.now.spread ≡ true }
+    ensures { length out.old ≤ length out.new }
 
 pub(crate) fn text_end(&self) -> usize
     requires { self.now.spread ≡ true }
@@ -98,8 +89,8 @@ pub(crate) fn fill(&mut self, ch: char)
     ensures { self.new.cols ≡ self.old.cols }
 
 pub(crate) fn put(&mut self, col: usize, ch: char, style: Style, width: usize)
-    requires { (1 ≤ width) × (width ≤ 2) × (col + width ≤ self.old.cols) }
-    ensures { self.new.cols ≡ self.old.cols }
+    requires { (1 ≤ width) × (col + width ≤ self.old.cols) }
+    ensures { (self.new.cols ≡ self.old.cols) × (self.old.spread ≡ true → self.new.spread ≡ true) }
 
 fn open_shift(&mut self, col: usize, end: usize)
     requires { (col ≤ end) × (end ≤ self.old.cols) }
@@ -131,7 +122,7 @@ pub(crate) fn change_attrs(&mut self, start: usize, end: usize, change: impl Fn(
 
 pub(crate) fn mark(&mut self, col: usize, mark: char)
     requires { col < self.old.cols }
-    ensures { self.new.cols ≡ self.old.cols }
+    ensures { (self.new.cols ≡ self.old.cols) × (self.old.spread ≡ true → self.new.spread ≡ true) }
 
 pub(crate) fn widen(&mut self, col: usize)
     requires { col + 2 ≤ self.old.cols }

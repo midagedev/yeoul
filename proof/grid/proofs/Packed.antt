@@ -1,0 +1,73 @@
+-- The goals of `packed.rs` that need more than the usual tactic.
+from RattleGenerated.Prelude use ThisTarget
+mod Packed {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌-◌
+from Rattle.alloc.contracts use boxed-slice-BoxSlice-read-Hidden
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.std.contracts use collections-vec_deque-VecDeque-read-Hidden
+from Rattle.yeoul.crate.proofs.Rows use nothing_there, rising_at, rising_cut, rising_cut_less, rising_less, rising_more, rising_start, rising_whole, rising_wider, start_after
+from native.List use get_elem?-eq-none, length, lengths
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+ruleset rows = (auto, lengths, get_elem?-eq-none, rising_at, rising_less, rising_more, rising_start, rising_whole, rising_wider, start_after)
+
+pub packed-start-returns : needs.packed-start-returns-goal
+packed-start-returns known = grind rows
+
+pub packed-impl-History-get-checked_subslice-2-allowed : needs.packed-impl-History-get-checked_subslice-2-allowed-goal
+packed-impl-History-get-checked_subslice-2-allowed known = grind rows
+
+pub packed-impl-History-get-checked_subslice-3-allowed : needs.packed-impl-History-get-checked_subslice-3-allowed-goal
+packed-impl-History-get-checked_subslice-3-allowed known = grind rows
+
+pub packed-impl-History-push_runs-invariant_of-self : needs.packed-impl-History-push_runs-invariant_of-self-goal
+packed-impl-History-push_runs-invariant_of-self known = grind rows
+
+pub packed-impl-History-change_links-checked_subslice-allowed :
+    ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ ⦃queues : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → needs.packed-impl-History-change_links-checked_subslice-allowed-goal
+packed-impl-History-change_links-checked_subslice-allowed known = grind rows
+
+pub packed-change_blocks-start-first-requires : ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → needs.packed-change_blocks-start-first-requires-goal
+packed-change_blocks-start-first-requires known = grind rows
+
+pub packed-change_blocks-checked_subslice-allowed : ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → needs.packed-change_blocks-checked_subslice-allowed-goal
+packed-change_blocks-checked_subslice-allowed known = grind rows
+
+pub packed-impl-History-keep_short-invariant_of-self : needs.packed-impl-History-keep_short-invariant_of-self-goal
+packed-impl-History-keep_short-invariant_of-self known = grind (rows,
+    rising_cut _ known.args.self.old.rows known.args.self.old.text known.borrow-truncate.new known.len-2.result known.start-text.result.0,
+    rising_cut _ known.args.self.old.rows known.args.self.old.runs known.borrow-truncate-2.new known.len-2.result known.start-text.result.1)
+
+pub packed-impl-History-end_row-invariant_of : needs.packed-impl-History-end_row-invariant_of-goal
+packed-impl-History-end_row-invariant_of known = grind rows
+
+pub packed-impl-History-end_row-invariant_of-self : needs.packed-impl-History-end_row-invariant_of-self-goal
+packed-impl-History-end_row-invariant_of-self known = grind rows
+
+pub packed-impl-History-drop_last-invariant_of-self : needs.packed-impl-History-drop_last-invariant_of-self-goal
+packed-impl-History-drop_last-invariant_of-self known = grind (rows,
+    rising_cut_less _ known.args.self.old.rows known.borrow-pop.new known.args.self.old.text known.borrow-truncate.new,
+    rising_cut_less _ known.args.self.old.rows known.borrow-pop.new known.args.self.old.runs known.borrow-truncate-2.new)
+
+pub packed-impl-History-take_last-invariant_of-self : needs.packed-impl-History-take_last-invariant_of-self-goal
+packed-impl-History-take_last-invariant_of-self known = grind rows
+
+pub packed-impl-History-push-invariant_of-self : needs.packed-impl-History-push-invariant_of-self-goal
+packed-impl-History-push-invariant_of-self known = grind rows
+
+pub packed-impl-History-keep_short-returns : needs.packed-impl-History-keep_short-returns-goal
+packed-impl-History-keep_short-returns known = grind rows
+
+pub packed-impl-History-open_block-invariant_of-self : needs.packed-impl-History-open_block-invariant_of-self-goal
+packed-impl-History-open_block-invariant_of-self known = grind rows
+
+pub packed-impl-History-open_block-checked_subslice-allowed : needs.packed-impl-History-open_block-checked_subslice-allowed-goal
+packed-impl-History-open_block-checked_subslice-allowed known = grind rows
+
+pub packed-impl-History-open_block-checked_subslice-in-Some-allowed : needs.packed-impl-History-open_block-checked_subslice-in-Some-allowed-goal
+packed-impl-History-open_block-checked_subslice-in-Some-allowed known = grind rows
+
+pub packed-impl-History-open_block-returns : needs.packed-impl-History-open_block-returns-goal
+packed-impl-History-open_block-returns known = grind (rows,
+    nothing_there known.args.self.old.full (length known.args.self.old.full - 1))

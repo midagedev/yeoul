@@ -7,13 +7,42 @@
 //! - A marked position (the cursor) stays before the same character.
 
 use crate::cell::Style;
+use crate::packed::History;
 use crate::row::{CONTINUATION, Line};
+use std::collections::VecDeque;
 
 /// A position to follow: `col` may be one past the last column, for a cursor about to wrap.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Mark {
     pub(crate) row: usize,
     pub(crate) col: usize,
+}
+
+/// The rows of a screen and its scrollback, all `cols` wide.
+pub(crate) struct Rows {
+    pub(crate) cols: usize,
+    pub(crate) history: History,
+    pub(crate) screen: VecDeque<Line>,
+}
+
+impl Rows {
+    /// Takes the oldest one.
+    fn take(&mut self) -> Option<Line> {
+        match self.history.take_first(self.cols) {
+            Some(line) => Some(line),
+            None => self.screen.pop_front(),
+        }
+    }
+
+    /// Adds one at the end. The screen has at most `rows`, so the first one there may have to go to the scrollback.
+    fn add(&mut self, line: Line, rows: usize) {
+        if self.screen.len() >= rows
+            && let Some(first) = self.screen.pop_front()
+        {
+            self.history.push(&first);
+        }
+        self.screen.push_back(line);
+    }
 }
 
 /// How many of a row's cells are text.
@@ -57,20 +86,21 @@ impl Joined {
     }
 }
 
-/// Wraps the rows to `cols` and gives the new ones to `out`, in order. `marks` count rows from the first one.
-pub(crate) fn reflow(
-    rows: impl Iterator<Item = Line>,
-    cols: usize,
-    marks: &mut [Mark],
-    mut out: impl FnMut(Line),
-) {
+/// Wraps the rows to `cols` for a screen of `rows`. `marks` count rows from the first one.
+pub(crate) fn reflow(mut old: Rows, cols: usize, rows: usize, marks: &mut [Mark]) -> Rows {
+    let mut new = Rows {
+        cols,
+        history: History::default(),
+        screen: VecDeque::with_capacity(rows),
+    };
     let mut first = 0;
     let mut moved = marks.to_vec();
     let mut line = Joined::default();
     // For each mark on the current line, its distance from the line's start.
     let mut offsets: Vec<Option<usize>> = vec![None; marks.len()];
     let mut goes_on = false;
-    for (index, mut row) in rows.enumerate() {
+    let mut index = 0usize;
+    while let Some(mut row) = old.take() {
         row.spread();
         let len = text_len(&row);
         for (mark, offset) in marks.iter().zip(&mut offsets) {
@@ -86,7 +116,7 @@ pub(crate) fn reflow(
         line.add(&row, len);
         goes_on = row.wrapped;
         if !goes_on {
-            let starts = wrap(&line, cols, &mut out);
+            let starts = wrap(&line, &mut new, rows);
             move_marks(
                 &starts,
                 line.chars.len(),
@@ -98,9 +128,10 @@ pub(crate) fn reflow(
             first = starts.len().saturating_add(first);
             line.clear();
         }
+        index = index.saturating_add(1);
     }
     if goes_on {
-        let starts = wrap(&line, cols, &mut out);
+        let starts = wrap(&line, &mut new, rows);
         move_marks(
             &starts,
             line.chars.len(),
@@ -111,6 +142,7 @@ pub(crate) fn reflow(
         );
     }
     marks.copy_from_slice(&moved);
+    new
 }
 
 /// Moves the marks that have an offset in a line of `len` cells, whose rows now start at `starts`. The first of these is
@@ -159,8 +191,9 @@ fn row_end(chars: &[char], start: usize, cols: usize) -> (usize, bool) {
     }
 }
 
-/// Gives the rows for one line to `out`, and returns where in the line each of them starts.
-fn wrap(line: &Joined, cols: usize, out: &mut impl FnMut(Line)) -> Vec<usize> {
+/// Adds the rows for one line to `out`, whose screen has `rows`. Returns where in the line each of them starts.
+fn wrap(line: &Joined, out: &mut Rows, rows: usize) -> Vec<usize> {
+    let cols = out.cols;
     let len = line.chars.len();
     let mut starts = Vec::new();
     let mut start = 0;
@@ -184,7 +217,7 @@ fn wrap(line: &Joined, cols: usize, out: &mut impl FnMut(Line)) -> Vec<usize> {
         row.used = end - start;
         row.wrapped = end < len;
         row.pushed_wide = pushed_wide;
-        out(row);
+        out.add(row, rows);
         if end == len {
             return starts;
         }

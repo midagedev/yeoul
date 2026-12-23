@@ -19,7 +19,9 @@ const MAX_MARKS: usize = 30;
 /// The two halves of a wide character are always next to each other: whatever overwrites, erases or shifts one half
 /// away turns the other into a blank.
 #[derive(Clone, Copy, Debug)]
-pub struct Row<'a>(Place<'a>);
+pub struct Row<'a> {
+    place: Place<'a>,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Place<'a> {
@@ -31,26 +33,28 @@ pub(crate) enum Place<'a> {
 
 impl<'a> Row<'a> {
     pub(crate) fn on_screen(line: &'a Line) -> Row<'a> {
-        Row(match line.packed() {
+        let place = match line.packed() {
             Some(packed) => Place::Packed(packed, line.cols),
             None => Place::Spread(line),
-        })
+        };
+        Row { place }
     }
 
     pub(crate) fn in_scrollback(packed: Packed<'a>, cols: usize) -> Row<'a> {
-        Row(Place::Packed(packed, cols))
+        let place = Place::Packed(packed, cols);
+        Row { place }
     }
 
     /// The cells, one per column. Reading them allocates nothing.
     #[must_use]
     pub fn cells(self) -> Cells<'a> {
-        Cells::new(self.0)
+        Cells::new(self.place)
     }
 
     /// The columns with the same pen: each range with its pen, in order, up to the last column.
     #[must_use]
     pub fn runs(self) -> Runs<'a> {
-        let (styles, cols) = match self.0 {
+        let (styles, cols) = match self.place {
             Place::Spread(line) => (Styles::Listed(&line.styles[..line.used]), line.cols()),
             Place::Packed(packed, cols) => (Styles::Runs(packed.runs), cols),
         };
@@ -64,7 +68,7 @@ impl<'a> Row<'a> {
     /// Whether the text goes on in the next row because it reached the last column.
     #[must_use]
     pub fn is_wrapped(self) -> bool {
-        match self.0 {
+        match self.place {
             Place::Spread(line) => line.wrapped,
             Place::Packed(packed, _) => packed.wrapped,
         }
@@ -73,7 +77,7 @@ impl<'a> Row<'a> {
     /// Whether the last cell is only empty because the wide character that came next did not fit in it.
     #[must_use]
     pub fn is_wide_pushed(self) -> bool {
-        match self.0 {
+        match self.place {
             Place::Spread(line) => line.pushed_wide,
             Place::Packed(packed, _) => packed.pushed_wide,
         }
@@ -89,7 +93,7 @@ impl<'a> Row<'a> {
 
     /// Adds what [`Row::text`] gives to the end of `out`.
     pub fn push_text(self, out: &mut String) {
-        match self.0 {
+        match self.place {
             Place::Spread(line) => {
                 let mut text = Vec::new();
                 line.push_bytes(&mut text);

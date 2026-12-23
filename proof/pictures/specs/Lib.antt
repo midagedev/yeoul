@@ -50,7 +50,3 @@ IsFile Format.Rgba = ⊥
 IsFile Format.Png = ⊤
 IsFile Format.Jpeg = ⊤
 IsFile Format.Gif = ⊤
-
--- The row after a place. Numbers end at the highest one.
-abbrev pub end : (row rows : ℕ) → ℕ
-end row rows = cond (ltb (row + rows) 18446744073709551616) (row + rows) 18446744073709551615

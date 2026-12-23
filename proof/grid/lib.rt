@@ -1,8 +1,11 @@
 #![total]
 
 mod cell;
+mod grid;
+mod image;
 mod link;
 mod packed;
+mod read;
 mod reflow;
 mod row;
 mod utf8;

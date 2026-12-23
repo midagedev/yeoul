@@ -1,15 +1,1 @@
-only
-use crate::link::LinkId
-use std::fmt
-use std::ops::BitOr
-pub enum Color
-pub struct Attrs
-impl Attrs
-impl BitOr for Attrs
-impl fmt::Debug for Attrs
-pub struct Pen
-impl Pen
-pub(crate) struct Style
-fn number(color: Color) -> u32
-impl Style
-fn color(number: u32) -> Color
+-- Nothing but that it never panics and always ends.

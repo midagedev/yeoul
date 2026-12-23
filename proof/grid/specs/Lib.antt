@@ -1,4 +1,88 @@
 mod specs where
 
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleOwnership.References use MutValue
+from Rattle.yeoul.types use grid-Cursor as Cursor, grid-Grid as Grid, reflow-Rows as Rows, row-Line as Line,
+    read-Styles as Styles, row-Place as Place
+from native.List use get_elem?, length, set
+from native.Bool use ltb
+from std.Bool use cond, true
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from RattleGenerated.Prelude use ⊤
+from std.Path use ◌≡◌
+
 -- An iterator gives only so many items.
 pub from Rattle.core.specs.Traits.Iterator.Ending use IsFinite
+
+-- Where the items of a list end: none before the one in front of it, and none after `high`.
+abbrev pub Rising : {A : Type 0} (end : A → ℕ) → ℕ → List A → ℕ → Type 0
+Rising end low [] high = low ≤ high
+Rising end low (x ∷ rest) high = (low ≤ end x) × Rising end (end x) rest high
+
+-- Where item `index` starts, which is where the one in front of it ends.
+abbrev pub start : {A : Type 0} (end : A → ℕ) → ℕ → List A → ℕ → ℕ
+start end low _ zero = low
+start end low [] (suc _) = low
+start end low (x ∷ rest) (suc index) = start end (end x) rest index
+
+-- How many rows there are in full blocks and in the last one, without those that are gone.
+abbrev pub rows : {A B : Type 0} → List A → List B → (gone : ℕ) → ℕ
+rows full last gone = length full * 64 + length last - gone
+
+-- A row is taken if there is one.
+abbrev pub Takes : {A : Type 0} → Option A → (before after : ℕ) → Type 0
+Takes none before after = (before ≡ 0) × (after ≡ 0)
+Takes (some _) before after = before ≡ after + 1
+
+-- The styles that are listed are of columns that are there.
+abbrev pub Fits : Styles → (cols : ℕ) → Type 0
+Fits (Styles.Listed styles) cols = length styles.now ≤ cols
+Fits (Styles.Runs _) _ = ⊤
+
+-- A row that isn't in the form of the scrollback is spread out.
+abbrev pub IsSpread : Place → Type 0
+IsSpread (Place.Spread line) = line.now.spread ≡ true
+IsSpread (Place.Packed _ _) = ⊤
+
+-- All of these rows have `cols` columns.
+abbrev pub Wide : (cols : ℕ) → List Line → Type 0
+Wide cols [] = ⊤
+Wide cols (line ∷ rest) = (line.cols ≡ cols) × Wide cols rest
+
+-- How many rows are still to be wrapped.
+abbrev pub unwrapped : Rows → ℕ
+unwrapped it = rows it.history.full it.history.rows it.history.gone + length it.screen
+
+-- The cursor is on the screen.
+abbrev pub Inside : (cols rows : ℕ) → Cursor → Type 0
+Inside cols rows cursor = (cursor.row < rows) × (cursor.col < cols)
+
+-- The screen has all of its rows, and each has all of its columns.
+abbrev pub Shaped : Grid → Type 0
+Shaped it = (2 ≤ it.cols) × (it.cols < 2 ^ 31) × (1 ≤ it.rows) × (length it.screen ≡ it.rows) × Wide it.cols it.screen
+
+abbrev pub Whole : Grid → Type 0
+Whole it = Shaped it × Inside it.cols it.rows it.cursor × Inside it.cols it.rows it.saved
+
+-- The size is the same, and so are the cursors.
+abbrev pub Kept : (before after : Grid) → Type 0
+Kept before after =
+    (after.cols ≡ before.cols) × (after.rows ≡ before.rows) × (after.cursor ≡ before.cursor) × (after.saved ≡ before.saved)
+
+abbrev pub Still : MutValue Grid → Type 0
+Still it = Kept it.old it.new
+
+-- And the screen.
+abbrev pub Same : MutValue Grid → Type 0
+Same it = Still it × (it.new.screen ≡ it.old.screen)
+
+abbrev pub Lends : List Line → (row : ℕ) → Line → Type 0
+Lends screen row line = get_elem? screen row ≡ some line
+
+abbrev pub with_line : Grid → (row : ℕ) → Line → Grid
+with_line it row line = record it { screen = set it.screen row line }
+
+-- The row after a place. Numbers end at the highest one.
+abbrev pub end : (row rows : ℕ) → ℕ
+end row rows = cond (ltb (row + rows) 18446744073709551616) (row + rows) 18446744073709551615

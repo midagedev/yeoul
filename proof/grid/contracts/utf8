@@ -13,3 +13,6 @@ fn fit_any(bytes: &[u8], room: usize, ascii: usize) -> (usize, usize)
 
 pub(crate) fn is_common(bytes: &[u8]) -> bool
     ensures { result ≡ true → 3 ≤ length bytes.now }
+
+pub(crate) fn push(text: &mut Vec<u8>, ch: char)
+    ensures { length text.old ≤ length text.new }

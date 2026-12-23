@@ -6,6 +6,8 @@
 # its `{`, or before its `;` in a trait, and a struct's ghost fields before its `}`. Lines that start with `--` are comments.
 # Nothing of the source is left out or changed but its tests, so what is proved is about the code that rustc compiles.
 #
+# The line `#[partial]` goes before a struct instead: its derived functions aren't proved to end and not to panic.
+#
 # Where methods of two types look the same, `impl TYPE: ` before the line says which.
 #
 # A line that rustfmt cuts into several is still one here.
@@ -38,7 +40,8 @@ for my $entry (split /\n(?:[ \t]*\n)+/, -e $contracts ? text($contracts) : '') {
     my $head = shift @lines;
     next if $head eq 'only';
     if ($head =~ /^ghost \{/) { $ghosts .= join('', map "$_\n", $head, @lines); next }
-    my $added = join '', map "$_\n", @lines;
+    my $partial = grep { $_ eq '#[partial]' } @lines;
+    my $added = join '', map "$_\n", grep { $_ ne '#[partial]' } @lines;
     if ($head =~ /;$/) { # a trait's method
         chomp $added;
         my $count = $code =~ s/^([ ]*)\Q@{[substr $head, 0, -1]}\E;$/$1@{[substr $head, 0, -1]}\n$added;/mg;
@@ -61,6 +64,7 @@ for my $entry (split /\n(?:[ \t]*\n)+/, -e $contracts ? text($contracts) : '') {
     $count == 1 or die "$contracts: '$head' is in $count places\n";
     if ($head =~ /\bstruct\b/) {
         $code =~ s/^(\Q$head\E \{\n.*?)^\}/$1$added}/ms or die "$contracts: '$head' has no end\n";
+        $code =~ s/^((?:#\[[^\n]*\n)*\Q$head\E \{)$/#[partial]\n$1/m if $partial;
     } else {
         $code =~ s/^([ ]*)\Q$head\E \{$/$1$head\n$added$1\{/m;
     }

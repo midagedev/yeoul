@@ -1,0 +1,80 @@
+-- Lemmas about rows that lie one after the other.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.yeoul.specs use Rising, start
+from native.List use drop, get_elem?, length, length-take, take
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+
+-- One more at the end.
+pub rising_more : {A : Type 0} (end : A → ℕ) (low : ℕ) (list : List A) (middle high : ℕ) (x : A)
+    → Rising end low list middle → middle ≤ end x → end x ≤ high → Rising end low (list ++ (x ∷ [])) high
+rising_more end low [] middle high x is less fits = (omega (is, less) , fits)
+rising_more end low (y ∷ rest) middle high x (first , is) less fits = (first , rising_more end (end y) rest middle high x is less fits)
+
+-- Each starts in the text.
+pub rising_start : {A : Type 0} (end : A → ℕ) (low : ℕ) (list : List A) (high index : ℕ)
+    → Rising end low list high → start end low list index ≤ high
+rising_start end low [] high zero is = is
+rising_start end low [] high (suc index) is = is
+rising_start end low (y ∷ rest) high zero (first , is) = omega (first, rising_start end (end y) rest high 0 is)
+rising_start end low (y ∷ rest) high (suc index) (first , is) = rising_start end (end y) rest high index is
+
+-- An item ends after it starts, and in the text.
+pub rising_at : {A : Type 0} (end : A → ℕ) (low : ℕ) (list : List A) (high index : ℕ) (x : A)
+    → Rising end low list high → get_elem? list index ≡ some x → (start end low list index ≤ end x) × (end x ≤ high)
+rising_at end low [] high index x is at = grind_qf
+rising_at end low (y ∷ rest) high zero x (first , is) at = grind_qf (rising_start end (end y) rest high 0 is)
+rising_at end low (y ∷ rest) high (suc index) x (first , is) at = rising_at end (end y) rest high index x is at
+
+-- Fewer rows end where the first that is gone started.
+pub rising_less : {A : Type 0} (end : A → ℕ) (low : ℕ) (list : List A) (high index : ℕ)
+    → Rising end low list high → Rising end low (take index list) (start end low list index)
+rising_less end low [] high zero is = omega
+rising_less end low [] high (suc index) is = omega
+rising_less end low (y ∷ rest) high zero is = omega
+rising_less end low (y ∷ rest) high (suc index) (first , is) = (first , rising_less end (end y) rest high index is)
+
+pub start_after : {A : Type 0} (end : A → ℕ) (low : ℕ) (list : List A) (index : ℕ) (x : A)
+    → get_elem? list index ≡ some x → start end low list (suc index) ≡ end x
+start_after end low [] index x at = grind_qf
+start_after end low (y ∷ rest) zero x at = grind_qf
+start_after end low (y ∷ rest) (suc index) x at = start_after end (end y) rest index x at
+
+-- It doesn't matter if there is more after the last one.
+pub rising_wider : {A : Type 0} (end : A → ℕ) (low : ℕ) (list : List A) (high more : ℕ)
+    → Rising end low list high → high ≤ more → Rising end low list more
+rising_wider end low [] high more is less = omega (is, less)
+rising_wider end low (y ∷ rest) high more (first , is) less = (first , rising_wider end (end y) rest high more is less)
+
+-- All rows end where the next one would start.
+pub rising_whole : {A : Type 0} (end : A → ℕ) (low : ℕ) (list : List A) (high index : ℕ)
+    → Rising end low list high → index ≡ length list → Rising end low list (start end low list index)
+rising_whole end low [] high zero is all = omega
+rising_whole end low [] high (suc index) is all = omega
+rising_whole end low (y ∷ rest) high zero is all = grind_qf
+rising_whole end low (y ∷ rest) high (suc index) (first , is) all = (first , rising_whole end (end y) rest high index is (omega all))
+
+-- What the rows need of the text is left if it is cut where the next row would start.
+pub rising_cut : {A B : Type 0} (end : A → ℕ) (list : List A) (text cut : List B) (index at : ℕ)
+    → Rising end 0 list (length text) → index ≡ length list → at ≡ start end 0 list index → cut ≡ take at text
+    → Rising end 0 list (length cut)
+rising_cut end list text cut index at is all here cuts =
+    let small : at ≤ length text = grind_qf (rising_start end 0 list (length text) index is) in
+    let long : length cut ≡ at = grind_qf (length-take at text) in
+    let whole : Rising end 0 list (start end 0 list index) = rising_whole end 0 list (length text) index is all in
+    grind_qf whole
+
+-- The same if there are fewer rows.
+pub rising_cut_less : {A B : Type 0} (end : A → ℕ) (list less : List A) (text cut : List B) (count index at : ℕ)
+    → Rising end 0 list (length text) → less ≡ take count list → index ≡ length less → at ≡ start end 0 less index
+    → cut ≡ take at text → Rising end 0 less (length cut)
+rising_cut_less end list less text cut count index at is fewer all here cuts =
+    let fits : Rising end 0 less (length text) = grind_qf (rising_wider end 0 (take count list) (start end 0 list count) (length text)
+      (rising_less end 0 list (length text) count is) (rising_start end 0 list (length text) count is)) in
+    rising_cut end less text cut index at fits all here cuts
+
+pub nothing_there : {A : Type 0} (list : List A) (index : ℕ) → get_elem? list index ≡ none → length list ≤ index
+nothing_there [] index is = omega
+nothing_there (x ∷ rest) zero is = grind_qf
+nothing_there (x ∷ rest) (suc index) is = omega (nothing_there rest index is)
