@@ -1,7 +1,0 @@
-#![total]
-
-mod base64;
-mod graphics;
-mod image;
-mod inflate;
-mod sixel;

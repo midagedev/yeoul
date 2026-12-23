@@ -69,7 +69,7 @@ fn clamp(cursor: &mut Cursor, cols: usize, rows: usize) {
 const MAX_KITTY_STACK: usize = 256;
 
 /// A screen, main or alternate.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Grid {
     cols: usize,
     rows: usize,
@@ -87,6 +87,25 @@ pub struct Grid {
     /// The flags in force are the last entry's. Empty means none.
     kitty: Vec<u8>,
     pub(crate) pictures: Pictures,
+}
+
+// As a derived one. Written out, a proof can say what the copy has.
+impl Clone for Grid {
+    fn clone(&self) -> Grid {
+        Grid {
+            cols: self.cols,
+            rows: self.rows,
+            history: self.history.clone(),
+            screen: self.screen.clone(),
+            max_history: self.max_history,
+            dropped: self.dropped,
+            cursor: self.cursor,
+            saved: self.saved,
+            saved_origin: self.saved_origin,
+            kitty: self.kitty.clone(),
+            pictures: self.pictures.clone(),
+        }
+    }
 }
 
 impl Grid {

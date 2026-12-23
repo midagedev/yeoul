@@ -710,6 +710,13 @@ impl Line {
         self.used = self.used.max(col + 1);
     }
 
+    /// Adds marks to the character at `col`.
+    pub(crate) fn mark_all(&mut self, col: usize, marks: &[char]) {
+        for &mark in marks {
+            self.mark(col, mark);
+        }
+    }
+
     pub(crate) fn marks_at(&self, col: usize) -> Vec<char> {
         let mut found = Vec::new();
         for &(at, mark) in &self.marks {

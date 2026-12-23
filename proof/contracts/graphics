@@ -1,0 +1,46 @@
+every &self of impl Screen
+    requires { specs.Good self.now }
+
+every &mut self of impl Screen
+    requires { specs.Good self.old }
+    ensures { specs.Good self.new }
+
+pub(super) fn cover(&mut self, rows: Range<usize>, cols: Range<usize>)
+    ensures steady { specs.Steady self }
+
+pub(super) fn cover_in_row(&mut self, first: usize, end: usize)
+    ensures steady { specs.Steady self }
+
+fn limit_images(&mut self, kept: Option<u64>)
+    ensures steady { specs.Steady self }
+
+fn show(&mut self, key: u64, source: Source, extent: &Extent, command: &Command, after: After)
+    ensures steady { specs.Steady self }
+
+fn make_room(&mut self, count: usize)
+    ensures steady { specs.Steady self }
+
+fn keep_place(&mut self, place: Place)
+    ensures steady { specs.Steady self }
+
+fn show_in_cells(&mut self, image: Image, size: (u32, u32), stretch: bool, after: After)
+    ensures steady { specs.Steady self }
+
+fn keep_image(&mut self, id: u32, number: u32, image: Image) -> u64
+    ensures steady { specs.Steady self }
+
+fn cells(start: f64, length: f64) -> usize
+    ensures { (1 ≤ result) × (result ≤ 1000) }
+
+fn source(image: &Image, part: [u32; 4]) -> Option<Source>
+    ensures {
+        elim result [ None ↦ ⊤ | Some it ↦ (1 ≤ it.width) × (it.x + it.width ≤ image.now.width)
+            × (1 ≤ it.height) × (it.y + it.height ≤ image.now.height) ]
+    }
+
+fn load(command: &Command, mut data: Vec<u8>, most: usize) -> Result<Image, Failure>
+    ensures {
+        elim result [ Err _ ↦ ⊤ | Ok image ↦ (length image.data ≤ most)
+            × specs.HasLength image.format image.width image.height (length image.data)
+            × (1 ≤ image.width) × (image.width ≤ 10000) × (1 ≤ image.height) × (image.height ≤ 10000) ]
+    }

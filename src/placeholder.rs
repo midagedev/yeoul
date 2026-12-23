@@ -125,15 +125,15 @@ const NUMBERS: [(u32, u32); 114] = [
 
 fn number(mark: char) -> Option<usize> {
     let mark = u32::from(mark);
-    let mut before = 0;
+    let mut before = 0usize;
     for (first, last) in NUMBERS {
         if mark < first {
             return None;
         }
         if mark <= last {
-            return Some(before + (mark - first) as usize);
+            return Some(before.saturating_add((mark - first) as usize));
         }
-        before += (last - first + 1) as usize;
+        before = (last.saturating_sub(first) as usize + 1).saturating_add(before);
     }
     None
 }
@@ -175,7 +175,7 @@ impl Tile {
             left.image & 0xff_ffff == low
                 && left.placement == placement
                 && row.is_none_or(|row| row == left.row)
-                && col.is_none_or(|col| col == left.col + 1)
+                && col.is_none_or(|col| col == left.col.saturating_add(1))
                 && high.is_none_or(|high| high as u32 == left.image >> 24)
         });
         let high = high.map(|high| (high as u32 & 0xff) << 24);
@@ -186,7 +186,9 @@ impl Tile {
                     .unwrap_or(0),
             placement,
             row: row.or(left.map(|left| left.row)).unwrap_or(0),
-            col: col.or(left.map(|left| left.col + 1)).unwrap_or(0),
+            col: col
+                .or(left.map(|left| left.col.saturating_add(1)))
+                .unwrap_or(0),
         })
     }
 }

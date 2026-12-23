@@ -1,19 +1,18 @@
 #!/bin/bash
-# prove.sh [proofs | refusals] [PART]...: proves what the contracts in proof/ say of modules of src/. Each folder there is
-#   a part, a crate that is proved by itself: lib.rt lists its modules. Every function in them is proved never to panic, with
-#   overflow counted as a panic, and always to end.
-#   Then, to show that the proofs aren't empty, it breaks the code in the ways that a part's file `broken` lists and expects
-#   each to be refused. With `proofs` or `refusals` it does only the one or the other.
-# ONLY=PREFIX prove.sh proofs PART, while a proof is written: reports the open goals of the functions whose names start
-#   with it, and proves nothing.
+# prove.sh [proofs | refusals]: proves what the contracts in proof/ say of the modules of src/, all of them. Every function is
+#   proved never to panic, with overflow counted as a panic, and always to end.
+#   Then, to show that the proofs aren't empty, it breaks the code in the ways that proof/broken lists and expects each to be
+#   refused, by a goal of the function that is broken. With `proofs` or `refusals` it does only the one or the other.
+# ONLY=PREFIX prove.sh proofs, while a proof is written: reports the open goals of the functions whose names start with it,
+#   and proves nothing.
 #
 # What the contracts of Rattle's standard library say is assumed. docs/proofs.md has what that means.
 #
 # It runs on a Mac with an unofficial port of Rattle, as Rattle's own repository can only prove inside its build system.
 # RATTLE_HOME (default: /opt/rattle) has that port's compiler as bin/rattle. PROVE (default: target/prove) keeps what was
 # checked and a sparse checkout of the compiler's repository, 0.5 GB, which has the logic: SOURCE at COMMIT, which has to be
-# what the compiler was built from. THREADS is 4, JOBS, how many broken ones are tried at a time, is 2, and a step that takes
-# more than LIMIT GB, 8, is killed. The first run reads the library's contracts, for a few minutes.
+# what the compiler was built from. THREADS is 4, JOBS, how many broken crates are tried at a time, is 1, and a step that
+# takes more than LIMIT GB, 8, is killed. The first run reads the library's contracts, for a few minutes.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 rattle=${RATTLE_HOME:-/opt/rattle}/bin/rattle
@@ -81,21 +80,23 @@ watch() {
 watch & watcher=$!
 trap 'kill $watcher 2> /dev/null; wait $watcher 2> /dev/null || true; rm -rf "$run"' EXIT
 
-crate() { # crate FOLDER PART [MODULE FROM TO]: the modules with their contracts, and maybe FROM in one replaced by TO
-  local module file part=$here/proof/$2
+crate() { # crate FOLDER [BREAKS]: the modules with their contracts, and with the replacements for them that a file lists
+  local module file line
   rm -rf "$1" "$1.work" "$1.cache"
-  mkdir -p "$1/src"
-  cp -R "$part/" "$1/"
-  rm -rf "$1/contracts" "$1/broken" "$1/lib.rt"
-  cp "$part/lib.rt" "$1/src/lib.rt"
-  for module in $(sed -nE 's/^(pub )?mod ([a-z0-9_]+);.*/\2/p' "$part/lib.rt"); do
-    file=$here/src/$module.rs
-    [ -f "$file" ] || file=$here/src/term/$module.rs
-    if [ "$module" = "${3-}" ]; then
-      perl "$here/proof/weave.pl" "$file" "$part/contracts/$module" "$4" "$5"
-    else
-      perl "$here/proof/weave.pl" "$file" "$part/contracts/$module"
-    fi > "$1/src/$module.rt"
+  mkdir -p "$1/src/term"
+  cp -R "$here/proof/proofs" "$here/proof/specs" "$here/proof/BUILD.bazel" "$1/"
+  { echo '#![total]'; sed -nE '/^(pub )?mod /p' "$here/src/lib.rs"; } > "$1/src/lib.rt"
+  for module in $(cd "$here/src" && find . -name '*.rs' ! -name lib.rs | sed -E 's/^\.\/(.*)\.rs$/\1/'); do
+    file=$1/src/$module.rt module=$(basename "$module")
+    local source_file=${file#"$1/src/"} changes=()
+    source_file=$here/src/${source_file%.rt}.rs
+    if [ $# = 2 ]; then
+      while IFS= read -r line; do
+        line=${line#*@@} line=${line%@@*}
+        changes+=("${line%%@@*}" "${line#*@@}")
+      done < <(grep "^$module@@" "$2")
+    fi
+    perl "$here/proof/weave.pl" "$source_file" "$here/proof/contracts/$module" ${changes[@]+"${changes[@]}"} > "$file"
   done
 }
 prover() { # prover FOLDER ARGUMENT...
@@ -115,50 +116,52 @@ prover() { # prover FOLDER ARGUMENT...
   [ -s "$1.work/yeoul.theorem" ] && [ -s "$1.work/yeoul.done" ] || { echo "prove.sh: no theorem was written" >&2; return 1; }
   touch "$whole"
 }
-refuse() { # refuse FOLDER PART MODULE FROM TO
-  crate "$@"
-  # Only the functions of that module, which is quicker. No theorem comes of it either way.
-  export ONLY=$3-
+refuse() { # refuse FOLDER BREAKS
+  local line module from to name missing=0
+  crate "$1" "$2"
   if prover "$1" > "$1.log" 2>&1; then
-    echo "FAILED: $3 is still proved with '$5' for '$4'"
+    echo "FAILED: a broken crate is still proved"
     return 1
   fi
-  # The broken code has to compile and a goal of its module stay open, and not by a name that the proof no longer finds.
+  # The broken code has to compile, and not to fail by a name that the proof no longer finds.
   if ! grep -qF 'the theorem step of yeoul failed (exit 1)' "$1.log" ||
-    ! grep -qE "^error: (\`$3-.* has goals that|list|prove|\`.*\` was not used)" "$1.log" ||
-    grep -qE 'has no field|not in scope|has no .* that can be named' "$1.log"; then
+    ! perl "$here/proof/failed.pl" "$1.log" "$1/proofs" > "$1.failed"; then
     cat "$1.log"
-    echo "FAILED: $3 with '$5' for '$4' fails, but not by a goal"
+    echo "FAILED: a broken crate fails, but not by goals"
     return 1
   fi
-  echo "refused: $3 with '$5' for '$4'"
+  while IFS= read -r line; do
+    name=${line##*@@} line=${line%@@*} module=${line%%@@*} line=${line#*@@} from=${line%%@@*} to=${line#*@@}
+    [ "$name" != '*' ] || name='.*'
+    if grep -qE "^(term-)?$module-(impl-([A-Z][A-Za-z]*-|for-|a-)+)?$name(-|\$)" "$1.failed"; then
+      echo "refused: $module with '$to' for '$from'"
+    else
+      echo "FAILED: $module is still proved with '$to' for '$from'"
+      missing=1
+    fi
+  done < "$2"
+  return $missing
 }
 
-mode=all
-case ${1-} in proofs | refusals) mode=$1; shift ;; esac
-[ $# -gt 0 ] || set -- $(cd "$here/proof" && for it in */lib.rt; do dirname "$it"; done)
+mode=${1-all}
+case $mode in proofs | refusals | all) ;; *) echo "prove.sh: what is '$mode'?" >&2; exit 1 ;; esac
 
 if [ $mode != refusals ]; then
-  for part; do
-    crate "$run/yeoul" "$part"
-    prover "$run/yeoul" --verbose
-    echo "proved, given the library's contracts: $part ($(cd "$run/yeoul/src" && ls | sed -n 's/\.rt$//p' | grep -v '^lib$' | paste -sd ' ' -))"
-  done
+  crate "$run/yeoul"
+  prover "$run/yeoul" --verbose
+  echo "proved, given the library's contracts"
 fi
 
 if [ $mode != proofs ]; then
-  jobs=() count=0 failed=0
+  mkdir "$run/breaks"
+  perl "$here/proof/breaks.pl" "$here/src" "$here/proof/broken" "$run/breaks"
+  jobs=() failed=0
   finish() { for job in ${jobs[@]+"${jobs[@]}"}; do wait "$job" || failed=1; done; jobs=(); }
-  for part; do
-    while IFS= read -r line; do
-      case $line in '' | '#'*) continue ;; esac
-      module=${line%%@@*} rest=${line#*@@}
-      count=$((count + 1))
-      refuse "$run/broken$count" "$part" "$module" "${rest%%@@*}" "${rest#*@@}" & jobs+=($!)
-      [ ${#jobs[@]} -lt "${JOBS:-2}" ] || finish
-    done < "$here/proof/$part/broken"
+  for breaks in "$run"/breaks/*; do
+    refuse "$run/broken$(basename "$breaks")" "$breaks" & jobs+=($!)
+    [ ${#jobs[@]} -lt "${JOBS:-1}" ] || finish
   done
   finish
   [ $failed = 0 ] || exit 1
-  echo "$count broken ones refused"
+  echo "$(cat "$run"/breaks/* | wc -l | tr -d ' ') broken ones refused"
 fi

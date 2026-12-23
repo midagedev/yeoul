@@ -245,7 +245,7 @@ impl Pictures {
         if self.stored.len() == MAX_IMAGES {
             self.forget_one(None);
         }
-        self.next += 1;
+        self.next = self.next.saturating_add(1);
         self.stored.push(Stored {
             key: self.next,
             id,

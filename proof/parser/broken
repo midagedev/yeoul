@@ -1,9 +1,0 @@
-# Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
-parser@@if self.len == MAX_PARAMS {@@if self.len > MAX_PARAMS {
-parser@@.min(0xffff);@@;
-parser@@at += used;@@at += used + 1;
-parser@@MAX_PICTURE.saturating_sub(self.string.len())@@MAX_PICTURE
-parser@@if self.len == MAX_INTERMEDIATES {@@if self.len > MAX_INTERMEDIATES {
-sgr@@if at >= params.len() {@@if at > params.len() {
-sgr@@u32::from(index - 8)@@u32::from(index - 9)
-sgr@@from(100, 8)@@from(101, 8)

@@ -1,0 +1,104 @@
+pub(crate) struct Params
+    ghost few: { len ≤ 32 },
+
+pub(crate) struct Intermediates
+    ghost few: { len ≤ 2 },
+
+pub(crate) struct Parser
+    ghost short: { length string ≤ 16777216 },
+
+pub(crate) fn len(&self) -> usize
+    ensures { (result ≡ self.now.len) × (result ≤ 32) }
+
+-- sgr.rs is proved to keep to these two.
+pub(crate) fn group_end(&self, start: usize) -> usize
+    requires { start < 32 }
+    ensures { (start < result) × (result ≤ 32) }
+
+pub(crate) fn slice(&self, start: usize, end: usize) -> &[u16]
+    requires { (start ≤ end) × (start ≤ self.now.len) }
+    ensures { start < end → start < self.now.len → 0 < length result.now }
+
+pub(crate) fn at_least_1(&self, index: usize) -> usize
+    ensures { (1 ≤ result) × (result < 65536) }
+
+-- What the parser relies on, and what it keeps: `good` stays.
+pub(crate) trait Actions
+    ghost good: { Self → Type 0 };
+
+fn print(&mut self, bytes: &[u8]) -> usize;
+    requires { good self.old }
+    ensures { good self.new }
+    ensures some { result ≤ length bytes.now }
+
+fn control(&mut self, byte: u8);
+    requires { good self.old }
+    ensures { good self.new }
+
+fn escape(&mut self, intermediates: &[u8], last: u8);
+    requires { good self.old }
+    ensures { good self.new }
+
+fn csi(&mut self, private: u8, params: &Params, intermediates: &[u8], last: u8);
+    requires { good self.old }
+    ensures { good self.new }
+
+fn osc(&mut self, text: &[u8], cut: bool, bell: bool);
+    requires { good self.old }
+    ensures { good self.new }
+
+fn dcs(&mut self, text: &[u8]);
+    requires { good self.old }
+    ensures { good self.new }
+
+fn sixel(&mut self, text: &[u8], cut: bool);
+    requires { good self.old }
+    ensures { good self.new }
+
+fn graphics(&mut self, text: &[u8], cut: bool);
+    requires { good self.old }
+    ensures { good self.new }
+
+pub(crate) fn feed<A: Actions>(&mut self, actions: &mut A, bytes: &[u8])
+    requires { A-Actions.good actions.old }
+    ensures { A-Actions.good actions.new }
+
+fn picture(&mut self, bytes: &[u8]) -> usize
+    ensures { result ≤ length bytes.now }
+
+fn whole_csi<A: Actions>(&mut self, actions: &mut A, bytes: &[u8]) -> usize
+    requires { A-Actions.good actions.old }
+    ensures { A-Actions.good actions.new }
+    ensures some { result ≤ length bytes.now }
+
+fn byte<A: Actions>(&mut self, actions: &mut A, byte: u8)
+    requires { A-Actions.good actions.old }
+    ensures { A-Actions.good actions.new }
+
+fn ground<A: Actions>(&mut self, actions: &mut A, byte: u8)
+    requires { A-Actions.good actions.old }
+    ensures { A-Actions.good actions.new }
+
+fn in_sequence<A: Actions>(&mut self, actions: &mut A, byte: u8)
+    requires { A-Actions.good actions.old }
+    ensures { A-Actions.good actions.new }
+
+fn end_escape<A: Actions>(&mut self, actions: &mut A, last: u8)
+    requires { A-Actions.good actions.old }
+    ensures { A-Actions.good actions.new }
+
+fn end_osc<A: Actions>(&mut self, actions: &mut A, bell: bool)
+    requires { A-Actions.good actions.old }
+    ensures { A-Actions.good actions.new }
+
+fn end_dcs<A: Actions>(&mut self, actions: &mut A)
+    requires { A-Actions.good actions.old }
+    ensures { A-Actions.good actions.new }
+
+fn end_csi<A: Actions>(&mut self, actions: &mut A, last: u8)
+    requires { A-Actions.good actions.old }
+    ensures { A-Actions.good actions.new }
+
+fn print_char<A: Actions>(actions: &mut A, ch: Option<char>)
+    requires { A-Actions.good actions.old }
+    ensures { A-Actions.good actions.new }

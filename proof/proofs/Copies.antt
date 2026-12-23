@@ -1,0 +1,28 @@
+-- What a copy of a screen has.
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Traits.Clone use AreClones, Relation
+from Rattle.yeoul.specs use Alike, Wide
+from Rattle.yeoul.types use row-Line as Line
+from native.List use length
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+pub clones_alike : (R : Relation Line) (each : (row copy : Line) → R row copy → copy.cols ≡ row.cols)
+    (rows copies : List Line) → AreClones R rows copies → Alike rows copies
+clones_alike R each [] [] _ = grind_qf
+clones_alike R each (row ∷ rows) (copy ∷ copies) (first , more) = (each row copy first , clones_alike R each rows copies more)
+clones_alike R each [] (_ ∷ _) never = absurd never
+clones_alike R each (_ ∷ _) [] never = absurd never
+
+pub alike_length : (rows copies : List Line) → Alike rows copies → length copies ≡ length rows
+alike_length [] [] _ = grind_qf
+alike_length (row ∷ rows) (copy ∷ copies) (first , more) = let rest = alike_length rows copies more in grind_qf
+alike_length [] (_ ∷ _) never = absurd never
+alike_length (_ ∷ _) [] never = absurd never
+
+pub alike_wide : (cols : ℕ) (rows copies : List Line) → Alike rows copies → Wide cols rows → Wide cols copies
+alike_wide cols [] [] _ is = is
+alike_wide cols (row ∷ rows) (copy ∷ copies) (first , more) (is , rest) =
+    (grind_qf , alike_wide cols rows copies more rest)
+alike_wide cols [] (_ ∷ _) never _ = absurd never
+alike_wide cols (_ ∷ _) [] never _ = absurd never
