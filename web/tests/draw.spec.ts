@@ -346,3 +346,56 @@ test('the line under a point is whole, with the place in it', async ({ page }) =
   const text = '가나 out/a long name.png'
   expect(got).toEqual([[text, 0, 0, 3], [text, 10, 0, 3], ['b', 0, 3, 1], null])
 })
+
+test('rows beyond the screen are there while one reads in the scrollback, and only then', async ({ page }) => {
+  const errors = await open(page)
+  await page.evaluate(() => {
+    const { view } = window.demo
+    view.settings.markLinks = true
+    view.addLinks((text) => [...text.matchAll(/https:\S+/g)].map((it) => ({ start: it.index, end: it.index + it[0].length, activate() {} })))
+    view.setBeyond(2, 3)
+  })
+  await draw(page, Array.from({ length: 200 }, (_, n) => `row ${n} https://x.example/${n}`).join('\r\n'))
+  const state = (by: number) => page.evaluate(async (by) => {
+    const { view } = window.demo
+    view.scrollBy(by)
+    await new Promise((done) => setTimeout(done, 300))
+    const box = view.screen.getBoundingClientRect()
+    const high = view.cell.height
+    const edges = [...document.querySelectorAll<HTMLCanvasElement>('.yeoul-beyond')].map((it) => {
+      const { top, bottom } = it.getBoundingClientRect()
+      return it.style.display === 'none' ? null : [Math.round((top - box.top) / high), Math.round((bottom - box.bottom) / high)]
+    })
+    const text = (row: number) => view.lineAt(box.left + 2, box.top + (row + 0.5) * high)?.text.split(' ')[1] ?? null
+    const link = view.linkAt(box.left + 10 * view.cell.width, box.top + (view.rows + 0.5) * high)?.uri ?? null
+    return { rows: view.rows, edges, first: text(0), above: text(-2), below: text(view.rows), last: text(view.rows + 2), over: text(view.rows + 3), link }
+  }, by)
+  const { rows, ...none } = await state(0)
+  expect(none.edges).toEqual([null, null])
+  expect([none.above, none.below]).toEqual([null, null])
+  const some = await state(-20)
+  const first = 200 - rows - 20
+  expect(some.edges).toEqual([[-2, -rows], [rows, 3]])
+  expect(some).toMatchObject({ first: `${first}`, above: `${first - 2}`, below: `${first + rows}`, last: `${first + rows + 2}`, over: null, link: `https://x.example/${first + rows}` })
+  // What is there is drawn as the rows of the screen are: the same row once here and once there.
+  const same = await page.evaluate(async () => {
+    const { view } = window.demo
+    const pixels = (canvas: HTMLCanvasElement, row: number) => {
+      const copy = document.createElement('canvas')
+      const high = view.screen.height / view.rows
+      copy.width = canvas.width
+      copy.height = high
+      const context = copy.getContext('2d')!
+      context.drawImage(canvas, 0, -row * high)
+      return context.getImageData(0, 0, copy.width, high).data.join()
+    }
+    const below = [...document.querySelectorAll<HTMLCanvasElement>('.yeoul-beyond')][1]!
+    const there = pixels(below, 1)
+    view.scrollBy(2)
+    await new Promise((done) => setTimeout(done, 300))
+    return there === pixels(view.screen, view.rows - 1)
+  })
+  expect(same).toBe(true)
+  expect((await state(-1000)).edges[0]).toBe(null)
+  expect(errors).toEqual([])
+})
