@@ -20,7 +20,7 @@ android {
         ndk { abiFilters += targets.keys }
     }
     // For the picture in the README: see docs/scene/README.md.
-    sourceSets["androidTest"].assets.srcDir(rootDir.resolve("../docs/scene"))
+    sourceSets { named("androidTest") { assets.directories.add(rootDir.resolve("../docs/scene").path) } }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
