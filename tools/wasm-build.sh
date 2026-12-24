@@ -2,23 +2,19 @@
 # wasm-build.sh OUT [OPTION]...: compiles the library and examples/screen.rs to one WebAssembly module, through the
 # unofficial backend rattle-wasm and without proofs. The options are rattle-wasm's.
 #
-# RATTLE_HOME is a prebuilt Rattle distribution (default: /opt/rattle), RATTLE_WASM an unpacked release of
-# https://github.com/mikamika06/rattle-wasm for the same Rattle.
+# RATTLE_HOME is a prebuilt Rattle with bin/ and lib/ (default: /opt/rattle), RATTLE_WASM a folder with bin/ and lib/ built from
+# https://github.com/midagedev/rattle-wasm for the same Rattle.
 set -eu
 out=$1
 shift
 here=$(cd "$(dirname "$0")/.." && pwd)
 rattle=${RATTLE_HOME:-/opt/rattle}
-toolchain=$rattle/toolchain
-library=$toolchain/root/$(sed -n 's/^BIN=//p' "$toolchain/steps/layout")/library
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-first() { ls "$@" 2>/dev/null | head -n 1; }
 known=()
 for it in core os access global alloc heap std; do
-  known+=(--interface "$(first "$library/$it/$it".{rti,interface})")
-  known+=(--codegen-interface "$(first "$library/$it/$it".{rtc,codegen-interface})")
+  known+=(--interface "$rattle/lib/$it.rti" --codegen-interface "$rattle/lib/$it.rtc")
 done
 # step KIND CRATE SUFFIX FILE: one step of the compiler.
 step() {

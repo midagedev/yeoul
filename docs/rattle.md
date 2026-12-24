@@ -9,6 +9,9 @@ RATTLE_HOME=/opt/rattle bash tools/rattle-build.sh screen.rattle
 RATTLE_HOME=/opt/rattle bash tools/rattle-build.sh screen.rattle-O3 -O3
 ```
 
+`RATTLE_HOME` is the unpacked archive of [this release](https://github.com/midagedev/rattle-wasm-llvm/releases/tag/rattle-3237c1496),
+which CI uses too.
+
 The build is made with `--unproved`: it checks no proof. What is proved about parts of the source, and under which
 assumptions, is in [proofs.md](proofs.md). It targets x86-64-v3 Linux.
 
@@ -89,7 +92,7 @@ inputs and the benchmark's, and 3,000 random programs of calls. They have not di
 Next to `rustc`'s module, in Node 24 on an Apple M4 Pro, it takes 1.22 times as long (the geometric mean of nine inputs), and is
 376 KB instead of 179, or 120 KB instead of 64 with gzip.
 
-[rattle-wasm](https://github.com/mikamika06/rattle-wasm) is another unofficial backend, by someone else, and needs no LLVM.
-`tools/wasm-build.sh` uses it for a module that shows the screen, and with its v0.1.0 300 inputs gave the same bytes as `rustc`.
+rattle-wasm is another unofficial backend, by mikamika06, and needs no LLVM. Its repository is gone, and
+[a copy](https://github.com/midagedev/rattle-wasm) is left. `tools/wasm-build.sh` uses it for a module that shows the screen, and with its v0.1.0 300 inputs gave the same bytes as `rustc`.
 It compiles MIR as it is, without the passes that a native build has, so that module was 8 to 10 times slower than a native
 build. That is where the plain loops over slices in the parser come from: a native build is slightly faster for them too.
