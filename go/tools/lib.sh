@@ -35,9 +35,9 @@ case "$1" in
     { while read -r name; do echo "extern char $name;"; done; echo 'const char *all[] = {'; } < "$work/names" > "$work/all.c"
     { sed 's/.*/\&&,/' "$work/names"; echo '}; int main(void) { return all[0] == 0; }'; } >> "$work/all.c"
     cp "$built" "$work/all.a"
-    (cd "$work" && gcc -Wl,--gc-sections,--trace all.c all.a -lntdll -luserenv -lws2_32 -lbcrypt -lkernel32 -o all.exe > trace)
-    tr -d '\r' < "$work/trace" | sed -nE 's/^.*all\.a[^A-Za-z0-9_.-]+([^()]+\.o(bj)?)\)?$/\1/p' | sort -u > "$work/parts"
-    wc -l "$work/parts" && [ -s "$work/parts" ] || { head -20 "$work/trace"; exit 1; }
+    (cd "$work" && gcc -Wl,--gc-sections,-Map=map all.c all.a -lntdll -luserenv -lws2_32 -lbcrypt -lkernel32 -o all.exe)
+    tr -d '\r' < "$work/map" | sed -nE 's/^.*all\.a\(([^()]+\.o(bj)?)\).*$/\1/p' | sort -u > "$work/parts"
+    wc -l "$work/parts" && [ -s "$work/parts" ] || { head -20 "$work/map"; exit 1; }
     mkdir -p go/lib "$work/x"
     (cd "$work/x" && ar x ../all.a $(cat ../parts) && strip --strip-debug ./*.o && rm -f ../few.a && ar rcs ../few.a ./*.o)
     cp "$work/few.a" "go/lib/libyeoul_$2.a"
