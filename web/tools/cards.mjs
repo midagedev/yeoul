@@ -55,6 +55,7 @@ await Promise.all([
   card('card-ko', '/ko.html', '여울 yeoul', '웹, Swift, Flutter, Android, Go 앱에 넣습니다', 630, 1200),
   korean(),
   words('card-hangul', 'Safari와 Tauri 터미널에서<br>한글이 깨지는 이유', 'ㅇㄴㅎ세요 → 안녕하세요'),
+  words('card-play', '받침을 조합하는 동안<br>커서가 밀릴까?', 'ㄱ → 가 → 갑 → 값 · 직접 쳐 보세요'),
   words('card-xterm', 'An xterm.js alternative,<br>and when to stay', 'Korean input · many terminals · moving'),
   words('card-tauri', 'How to add a terminal<br>to a Tauri app', 'portable-pty · Channel · yeoul'),
   words('card-electron', 'How to add a terminal<br>to an Electron app', 'node-pty · preload · yeoul'),

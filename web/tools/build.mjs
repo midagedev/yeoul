@@ -70,7 +70,7 @@ await build({
     },
   ],
 })
-await build({ ...common, entryPoints: [`${web}/demo/korean.ts`], outfile: `${out}/korean.js`, alias: { yeoul: `${out}/npm/index.js` } })
+for (const name of ['korean', 'play']) await build({ ...common, entryPoints: [`${web}/demo/${name}.ts`], outfile: `${out}/${name}.js`, alias: { yeoul: `${out}/npm/index.js` } })
 cpSync(`${web}/node_modules/@xterm/xterm/css/xterm.css`, `${out}/xterm.css`)
 cpSync(`${web}/demo/frameworks.html`, `${out}/frameworks.html`)
 for (const file of readdirSync(`${web}/../docs`)) if (/^card.*\.png$/.test(file)) cpSync(`${web}/../docs/${file}`, `${out}/${file}`)

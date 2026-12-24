@@ -90,7 +90,7 @@ jobs:
           node tools/build.mjs
           npx playwright install --with-deps chromium firefox webkit
           npm test
-          mkdir ../site && cp package/llms.txt out/korean.js out/xterm.css out/card*.png out/icon.svg out/icon.png out/ko.html out/404.html out/robots.txt out/sitemap.xml out/indexnow.txt out/site.js out/tea.worker.js out/main.js out/yeoul.wasm out/yeoul-rustc.wasm ../site/
+          mkdir ../site && cp package/llms.txt out/korean.js out/play.js out/xterm.css out/card*.png out/icon.svg out/icon.png out/ko.html out/404.html out/robots.txt out/sitemap.xml out/indexnow.txt out/site.js out/tea.worker.js out/main.js out/yeoul.wasm out/yeoul-rustc.wasm ../site/
           cp out/site.html ../site/index.html && cp out/index.html ../site/demo.html && cp -R out/tea ../site/tea
           for guide in demo/guides/*.html; do cp "out/$(basename "$guide")" ../site/; done
           # All that the sitemap has is there.
