@@ -16,7 +16,12 @@ final class ViewTests: XCTestCase {
 
     private func picture(_ view: TerminalView) -> NSBitmapImageRep {
         view.look(insist: true)
-        let screen = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        // Two pixels for a point, whatever the screen of this machine has: that is what a view without a window is made for.
+        let (width, height) = (Int(view.bounds.width * 2), Int(view.bounds.height * 2))
+        let screen = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        screen.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: screen)
         // The numbers of a screen's own colours are others.
         let picture = screen.converting(to: .sRGB, renderingIntent: .default)!

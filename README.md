@@ -6,13 +6,13 @@
 
 [**Try it in your browser**](https://yeoul.midagedev.com/) · [Korean input in web views](https://yeoul.midagedev.com/korean.html) · [How it compares](#how-it-compares) · [Rattle](#rattle-and-webassembly) · [한국어](README.ko.md)
 
-[![A stream drawn with coloured characters, Korean typed letter by letter, then Vim, all in yeoul's view](https://raw.githubusercontent.com/midagedev/yeoul/media/yeoul.webp)](https://yeoul.midagedev.com/)
+[![A black hole, a river gorge and five peaks, drawn with characters in a terminal of the site, and turned with the mouse](https://raw.githubusercontent.com/midagedev/yeoul/media/site.webp)](https://yeoul.midagedev.com/)
 
 A terminal engine: bytes in, screen out. It has no I/O, no dependencies and no `unsafe`, and its one source compiles with
 a stable `rustc` and with [Rattle](https://github.com/anthropics/rattle).
 
-*Yeoul* (여울) is Korean for the shallows where a stream runs fast. The picture is the demo's page: the water is text, two colours in each cell, and Vim runs in a
-real shell.
+*Yeoul* (여울) is Korean for the shallows where a stream runs fast. The picture is the first screen of [the site](https://yeoul.midagedev.com/), a terminal with
+nothing but text in it.
 
 ```rust
 let mut term = yeoul::Term::new(80, 24, 1000);

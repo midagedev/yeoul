@@ -9,6 +9,7 @@ They are on the branch `media`. `scene.ansi` is a screen of 80 by 24, printed as
 | Swift | `YEOUL_SHOTS=FOLDER swift test --filter testTheScene` |
 | Flutter | `YEOUL_RUN='cat docs/scene/scene.ansi' YEOUL_SHOT=FILE` for the example app, cut to 80 columns |
 | Android | `theScene` in `TerminalTest.kt`, on the emulator of the workflow `android` |
+| The first screen of the site | screenshots of web/demo/site.html in Chromium, one after the other |
 | The stream, Korean and Vim | `web/tools/film.mjs` |
 | Korean input | `web/tools/film-korean.mjs` |
 | 24 terminals | `web/bench/many.mjs` |

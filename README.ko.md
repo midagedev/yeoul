@@ -4,15 +4,15 @@
 [![rattle](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml/badge.svg)](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-2b7a78)](LICENSE)
 
-[**브라우저에서 써 보기**](https://yeoul.midagedev.com/) · [웹뷰 터미널의 한글 입력](https://yeoul.midagedev.com/korean.html) · [비교](#비교) · [English](README.md)
+[**브라우저에서 써 보기**](https://yeoul.midagedev.com/ko.html) · [웹뷰 터미널의 한글 입력](https://yeoul.midagedev.com/korean.html) · [비교](#비교) · [English](README.md)
 
-[![색 글자로 그린 물, 한 글자씩 조합되는 한글, 그리고 Vim. 모두 여울의 화면입니다](https://raw.githubusercontent.com/midagedev/yeoul/media/yeoul.webp)](https://yeoul.midagedev.com/)
+[![사이트의 터미널에 글자로 그린 블랙홀, 협곡의 급류, 다섯 봉우리. 마우스로 돌립니다](https://raw.githubusercontent.com/midagedev/yeoul/media/site.webp)](https://yeoul.midagedev.com/)
 
 터미널 엔진입니다. 프로그램이 출력한 바이트를 넣으면 화면이 나옵니다. 입출력도, 의존성도, `unsafe`도 없습니다. 같은
 소스가 안정판 `rustc`와 [Rattle](https://github.com/anthropics/rattle) 양쪽에서 컴파일됩니다.
 
-여울은 강이나 개울에서 물살이 빠르게 흐르는 얕은 곳입니다. 위 그림은 데모 화면입니다. 물도 글자로 그린 것이고, Vim은 진짜 셸에서
-돌고 있습니다.
+여울은 강이나 개울에서 물살이 빠르게 흐르는 얕은 곳입니다. 위 그림은 [사이트](https://yeoul.midagedev.com/ko.html)의 첫 화면입니다. 글자만
+찍힌 터미널입니다.
 
 ```rust
 let mut term = yeoul::Term::new(80, 24, 1000);

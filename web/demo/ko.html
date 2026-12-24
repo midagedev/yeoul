@@ -83,7 +83,7 @@ footer{padding:30px max(5vw,18px) 44px;font-size:15px}footer .in{display:flex;fl
 const terminal = await createTerminal(element, { fontSize: 13 })
 terminal.onData((text) =&gt; program.write(text))
 program.onOutput((bytes) =&gt; terminal.write(bytes))</code></pre>
-<p><a href="https://github.com/midagedev/yeoul/blob/main/web/package/README.md">웹 화면 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/web.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Web view" loading="lazy" width="1280" height="768"></div>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/web/package/README.md">웹 화면 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/web.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Web view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-swift" aria-labelledby="t-swift" class="panel" hidden>
 <div><p>SwiftUI와 AppKit으로 만드는 macOS 앱용입니다. 웹뷰 없이 Core Text로 그립니다.</p>
 <div class="line"><code id="i-swift">.package(url: &quot;https://github.com/midagedev/yeoul&quot;, from: &quot;0.2.0&quot;)</code><button data-copy="i-swift">복사</button></div>
@@ -93,7 +93,7 @@ TerminalSurface { view in
     guard let shell = try? LocalProcess() else { return }
     view.connect(shell)
 }</code></pre>
-<p><a href="https://github.com/midagedev/yeoul/blob/main/swift/README.md">Swift 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Swift view" loading="lazy" width="1280" height="768"></div>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/swift/README.md">Swift 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Swift view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-flutter" aria-labelledby="t-flutter" class="panel" hidden>
 <div><p>데스크톱과 모바일에서 씁니다. 엔진은 패키지에 들어 있고 FFI로 부릅니다.</p>
 <div class="line"><code id="i-flutter">flutter pub add yeoul</code><button data-copy="i-flutter">복사</button></div>
@@ -102,7 +102,7 @@ final shell = await LocalProcess.start();
 shell.connect(terminal);
 
 TerminalView(terminal, autofocus: true)</code></pre>
-<p><a href="https://github.com/midagedev/yeoul/blob/main/flutter/README.md">Flutter 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/flutter.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Flutter view" loading="lazy" width="1280" height="768"></div>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/flutter/README.md">Flutter 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/flutter.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Flutter view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-android" aria-labelledby="t-android" class="panel" hidden>
 <div><p>SSH 클라이언트 같은 앱에 넣는 Kotlin 화면입니다. Android 7부터 됩니다.</p>
 <div class="line"><code id="i-android">implementation(&quot;io.github.midagedev:yeoul-android:0.1.1&quot;)</code><button data-copy="i-android">복사</button></div>
@@ -110,7 +110,7 @@ TerminalView(terminal, autofocus: true)</code></pre>
 terminal.onData = { bytes -&gt; session.write(bytes) }
 terminalView.terminal = terminal
 terminal.write(bytes)</code></pre>
-<p><a href="https://github.com/midagedev/yeoul/blob/main/android/README.md">Android 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Android view" loading="lazy" width="1280" height="768"></div>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/android/README.md">Android 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Android view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-go" aria-labelledby="t-go" class="panel" hidden>
 <div><p>아직 모듈로 출시하지 않았습니다. 지금은 레포를 받아 Rust로 엔진을 빌드해서 씁니다. Fyne과 Gio 위젯, 다른 툴킷용 화면이 있습니다. Bubble Tea 프로그램은 의사 터미널 없이 창에서 바로 돕니다.</p>
 <div class="line"><code id="i-go">git clone https://github.com/midagedev/yeoul &amp;&amp; yeoul/go/tools/lib.sh</code><button data-copy="i-go">복사</button></div>
@@ -118,7 +118,7 @@ terminal.write(bytes)</code></pre>
 widget := yeoulfyne.New(terminal, view.Options{})
 terminal.Start(yeoul.Command{}) // the user&#x27;s shell
 window.SetContent(widget)</code></pre>
-<p><a href="https://github.com/midagedev/yeoul/blob/main/go/README.md">Go 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/go.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Go view" loading="lazy" width="1280" height="768"></div>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/go/README.md">Go 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/go.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Go view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-rust" aria-labelledby="t-rust" class="panel alone" hidden>
 <div><p>엔진만 있습니다. 바이트를 넣으면 화면이 나옵니다. 입출력, 의존성, unsafe가 없습니다.</p>
 <div class="line"><code id="i-rust">cargo add yeoul</code><button data-copy="i-rust">복사</button></div>

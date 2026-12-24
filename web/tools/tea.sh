@@ -21,6 +21,7 @@ licence=$goroot/LICENSE
 cd "$tea/examples"
 # A library for the clipboard that two of them use has no part for browsers. This is one, that has nothing in it.
 extra=$(mktemp -d)
+go mod download github.com/atotto/clipboard
 cp -R "$(go list -m -f '{{.Dir}}' github.com/atotto/clipboard)" "$extra/clipboard"
 chmod -R u+w "$extra"
 printf 'package clipboard\nimport "errors"\nfunc readAll() (string, error) { return "", errors.ErrUnsupported }\nfunc writeAll(string) error { return errors.ErrUnsupported }\n' > "$extra/clipboard/clipboard_js.go"

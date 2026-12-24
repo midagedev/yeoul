@@ -82,7 +82,7 @@ footer{padding:30px max(5vw,18px) 44px;font-size:15px}footer .in{display:flex;fl
 const terminal = await createTerminal(element, { fontSize: 13 })
 terminal.onData((text) =&gt; program.write(text))
 program.onOutput((bytes) =&gt; terminal.write(bytes))</code></pre>
-<p><a href="https://github.com/midagedev/yeoul/blob/main/web/package/README.md">Read more about the web view</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/web.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Web view" loading="lazy" width="1280" height="768"></div>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/web/package/README.md">Read more about the web view</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/web.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Web view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-swift" aria-labelledby="t-swift" class="panel" hidden>
 <div><p>macOS apps in SwiftUI and AppKit. The view draws with Core Text: no web view.</p>
 <div class="line"><code id="i-swift">.package(url: &quot;https://github.com/midagedev/yeoul&quot;, from: &quot;0.2.0&quot;)</code><button data-copy="i-swift">Copy</button></div>
@@ -92,7 +92,7 @@ TerminalSurface { view in
     guard let shell = try? LocalProcess() else { return }
     view.connect(shell)
 }</code></pre>
-<p><a href="https://github.com/midagedev/yeoul/blob/main/swift/README.md">Read more about Swift</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Swift view" loading="lazy" width="1280" height="768"></div>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/swift/README.md">Read more about Swift</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Swift view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-flutter" aria-labelledby="t-flutter" class="panel" hidden>
 <div><p>Desktops and phones. The engine comes with the package, by FFI.</p>
 <div class="line"><code id="i-flutter">flutter pub add yeoul</code><button data-copy="i-flutter">Copy</button></div>
@@ -101,7 +101,7 @@ final shell = await LocalProcess.start();
 shell.connect(terminal);
 
 TerminalView(terminal, autofocus: true)</code></pre>
-<p><a href="https://github.com/midagedev/yeoul/blob/main/flutter/README.md">Read more about Flutter</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/flutter.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Flutter view" loading="lazy" width="1280" height="768"></div>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/flutter/README.md">Read more about Flutter</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/flutter.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Flutter view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-android" aria-labelledby="t-android" class="panel" hidden>
 <div><p>A view in Kotlin for SSH clients and the like, from Android 7 on.</p>
 <div class="line"><code id="i-android">implementation(&quot;io.github.midagedev:yeoul-android:0.1.1&quot;)</code><button data-copy="i-android">Copy</button></div>
@@ -109,7 +109,7 @@ TerminalView(terminal, autofocus: true)</code></pre>
 terminal.onData = { bytes -&gt; session.write(bytes) }
 terminalView.terminal = terminal
 terminal.write(bytes)</code></pre>
-<p><a href="https://github.com/midagedev/yeoul/blob/main/android/README.md">Read more about Android</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Android view" loading="lazy" width="1280" height="768"></div>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/android/README.md">Read more about Android</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Android view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-go" aria-labelledby="t-go" class="panel" hidden>
 <div><p>Not released as a module yet: this builds the engine, with Rust, for use from the clone. Widgets for Fyne and Gio, and a view for any other toolkit. Bubble Tea programs run in a window, without a pseudoterminal.</p>
 <div class="line"><code id="i-go">git clone https://github.com/midagedev/yeoul &amp;&amp; yeoul/go/tools/lib.sh</code><button data-copy="i-go">Copy</button></div>
@@ -117,7 +117,7 @@ terminal.write(bytes)</code></pre>
 widget := yeoulfyne.New(terminal, view.Options{})
 terminal.Start(yeoul.Command{}) // the user&#x27;s shell
 window.SetContent(widget)</code></pre>
-<p><a href="https://github.com/midagedev/yeoul/blob/main/go/README.md">Read more about Go</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/go.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Go view" loading="lazy" width="1280" height="768"></div>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/go/README.md">Read more about Go</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/go.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Go view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-rust" aria-labelledby="t-rust" class="panel alone" hidden>
 <div><p>The engine alone: bytes in, screen out. No I/O, no dependencies, no unsafe.</p>
 <div class="line"><code id="i-rust">cargo add yeoul</code><button data-copy="i-rust">Copy</button></div>
