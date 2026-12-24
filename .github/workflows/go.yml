@@ -18,7 +18,7 @@ jobs:
           - { os: ubuntu-22.04, name: linux_amd64 }
           - { os: ubuntu-22.04-arm, name: linux_arm64 }
           - { os: windows-latest, name: windows_amd64 }
-          - { os: macos-latest, name: darwin_arm64 }
+          - { os: macos-26, name: darwin_arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:

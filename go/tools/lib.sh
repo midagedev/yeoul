@@ -26,11 +26,9 @@ case "$1" in
 *darwin*)
     sed -i '' 's/^/_/' "$work/names"
     while read -r name; do needed+=(-u "$name"); done < "$work/names"
-    # The linker of Xcode 26 doesn't look for this one, which only the tables for unwinding name, and leaves it to the app's.
-    needed+=(-u _rust_eh_personality)
     arch=${1%%-*}
-    ld -r -arch "${arch/aarch64/arm64}" -platform_version macos 11.0 11.0 -exported_symbols_list "$work/names" "${needed[@]}" "$built" -o "$work/yeoul.o"
-    strip -S -x "$work/yeoul.o"
+    # Without names by the linker itself: strip of Xcode 26 loses one that only the tables for unwinding use.
+    ld -r -S -x -arch "${arch/aarch64/arm64}" -platform_version macos 11.0 11.0 -exported_symbols_list "$work/names" "${needed[@]}" "$built" -o "$work/yeoul.o"
     if nm -u "$work/yeoul.o" | grep rust; then echo 'this has to be in it' >&2 && exit 1; fi
     ;;
 *windows*)
