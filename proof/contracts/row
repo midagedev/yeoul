@@ -15,11 +15,16 @@ pub(crate) fn blank(cols: usize) -> Line
     requires { cols < 2 ^ 31 }
     ensures { (result.cols ≡ cols) × (result.spread ≡ false) × (result.used ≡ 0) × (length result.chars ≡ 0) }
     ensures empty { (result.text ≡ []) × (result.runs ≡ []) × (result.marks ≡ []) × (result.clusters ≡ false) }
+    ensures bare { (result.chars ≡ []) × (result.styles ≡ []) }
 
 pub(crate) fn from_cells(cols: usize, chars: &[char], styles: &[Style], clusters: bool) -> Line
     requires { (cols < 2 ^ 31) × (length chars.now ≤ cols) × (length styles.now ≡ length chars.now) }
     requires halves { specs.Halves clusters 0 chars.now }
     ensures { (result.cols ≡ cols) × (result.spread ≡ true) }
+    ensures cells {
+        (result.used ≡ length chars.now) × (result.chars ≡ specs.padded cols chars.now)
+            × (result.styles ≡ styles.now ++ specs.plain (cols - length styles.now))
+    }
 
 pub(crate) fn cols(&self) -> usize
     ensures { result ≡ self.now.cols }

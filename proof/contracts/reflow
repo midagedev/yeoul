@@ -19,6 +19,7 @@ fn take(&mut self) -> Option<Line>
 fn add(&mut self, line: Line, rows: usize)
     requires { (line.cols ≡ self.old.cols) × (1 ≤ rows) × (length self.old.screen ≤ rows) }
     ensures { (self.new.cols ≡ self.old.cols) × (length self.new.screen ≤ rows) }
+    ensures row { specs.GetsRow rows line self.old self.new }
 
 pub(crate) fn reflow(mut old: Rows, cols: usize, rows: usize, marks: &mut [Mark]) -> Rows
     requires { (2 ≤ cols) × (cols < 2 ^ 31) × (1 ≤ rows) }
@@ -26,6 +27,9 @@ pub(crate) fn reflow(mut old: Rows, cols: usize, rows: usize, marks: &mut [Mark]
 
 fn add(&mut self, row: &Line, len: usize)
     requires { (row.now.spread ≡ true) × (len ≤ row.now.cols) }
+    ensures cells {
+        (self.new.chars ≡ self.old.chars ++ take len row.now.chars) × (self.new.styles ≡ self.old.styles ++ take len row.now.styles)
+    }
 
 fn move_marks(starts: &[usize], len: usize, cols: usize, first: usize, offsets: &mut [Option<usize>], moved: &mut [Mark])
     requires { 1 ≤ cols }
@@ -33,6 +37,7 @@ fn move_marks(starts: &[usize], len: usize, cols: usize, first: usize, offsets: 
 fn wrap(line: &Joined, out: &mut Rows, rows: usize) -> Vec<usize>
     requires { (1 ≤ rows) × (length out.old.screen ≤ rows) }
     ensures { (out.new.cols ≡ out.old.cols) × (length out.new.screen ≤ rows) }
+    ensures cells { specs.Wraps line.now.chars line.now.styles rows out.old out.new }
 
 -- That each row is further on is why wrapping ends. term.rs has at least two columns.
 fn row_end(chars: &[char], start: usize, cols: usize) -> (usize, bool)
@@ -41,4 +46,6 @@ fn row_end(chars: &[char], start: usize, cols: usize) -> (usize, bool)
         (start < length chars.now → start < result.0) × (start ≤ result.0)
             × (result.0 ≤ length chars.now) × (result.0 ≤ start + cols)
     }
+    ensures full { result.0 < length chars.now → result.0 + cond result.1 1 0 ≡ start + cols }
+    ensures last { result.0 ≡ length chars.now → result.1 ≡ false }
     ensures whole { (clusters : Bool) → specs.Halves clusters 0 chars.now → specs.Clear result.0 chars.now }

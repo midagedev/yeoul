@@ -511,3 +511,56 @@ MarksIn text = (marks : List ℕ) × AreMarks marks × (text ≡ encode_all mark
 unfoldable pub IsFirstCell : (text : List ℕ) (ch columns : ℕ) (marks rest : List ℕ) → Type 0
 IsFirstCell text ch columns marks rest = ((text ≡ encode ch ++ marks ++ rest) × (columns ≡ width ch) × MarksIn marks)
     ⊎ (((ch ≡ 32) × (marks ≡ []) × (rest ≡ [])) ⊎ (Starts text 128 2 ⊎ Starts text 129 2))
+
+-- wrap
+
+-- The cells of a row that are of its line: the first `used`. The others only fill it.
+unfoldable pub own_chars : List Line → List ℕ
+own_chars [] = []
+own_chars (line ∷ rest) = take line.used line.chars ++ own_chars rest
+
+unfoldable pub own_styles : List Line → List Style
+own_styles [] = []
+own_styles (line ∷ rest) = take line.used line.styles ++ own_styles rest
+
+-- Cells in the default style.
+abbrev pub plain : (count : ℕ) → List Style
+plain count = replicate count (record { colors = 0; rest = 0; })
+
+-- A row that a line was wrapped into: behind its own cells there are only spaces in the default style.
+abbrev pub IsFilled : (cols : ℕ) → Line → Type 0
+IsFilled cols line = (line.cols ≡ cols) × (line.used ≤ cols)
+    × (1 ≤ line.used → (line.chars ≡ take line.used line.chars ++ replicate (cols - line.used) 32)
+      × (line.styles ≡ take line.used line.styles ++ plain (cols - line.used)))
+
+-- The line goes on after each of these, so its own cells are all, or all but one if a wide character didn't fit.
+unfoldable pub GoOn : (cols : ℕ) → List Line → Type 0
+GoOn cols [] = ⊤
+GoOn cols (line ∷ rest) = (IsFilled cols line × (line.wrapped ≡ true) × (line.used + cond line.pushed_wide 1 0 ≡ cols)) × GoOn cols rest
+
+-- What `History::push` says of the row that it is given.
+abbrev pub Stores : Line → (before after : History) → Type 0
+Stores line before after = length before.full < 67108863 → Adds (kept before) (kept after)
+    × (line.spread ≡ false → length before.text + length line.text < 2 ^ 32 → length before.runs + length line.runs < 2 ^ 32
+      → IsOf line (row_at (kept after) (length (kept before))))
+    × (line.spread ≡ true → line.clusters ≡ false → HasRoom line (length before.text) (length before.runs)
+      → IsShown line (row_at (kept after) (length (kept before))))
+
+-- One row more at the end of the screen. If the screen has its `rows`, its first one goes to the scrollback for it.
+unfoldable pub GetsRow : (rows : ℕ) → Line → (before after : Rows) → Type 0
+GetsRow most line before after = (after.cols ≡ before.cols)
+    × (length before.screen < most → (after.history ≡ before.history) × (after.screen ≡ before.screen ++ (line ∷ [])))
+    × ((first : Line) → most ≤ length before.screen → get_elem? before.screen 0 ≡ some first
+      → Stores first before.history after.history × (after.screen ≡ drop 1 before.screen ++ (line ∷ [])))
+
+-- These rows, one after the other.
+unfoldable pub GetsRows : (rows : ℕ) → List Line → (before after : Rows) → Type 0
+GetsRows most [] before after = after ≡ before
+GetsRows most (line ∷ rest) before after = (between : Rows) × GetsRow most line before between × GetsRows most rest between after
+
+-- What wrapping a line adds: rows that have between them its cells, each once and in order.
+abbrev pub Wraps : (chars : List ℕ) (styles : List Style) (rows : ℕ) (before after : Rows) → Type 0
+Wraps chars styles most before after = (lines : List Line) × (last : Line)
+    × GetsRows most (lines ++ (last ∷ [])) before after × GoOn before.cols lines
+    × IsFilled before.cols last × (last.wrapped ≡ false) × (last.pushed_wide ≡ false)
+    × (own_chars (lines ++ (last ∷ [])) ≡ chars) × (own_styles (lines ++ (last ∷ [])) ≡ styles)

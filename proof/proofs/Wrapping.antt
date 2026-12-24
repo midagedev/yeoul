@@ -1,0 +1,142 @@
+-- Wrapping a line keeps its cells, each once and in order.
+from RattleGenerated.Prelude use ThisTarget
+mod Wrapping {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
+from Rattle.yeoul.crate.proofs.Halves use halves_first
+from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
+from Rattle.yeoul.specs use Clear, Tight, GetsRow, GetsRows, GoOn, IsFilled, Wraps, between, own_chars, own_styles, padded, plain
+from Rattle.yeoul.types use cell-Style as Style, reflow-Rows as Rows, row-Line as Line
+from native.List use drop, drop_of_length-le, length, length-take, replicate, take_left, lengths, take, take-append-drop, take-take, take_of_length-le
+from native.Bool use ltb
+from std.Bool use cond, false, true
+from std.Logic use inl, inr
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+pub one_more : (most : ℕ) (lines : List Line) (line : Line) (one two three : Rows)
+    → GetsRows most lines one two → GetsRow most line two three → GetsRows most (lines ++ (line ∷ [])) one three
+unfolding GetsRows
+one_more most [] line one two three is gets = (three , rw (sym is) gets , refl)
+one_more most (it ∷ lines) line one two three (mid , first , rest) gets = (mid , first , one_more most lines line mid two three rest gets)
+
+pub on_and_on : (cols : ℕ) (lines : List Line) (line : Line) → GoOn cols lines → IsFilled cols line → line.wrapped ≡ true
+    → line.used + cond line.pushed_wide 1 0 ≡ cols → GoOn cols (lines ++ (line ∷ []))
+unfolding GoOn
+on_and_on cols [] line on filled is full = ((filled , is , full) , on)
+on_and_on cols (it ∷ lines) line (first , on) filled is full = (first , on_and_on cols lines line on filled is full)
+
+pub more_chars : (lines : List Line) (line : Line) → own_chars (lines ++ (line ∷ [])) ≡ own_chars lines ++ take line.used line.chars
+unfolding own_chars
+more_chars [] line = join_none (take line.used line.chars)
+more_chars (it ∷ lines) line = ap (λ rest. take it.used it.chars ++ rest) (more_chars lines line)
+    ∙ sym (join_all (take it.used it.chars) (own_chars lines) (take line.used line.chars))
+
+pub more_styles : (lines : List Line) (line : Line) → own_styles (lines ++ (line ∷ [])) ≡ own_styles lines ++ take line.used line.styles
+unfolding own_styles
+more_styles [] line = join_none (take line.used line.styles)
+more_styles (it ∷ lines) line = ap (λ rest. take it.used it.styles ++ rest) (more_styles lines line)
+    ∙ sym (join_all (take it.used it.styles) (own_styles lines) (take line.used line.styles))
+
+pub up_to : {A : Type 0} (list : List A) (start end : ℕ) → start ≤ end → take start list ++ between list start end ≡ take end list
+up_to list start end less =
+    let first : take start list ≡ take start (take end list) = grind (lengths, take-take, less) in
+    ap (λ it. it ++ drop start (take end list)) first ∙ take-append-drop start (take end list)
+
+pub reflow-impl-Rows-add-returns-clause-row : needs.reflow-impl-Rows-add-returns-clause-row-goal
+unfolding GetsRow
+reflow-impl-Rows-add-returns-clause-row known = grind (auto, lengths)
+
+no_rows : (most : ℕ) (it : Rows) → GetsRows most [] it it
+unfolding GetsRows
+no_rows most it = refl
+
+none_on : (cols : ℕ) → GoOn cols []
+unfolding GoOn
+none_on cols = tt
+
+no_chars : own_chars [] ≡ []
+unfolding own_chars
+no_chars = refl
+
+no_styles : own_styles [] ≡ []
+unfolding own_styles
+no_styles = refl
+
+pub reflow-wrap-loop-end-init : needs.reflow-wrap-loop-end-init-goal
+reflow-wrap-loop-end-init known =
+    (grind (auto) , grind (auto) , grind (auto) , grind (auto, halves_first) , grind (auto) , ([] , no_rows _ _ , none_on _ , no_chars , no_styles))
+
+-- The cells that are a row's own, and that it only fills the rest.
+abbrev Own : (cols : ℕ) (chars : List ℕ) (styles : List Style) → Line → Type 0
+Own cols chars styles line = IsFilled cols line × (take line.used line.chars ≡ chars) × (take line.used line.styles ≡ styles) × (line.used ≡ length chars)
+
+from_these : (cols : ℕ) (chars : List ℕ) (styles : List Style) (line : Line) → length chars ≤ cols → length styles ≡ length chars → line.cols ≡ cols
+    → line.used ≡ length chars → line.chars ≡ padded cols chars → line.styles ≡ styles ++ plain (cols - length styles) → Own cols chars styles line
+from_these cols chars styles line fits same of_cols used has has' =
+    let whole : take cols chars ≡ chars = take_of_length-le chars fits in
+    let c : line.chars ≡ chars ++ replicate (cols - length chars) 32 = has ∙ ap (λ it. it ++ replicate (cols - length chars) 32) whole in
+    let one : take line.used line.chars ≡ chars = ap (λ n. take n line.chars) used ∙ ap (take (length chars)) c ∙ take_left chars (replicate (cols - length chars) 32) in
+    let two : take line.used line.styles ≡ styles = ap (λ n. take n line.styles) (used ∙ sym same) ∙ ap (take (length styles)) has' ∙ take_left styles (plain (cols - length styles)) in
+    ((of_cols , rw (used) fits ,
+        λ _. (rw (one, used) c , rw (two, used, sym same) has')) , one , two , used)
+
+from_nothing : (cols start end : ℕ) (chars : List ℕ) (styles : List Style) (line : Line) → end ≤ start → line.cols ≡ cols → line.used ≡ 0
+    → Own cols (between chars start end) (between styles start end) line
+from_nothing cols start end chars styles line less of_cols used =
+    let no : between chars start end ≡ [] = grind (drop_of_length-le, length-take, less) in
+    let no' : between styles start end ≡ [] = grind (drop_of_length-le, length-take, less) in
+    ((of_cols , grind used , λ some. grind (used, some)) , grind (used, no) , grind (used, no') , grind (used, no))
+
+pub reflow-wrap-loop-end-preserved : needs.reflow-wrap-loop-end-preserved-goal
+reflow-wrap-loop-end-preserved known =
+    let line = known.args.line.now in
+    let start = known.loop-end.start in
+    let end = known.row_end-end.result.0 in
+    let cols = known.args.out.old.cols in
+    let before = known.loop-end.invariant in
+    let row = record known.if-end-start.row { marks = known.loop-marks.row-marks; wrapped = ltb end known.len-len.result; pushed_wide = known.row_end-end.result.1 } in
+    let own : Own cols (between line.chars start end) (between line.styles start end) known.if-end-start.row =
+      elim known.if-end-start.branch [
+      | inl way ↦ rw (way.row-is) (from_these cols (between line.chars start end) (between line.styles start end) way.from_cells-row.result
+          (grind (auto, lengths, way)) (grind (auto, lengths, way)) (grind (auto, way)) (grind (auto, lengths, way)) (grind (auto, lengths, way)) (grind (auto, lengths, way)))
+      | inr way ↦ rw (way.row-is) (from_nothing cols start end line.chars line.styles way.blank-row.result way.if-end-start.is
+          way.blank-row.ensures.value.0 way.blank-row.ensures.value.2)
+      ] in
+    let on : row.wrapped ≡ true = grind (auto) in
+    let full : row.used + cond row.pushed_wide 1 0 ≡ cols = grind (auto, lengths, own) in
+    let less : start ≤ end = grind (auto) in
+    (grind (auto) , grind (auto) , grind (auto) , grind (auto) , grind (auto) , (before.5.0 ++ (row ∷ []) ,
+      one_more known.args.rows before.5.0 row known.args.out.old known.loop-end.out known.borrow-add.new before.5.1 known.add.ensures.row ,
+      on_and_on cols before.5.0 row before.5.2 own.0 on full ,
+      more_chars before.5.0 row ∙ grind (before.5.3, own.1, up_to line.chars start end less) ,
+      more_styles before.5.0 row ∙ grind (before.5.4, own.2, up_to line.styles start end less)))
+
+pub reflow-wrap-returns-then-end-len-clause-cells : needs.reflow-wrap-returns-then-end-len-clause-cells-goal
+reflow-wrap-returns-then-end-len-clause-cells known =
+    let line = known.args.line.now in
+    let start = known.loop-end.start in
+    let end = known.row_end-end.result.0 in
+    let cols = known.args.out.old.cols in
+    let before = known.loop-end.invariant in
+    let row = record known.if-end-start.row { marks = known.loop-marks.row-marks; wrapped = ltb end known.len-len.result; pushed_wide = known.row_end-end.result.1 } in
+    let own : Own cols (between line.chars start end) (between line.styles start end) known.if-end-start.row =
+      elim known.if-end-start.branch [
+      | inl way ↦ rw (way.row-is) (from_these cols (between line.chars start end) (between line.styles start end) way.from_cells-row.result
+          (grind (auto, lengths, way)) (grind (auto, lengths, way)) (grind (auto, way)) (grind (auto, lengths, way)) (grind (auto, lengths, way)) (grind (auto, lengths, way)))
+      | inr way ↦ rw (way.row-is) (from_nothing cols start end line.chars line.styles way.blank-row.result way.if-end-start.is
+          way.blank-row.ensures.value.0 way.blank-row.ensures.value.2)
+      ] in
+    let less : start ≤ end = grind (auto) in
+    let all : take end line.chars ≡ line.chars = take_of_length-le line.chars (grind (auto)) in
+    let all' : take end line.styles ≡ line.styles = take_of_length-le line.styles (grind (auto)) in
+    (before.5.0 , row , rw (known.end-out) (one_more known.args.rows before.5.0 row known.args.out.old known.loop-end.out known.borrow-add.new before.5.1 known.add.ensures.row) ,
+      before.5.2 , own.0 , grind (auto) , grind (auto) ,
+      more_chars before.5.0 row ∙ grind (before.5.3, own.1, up_to line.chars start end less, all) ,
+      more_styles before.5.0 row ∙ grind (before.5.4, own.2, up_to line.styles start end less, all'))
+
+pub row-impl-Line-from_cells-returns-clause-cells : needs.row-impl-Line-from_cells-returns-clause-cells-goal
+row-impl-Line-from_cells-returns-clause-cells known = grind (auto, lengths, equal_copies, take_of_length-le)

@@ -157,3 +157,7 @@ width@@(point % 32 * 2) & 3@@(point % 32) & 3
 row@@self.marks.push((base, ch));@@self.marks.push((col, ch));
 row@@line.text.push(b' ');@@line.text.push(b'x');
 packed@@if char_width(mark) == 0 => end += len,@@if char_width(ch) == 0 => end += len,
+# These lose cells or their styles when lines are wrapped again, or put rows into the wrong order.
+reflow@@&line.styles[start..end]@@&line.styles[..end - start]
+reflow@@self.screen.push_back(line);@@self.screen.push_front(line);
+reflow@@&row.styles[..len]@@&row.styles[row.styles.len() - len..]

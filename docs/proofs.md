@@ -23,7 +23,7 @@ one here.
 | `packed` | The rows of a block lie one after the other within its text and its runs, whatever comes and goes at both ends of the scrollback. `History::get` has a row for each index below `len`, and none beyond. The scrollback is a list of rows, each of them its bytes of text, its runs of styles and its marks for wrapping: `push` adds one at the end and leaves the others as they are, `drop_first` and `take_first` take away the first one and `take_last` the last one, and `get` gives the one at its index. What `push` adds of a row in its text form is its text without the spaces at the end, byte for byte, and its runs without a last one in the default style. What it adds of a row that is spread out, if no cell of it came from mode 2027, is the character of each cell with its marks, in UTF-8 and in order, up to a column after which there are only spaces. The styles of its runs are those of the cells that are used, and behind the last run the default one. That is up to the 4 GiB that a block has room for, and up to 4 billion rows. `first_cell` gives a character with its width, its marks, which take no column, and what follows, and these together are the text; or it finds nothing that it can read, or the mark before a cell of mode 2027. What is left is shorter each time. `unpack` gives back a row that `push` added in its text form: the same text but for spaces at the end, and its runs. |
 | `read` | A row gives at most as many cells as it has columns, and no run ends beyond them. |
 | `row` | A row that is spread out has a character and a style for each of its columns, and no more than those are used, whatever writes to it, erases, shifts or cuts it. In such a row the second half of a wide character is never in the first column nor behind another second half, and behind a space only in a row that has cells of mode 2027, where a space can be as wide as its marks. `spread_out` gives a row the cells of its text: each character in its column, a second half behind a wide one, and each mark at the character before it, so that the cells spell the text again and then spaces. That holds if the text is the UTF-8 of characters other than 0, each of at most 2 columns, that begin with no mark and fit into the row. |
-| `reflow` | Each row of a line that is wrapped takes something of it, with at least 2 columns. That is why wrapping ends. Each new row has the new columns, and the screen no more rows than it is to have. No row ends between the halves of a wide character. |
+| `reflow` | Each row of a line that is wrapped takes something of it, with at least 2 columns. That is why wrapping ends. Each new row has the new columns, and the screen no more rows than it is to have. No row ends between the halves of a wide character. `wrap` loses no cell and doubles none: the rows that it adds have between them the characters of the line and their styles, each once and in order. Behind them a row has only spaces in the default style, and a row that the line goes on after is full, but for one column if a wide character didn't fit. The rows go to the end of the screen in that order, and its first ones to the scrollback for them. |
 | `grid` | After whatever scrolls, erases or resizes a screen, it has exactly its number of rows, each of them has exactly its number of columns, and both cursors are on it. The last block of its scrollback has no bytes that belong to no row. |
 | `color` | A table of colours has all 259 of them or none. |
 | `link` | |
@@ -55,7 +55,8 @@ A proof is made on a Mac with an [unofficial port](https://github.com/punnerud/r
 - What the text of a row means: that the first half of a wide character always has the second one behind it, as only the other
   way round is proved, that a row with cells of mode 2027 that is spread out gives their text and styles when it goes to the
   scrollback, that each row that comes back has text for which `spread_out` is
-  proved, nor its styles then, that a row that is read has the cells of its text, and that wrapping loses no character. For these
+  proved, nor its styles then, that a row that is read has the cells of its text, and that wrapping
+  loses no mark and that the whole screen and scrollback get each of their lines wrapped, where only `wrap` is proved, for one line. For these
   `differential/tests/invariants.rs` runs random programs, some thousands each time, and after each step looks whether no wide
   character is split, a row is the same in the scrollback, text is the same after wrapping, pictures are whole and within their
   limits, and the screen is the same however the input is cut into chunks.
@@ -78,7 +79,8 @@ By how bad a mistake would be, what a proof costs, and what tests miss:
 2. What is unpacked from the scrollback is what was packed: between the bytes that it keeps, for which that is proved, and cells.
    The way in is proved but for cells of mode 2027. On the way back `spread_out` is proved for the text
    that it should get, but not that it always gets that, and nothing of styles.
-3. Wrapping loses no character and doubles none.
+3. Wrapping loses no character and doubles none. That is proved for the cells of one line, but not for its marks, nor for `reflow`,
+   which puts the lines together.
 4. The oldest places of pictures are those that go when there are too many, and a picture goes with its last place.
 
 ## Running it

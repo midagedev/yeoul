@@ -10,6 +10,8 @@ from Rattle.yeoul.specs use
     MarksIn,
     Midway,
     Clear,
+    GetsRows,
+    GoOn,
     Good,
     Halves,
     IsWithin,
@@ -30,6 +32,8 @@ from Rattle.yeoul.specs use
     left,
     marks_after,
     marks_here,
+    own_chars,
+    own_styles,
     rows,
     since,
     spelled,
@@ -47,6 +51,7 @@ from Rattle.alloc.contracts use
     boxed-slice-BoxSlice-read-Hidden
 from Rattle.std.contracts use
     collections-vec_deque-VecDeque-read-Hidden
+from Rattle.yeoul.types use row-Line as Line
 from Rattle.yeoul.crate.given use
     base64-decode-given,
     cluster-apart-given,
@@ -274,11 +279,14 @@ row-impl-Line-put_part = record {
 abbrev pub reflow-wrap {𝓁} : reflow-wrap-given {𝓁, _}
 reflow-wrap = record {
   loop-end = λ now. (now.start ≤ length now.line.now.chars) × (now.out.old.cols ≡ now.args.out.old.cols)
-      × (length now.out.old.screen ≤ now.rows) × Clear now.start now.line.now.chars × Tight now.out.old.history;
+      × (length now.out.old.screen ≤ now.rows) × Clear now.start now.line.now.chars × Tight now.out.old.history
+      × ((lines : List Line) × GetsRows now.rows lines now.args.out.old now.out.old × GoOn now.args.out.old.cols lines
+        × (own_chars lines ≡ take now.start now.line.now.chars) × (own_styles lines ≡ take now.start now.line.now.styles));
   loop-end-measure = λ now. length now.line.chars - now.start;
   loop-marks = λ now. (now.row.cols ≡ now.cols) × (now.row.used ≤ now.row.cols)
       × (now.row.spread ≡ true → (length now.row.chars ≡ now.row.cols) × (length now.row.styles ≡ now.row.cols)
-        × Halves now.row.clusters 0 now.row.chars);
+        × Halves now.row.clusters 0 now.row.chars)
+      × (now.row ≡ record now.row-initial { marks = now.row.marks });
   loop-marks-measure = λ now. length now.marks;
 }
 
