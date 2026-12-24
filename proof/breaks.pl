@@ -2,9 +2,11 @@
 #
 # A function is proved from its own body and the contracts of others, so one that is broken leaves the others as they were,
 # and a crate can have one in each. FOLDER gets a file for each crate, with lines MODULE@@FROM@@TO@@FUNCTION. What isn't in a
-# function has its module for itself, and `*` for FUNCTION.
+# function has its module for itself, and `*` for FUNCTION. The prover prints 100 errors and only counts the rest, so a crate has
+# no more than MOST.
 use strict; use warnings;
 my ($src, $broken, $folder) = @ARGV;
+use constant MOST => 60;
 my (@crates, %code);
 open my $h, '<', $broken or die "$broken: $!\n";
 while (my $line = <$h>) {
@@ -21,7 +23,8 @@ while (my $line = <$h>) {
     my $function = '*';
     $function = $2 if $before =~ /.*^( *)(?:pub(?:\(\w+\))? )?(?:const )?fn (\w+)(?!.*^\1\})/ms;
     my $n = 0;
-    $n++ while grep { $_->[0] eq $module && ($_->[1] eq $function || $_->[1] eq '*' || $function eq '*') } @{$crates[$n]};
+    $n++ while @{$crates[$n] // []} >= MOST
+        || grep { $_->[0] eq $module && ($_->[1] eq $function || $_->[1] eq '*' || $function eq '*') } @{$crates[$n]};
     push @{$crates[$n]}, [$module, $function, $line];
 }
 for my $n (0 .. $#crates) {

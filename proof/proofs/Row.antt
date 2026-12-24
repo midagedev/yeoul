@@ -1,0 +1,101 @@
+-- The goals of `row.rs` that need to know what keeps wide characters whole.
+from RattleGenerated.Prelude use ThisTarget
+mod Row {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.crate.proofs.Halves use
+    at_inside, cut_col, cut_col_clear, cut_col_there, drop_front, halves, halves_any, halves_append, halves_first, halves_last,
+    halves_left, halves_lent, halves_padded, nothing_in, halves_right, halves_solid, halves_take, narrow_put, one_halves, one_rest, part_cut, part_whole,
+    solid_more, solid_replicate, solid_short, take_front, two_halves, two_rest, wide_put, widened
+from native.List use lengths
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+pub row-put_wide-loop-ch-init : needs.row-put_wide-loop-ch-init-goal
+row-put_wide-loop-ch-init known = grind halves
+
+pub row-impl-Line-spread_out-loop-ch-init : needs.row-impl-Line-spread_out-loop-ch-init-goal
+row-impl-Line-spread_out-loop-ch-init known = grind halves
+
+pub row-impl-Line-spread_out-invariant_of-self : needs.row-impl-Line-spread_out-invariant_of-self-goal
+row-impl-Line-spread_out-invariant_of-self known = grind halves
+
+pub row-impl-Line-has_clusters-invariant_of-self : needs.row-impl-Line-has_clusters-invariant_of-self-goal
+row-impl-Line-has_clusters-invariant_of-self known = grind halves
+
+pub row-impl-Line-cut-invariant_of-self : needs.row-impl-Line-cut-invariant_of-self-goal
+row-impl-Line-cut-invariant_of-self known = grind halves
+
+pub row-impl-Line-erase_unprotected-invariant_of-self-then-add-cols : needs.row-impl-Line-erase_unprotected-invariant_of-self-then-add-cols-goal
+row-impl-Line-erase_unprotected-invariant_of-self-then-add-cols known = grind halves
+
+pub row-impl-Line-erase_unprotected-loop-col-preserved-2 : needs.row-impl-Line-erase_unprotected-loop-col-preserved-2-goal
+row-impl-Line-erase_unprotected-loop-col-preserved-2 known = grind halves
+
+pub row-impl-Line-fill-invariant_of-self : needs.row-impl-Line-fill-invariant_of-self-goal
+row-impl-Line-fill-invariant_of-self known = grind halves
+
+pub row-impl-Line-put_text-put_wide-requires : needs.row-impl-Line-put_text-put_wide-requires-goal
+row-impl-Line-put_text-put_wide-requires known = grind halves
+
+pub row-impl-Line-put_part-invariant_of-self : needs.row-impl-Line-put_part-invariant_of-self-goal
+row-impl-Line-put_part-invariant_of-self known = grind halves
+
+pub row-impl-Line-fill_part-invariant_of-self : needs.row-impl-Line-fill_part-invariant_of-self-goal
+row-impl-Line-fill_part-invariant_of-self known = grind halves
+
+pub row-shift_right-returns : needs.row-shift_right-returns-goal
+row-shift_right-returns known = grind (auto, lengths, drop_front)
+
+pub row-shift_left-returns : needs.row-shift_left-returns-goal
+row-shift_left-returns known = grind (auto, lengths, take_front)
+
+pub row-put_ascii-loop-text-preserved : needs.row-put_ascii-loop-text-preserved-goal
+row-put_ascii-loop-text-preserved known = grind (auto, lengths, solid_more)
+
+pub row-put_ascii-loop-text-2-preserved : needs.row-put_ascii-loop-text-2-preserved-goal
+row-put_ascii-loop-text-2-preserved known = grind (auto, lengths, solid_more)
+
+pub row-put_ascii-returns : needs.row-put_ascii-returns-goal
+row-put_ascii-returns known = grind (auto, solid_short)
+
+pub row-put_wide-loop-ch-preserved : needs.row-put_wide-loop-ch-preserved-goal
+row-put_wide-loop-ch-preserved known = grind (auto, lengths, one_halves, one_rest, two_halves, two_rest)
+
+pub row-impl-Line-spread_out-loop-ch-preserved-2 : needs.row-impl-Line-spread_out-loop-ch-preserved-2-goal
+row-impl-Line-spread_out-loop-ch-preserved-2 known = grind (auto, lengths, one_halves, one_rest, two_halves, two_rest)
+
+pub row-impl-Line-is_continuation-returns-clause-otherwise : needs.row-impl-Line-is_continuation-returns-clause-otherwise-goal
+row-impl-Line-is_continuation-returns-clause-otherwise known = grind (auto, at_inside, halves_first)
+
+pub row-impl-Line-cut-returns-clause-there : needs.row-impl-Line-cut-returns-clause-there-goal
+row-impl-Line-cut-returns-clause-there known = grind (auto, cut_col_there)
+
+pub row-impl-Line-cut-returns-clause-others : needs.row-impl-Line-cut-returns-clause-others-goal
+row-impl-Line-cut-returns-clause-others known = grind (auto, cut_col_clear)
+
+pub row-impl-Line-erase-invariant_of-self : needs.row-impl-Line-erase-invariant_of-self-goal
+row-impl-Line-erase-invariant_of-self known = grind (auto, lengths, halves_lent, halves_solid, solid_replicate)
+
+pub row-impl-Line-put-invariant_of-self-2 : needs.row-impl-Line-put-invariant_of-self-2-goal
+row-impl-Line-put-invariant_of-self-2 known = grind (auto, lengths, narrow_put, wide_put)
+
+pub row-impl-Line-put_text-invariant_of-self-2 : needs.row-impl-Line-put_text-invariant_of-self-2-goal
+row-impl-Line-put_text-invariant_of-self-2 known = grind (auto, lengths, halves_any, halves_lent, halves_solid)
+
+pub row-impl-Line-insert-invariant_of-self : needs.row-impl-Line-insert-invariant_of-self-goal
+row-impl-Line-insert-invariant_of-self known = grind (auto, lengths, halves_lent, halves_right)
+
+pub row-impl-Line-delete-invariant_of-self : needs.row-impl-Line-delete-invariant_of-self-goal
+row-impl-Line-delete-invariant_of-self known = grind (auto, lengths, halves_lent, halves_left)
+
+pub row-impl-Line-part-invariant_of-result : needs.row-impl-Line-part-invariant_of-result-goal
+row-impl-Line-part-invariant_of-result known = grind (auto, lengths, halves_last, part_cut, part_whole)
+
+pub row-impl-Line-widen-invariant_of-self : needs.row-impl-Line-widen-invariant_of-self-goal
+row-impl-Line-widen-invariant_of-self known = grind (auto, lengths, widened)
+
+pub row-impl-Line-set_width-invariant_of-self-2 : needs.row-impl-Line-set_width-invariant_of-self-2-goal
+row-impl-Line-set_width-invariant_of-self-2 known = grind (auto, lengths, halves_padded, nothing_in)
+
+pub row-impl-Line-from_cells-invariant_of-line : needs.row-impl-Line-from_cells-invariant_of-line-goal
+row-impl-Line-from_cells-invariant_of-line known = grind (auto, lengths, halves_padded, nothing_in)

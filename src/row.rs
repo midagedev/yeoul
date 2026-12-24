@@ -144,6 +144,98 @@ pub(crate) struct Line {
     pub(crate) clusters: bool,
 }
 
+/// What a cell shows for `ch`: [`CONTINUATION`] is no character of a text. Nothing prints it, so this is for the proof
+/// that it is never in the first column nor behind another one or a blank.
+#[inline]
+fn shown(ch: char) -> char {
+    if ch == CONTINUATION {
+        char::REPLACEMENT_CHARACTER
+    } else {
+        ch
+    }
+}
+
+/// The same for a byte of ASCII. It is no control either.
+#[inline]
+fn visible(byte: u8) -> char {
+    byte.max(b' ') as char
+}
+
+/// Puts `ch` into each of the cells.
+fn fill_cells(cells: &mut [char], ch: char) {
+    cells.fill(ch);
+}
+
+/// Cuts the cells to `cols` or fills them up with blanks.
+fn pad_cells(cells: &mut Vec<char>, cols: usize) {
+    cells.resize(cols, ' ');
+}
+
+/// Adds `more` to the end.
+pub(crate) fn add_cells(cells: &mut Vec<char>, more: &[char]) {
+    cells.extend_from_slice(more);
+}
+
+/// Shifts the cells to the right by `count` and blanks the gap.
+fn shift_right(cells: &mut [char], count: usize) {
+    cells.rotate_right(count);
+    fill_cells(&mut cells[..count], ' ');
+}
+
+/// Shifts the cells to the left by `count` and blanks the gap.
+fn shift_left(cells: &mut [char], count: usize) {
+    cells.rotate_left(count);
+    let kept = cells.len() - count;
+    fill_cells(&mut cells[kept..], ' ');
+}
+
+/// Puts text into cells of which each takes one byte.
+fn put_ascii(cells: &mut [char], text: &[u8]) {
+    let mut cells = cells;
+    let mut text = text;
+    // Eight at a time, as Rattle makes no more of it than what is here.
+    while let [a, b, c, d, e, f, g, h, more @ ..] = text
+        && let [at_a, at_b, at_c, at_d, at_e, at_f, at_g, at_h, rest @ ..] = cells
+    {
+        *at_a = visible(*a);
+        *at_b = visible(*b);
+        *at_c = visible(*c);
+        *at_d = visible(*d);
+        *at_e = visible(*e);
+        *at_f = visible(*f);
+        *at_g = visible(*g);
+        *at_h = visible(*h);
+        text = more;
+        cells = rest;
+    }
+    while let [byte, more @ ..] = text
+        && let [at, rest @ ..] = cells
+    {
+        *at = visible(*byte);
+        text = more;
+        cells = rest;
+    }
+}
+
+/// Puts text into cells that have no second half yet.
+fn put_wide(cells: &mut [char], text: &[u8]) {
+    let mut at = 0;
+    let mut cell = 0;
+    while let Some((ch, size)) = utf8::decode(&text[at..]) {
+        if let Some(place) = cells.get_mut(cell) {
+            *place = shown(ch);
+            cell += 1;
+        }
+        if char_width(ch) == 2
+            && let Some(place) = cells.get_mut(cell)
+        {
+            *place = CONTINUATION;
+            cell += 1;
+        }
+        at += size;
+    }
+}
+
 /// Like `fill`, which Rattle makes a loop of that takes twice as many instructions.
 fn paint(styles: &mut [Style], style: Style) {
     let (fours, rest) = styles.as_chunks_mut::<4>();
@@ -180,6 +272,26 @@ impl Line {
             pushed_wide: false,
             clusters: false,
         }
+    }
+
+    /// A row that is spread out and starts with these cells.
+    pub(crate) fn from_cells(
+        cols: usize,
+        chars: &[char],
+        styles: &[Style],
+        clusters: bool,
+    ) -> Line {
+        let mut line = Line::blank(cols);
+        line.used = chars.len();
+        line.clusters = clusters;
+        line.chars.reserve_exact(cols);
+        add_cells(&mut line.chars, chars);
+        pad_cells(&mut line.chars, cols);
+        line.styles.reserve_exact(cols);
+        line.styles.extend_from_slice(styles);
+        line.styles.resize(cols, Style::default());
+        line.spread = true;
+        line
     }
 
     pub(crate) fn cols(&self) -> usize {
@@ -231,7 +343,8 @@ impl Line {
 
     fn spread_out(&mut self) {
         self.spread = true;
-        self.chars.resize(self.cols, ' ');
+        self.chars.clear();
+        pad_cells(&mut self.chars, self.cols);
         self.styles.resize(self.cols, Style::default());
         let mut col = 0;
         let mut base = 0;
@@ -424,7 +537,8 @@ impl Line {
     fn cut(&mut self, col: usize) {
         if self.is_continuation(col) {
             self.drop_marks(col - 1, col);
-            self.chars[col - 1..=col].fill(' ');
+            self.chars[col - 1] = ' ';
+            self.chars[col] = ' ';
         }
     }
 
@@ -475,9 +589,11 @@ impl Line {
         self.open(start, end);
         if style == Style::default() && end >= used {
             end = used.max(start);
+            // Nothing is there, so neither is half of a character.
+            self.cut(end);
             self.used = used.min(start);
         }
-        self.chars[start..end].fill(' ');
+        fill_cells(&mut self.chars[start..end], ' ');
         self.styles[start..end].fill(style);
         if self.used == 0 {
             self.spread = false;
@@ -519,7 +635,7 @@ impl Line {
     pub(crate) fn fill(&mut self, ch: char) {
         self.spread();
         self.open(0, self.cols);
-        self.chars.fill(ch);
+        fill_cells(&mut self.chars, shown(ch));
         self.styles.fill(Style::default());
     }
 
@@ -533,7 +649,7 @@ impl Line {
         }
         self.spread();
         self.open(col, col + width);
-        self.chars[col] = ch;
+        self.chars[col] = shown(ch);
         self.styles[col] = style;
         if width == 2 {
             self.chars[col + 1] = CONTINUATION;
@@ -578,33 +694,10 @@ impl Line {
         self.open(col, end);
         let cells = &mut self.chars[col..end];
         if len == cols {
-            let (fours, cells) = cells.as_chunks_mut::<4>();
-            let mut text = text;
-            for four in fours {
-                if let Some((&[a, b, c, d], rest)) = text.split_first_chunk::<4>() {
-                    *four = [a as char, b as char, c as char, d as char];
-                    text = rest;
-                }
-            }
-            for (ch, &byte) in cells.iter_mut().zip(text) {
-                *ch = byte as char;
-            }
+            put_ascii(cells, text);
         } else {
-            let mut at = 0;
-            let mut cell = 0;
-            while let Some((ch, size)) = utf8::decode(&text[at..]) {
-                if let Some(place) = cells.get_mut(cell) {
-                    *place = ch;
-                    cell += 1;
-                }
-                if char_width(ch) == 2
-                    && let Some(place) = cells.get_mut(cell)
-                {
-                    *place = CONTINUATION;
-                    cell += 1;
-                }
-                at += size;
-            }
+            fill_cells(cells, ' ');
+            put_wide(cells, text);
         }
         paint(&mut self.styles[col..end], style);
         (len, end)
@@ -630,8 +723,7 @@ impl Line {
         self.open_shift(col, end);
         self.cut(end - count);
         self.drop_marks(end - count, end);
-        self.chars[col..end].rotate_right(count);
-        self.chars[col..col + count].fill(' ');
+        shift_right(&mut self.chars[col..end], count);
         self.styles[col..end].rotate_right(count);
         self.styles[col..col + count].fill(style);
         for (at, _) in &mut self.marks {
@@ -650,8 +742,7 @@ impl Line {
         self.open_shift(col, end);
         self.cut(col + count);
         self.drop_marks(col, col + count);
-        self.chars[col..end].rotate_left(count);
-        self.chars[end - count..end].fill(' ');
+        shift_left(&mut self.chars[col..end], count);
         self.styles[col..end].rotate_left(count);
         self.styles[end - count..end].fill(style);
         for (at, _) in &mut self.marks {
@@ -692,9 +783,9 @@ impl Line {
         self.spread();
         let end = col + part.chars.len();
         self.open(col, end);
+        self.clusters |= part.clusters;
         self.chars[col..end].copy_from_slice(&part.chars);
         self.styles[col..end].copy_from_slice(&part.styles);
-        self.clusters |= part.clusters;
         if !part.marks.is_empty() {
             let after = self.marks.partition_point(|&(at, _)| at < col);
             let rest = self.marks.split_off(after);
@@ -709,7 +800,7 @@ impl Line {
     pub(crate) fn fill_part(&mut self, start: usize, end: usize, ch: char, style: Style) {
         self.spread();
         self.open(start, end);
-        self.chars[start..end].fill(ch);
+        fill_cells(&mut self.chars[start..end], shown(ch));
         self.styles[start..end].fill(style);
     }
 
@@ -771,13 +862,17 @@ impl Line {
         found
     }
 
-    /// Makes the cell at `col` two columns wide. The next column has to be there.
+    /// Makes the cell at `col` two columns wide. The next column has to be there. The end of a wide one stays
+    /// as it is.
     pub(crate) fn widen(&mut self, col: usize) {
         self.spread();
+        if self.is_continuation(col) {
+            return;
+        }
         self.open(col + 1, col + 2);
+        self.clusters = true;
         self.chars[col + 1] = CONTINUATION;
         self.styles[col + 1] = self.styles[col];
-        self.clusters = true;
     }
 
     /// Cuts the row or fills it up with blanks.
@@ -794,7 +889,7 @@ impl Line {
         self.end_changed();
         self.cols = cols;
         if self.spread {
-            self.chars.resize(cols, ' ');
+            pad_cells(&mut self.chars, cols);
             self.styles.resize(cols, Style::default());
         } else {
             self.chars = Vec::new();

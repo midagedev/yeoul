@@ -6,7 +6,7 @@ row@@if width > self.cols - col {@@if width > self.cols {
 row@@end.max(self.marked()).min(self.cols)@@end.max(self.marked())
 row@@0 < col && col < self.chars.len()@@col < self.chars.len()
 row@@for col in start..end.min(self.used) {@@for col in start..end {
-row@@self.chars[col..col + count].fill(' ');@@self.chars[col..end + count].fill(' ');
+row@@fill_cells(&mut cells[..count], ' ');@@fill_cells(&mut cells[..count + 1], ' ');
 row@@self.open(col + 1, col + 2);@@self.open(col + 1, col + 3);
 row@@self.used = cols;@@self.used = cols + 1;
 packed@@&text[end + len..]@@&text[end + len + 1..]
@@ -35,7 +35,7 @@ grid@@        self.cursor.row = 0;@@        self.cursor.row = self.rows;
 grid@@            line.set_width(cols);@@            line.set_width(cols + 1);
 grid@@while self.screen.len() < self.rows {@@while self.screen.len() + 1 < self.rows {
 reflow@@if self.screen.len() >= rows@@if self.screen.len() > rows
-reflow@@let mut row = Line::blank(cols);@@let mut row = Line::blank(cols + 1);
+reflow@@Line::blank(cols)@@Line::blank(cols + 1)
 read@@run.end().min(self.cols)@@run.end()
 # Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
 parser@@if index >= MAX_PARAMS {@@if index > MAX_PARAMS {
@@ -111,3 +111,18 @@ graphics@@self.scroll_up(self.top, count);@@self.scroll_up(self.bottom, count);
 graphics@@!hidden.pictures.forget_one(None) && !shown.pictures.forget_one(kept)@@self.modes.insert
 graphics@@rows.saturating_sub(cut)@@rows.saturating_add(cut)
 term@@[b'\r', b'\n', more @ ..] => Some((text, more)),@@[b'\r', b'\n', ..] => Some((text, bytes)),
+# These leave the second half of a wide character without the first.
+row@@        self.cut(start);@@
+row@@        self.cut(col + count);@@
+row@@            self.cut(end);@@
+row@@            self.cut(col + 1);@@
+row@@self.chars[col] = shown(ch);@@self.chars[col] = ch;
+row@@*place = shown(ch);@@*place = ch;
+row@@byte.max(b' ') as char@@byte as char
+row@@        fill_cells(&mut self.chars, shown(ch));@@        fill_cells(&mut self.chars, ch);
+row@@            chars[0] = ' ';@@
+row@@        self.chars.clear();@@
+row@@        self.clusters |= part.clusters;@@
+row@@cells.rotate_left(count);@@cells.rotate_right(count);
+reflow@@(end - 1, true)@@(end, true)
+reflow@@self.clusters |= row.clusters;@@

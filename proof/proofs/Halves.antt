@@ -1,0 +1,406 @@
+-- Lemmas about rows in which each second half of a wide character is behind what can have one.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.specs use Clear, Half, Halves, Leads, Solid, padded, shifted_left, shifted_right
+from Rattle.yeoul.crate.proofs.Rows use nothing_there
+from native.Bool use eqb
+from native.List use drop, get_elem?, length, lengths, replicate, set, take
+from std.Bool use Bool, false, true, ◌||◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+
+-- With cells of mode 2027 less is asked.
+pub halves_more : (clusters : Bool) (before : ℕ) (list : List ℕ) → Halves clusters before list → Halves true before list
+unfolding Halves Solid
+halves_more clusters before [] is = is
+halves_more clusters before (c ∷ rest) (first , more) = (grind_qf , halves_more clusters c rest more)
+
+pub halves_any : (clusters : Bool) (before : ℕ) (list : List ℕ) → Halves false before list → Halves clusters before list
+unfolding Halves Solid
+halves_any clusters before [] is = is
+halves_any clusters before (c ∷ rest) (first , more) = (grind_qf , halves_any clusters c rest more)
+
+pub halves_none : (clusters : Bool) (before : ℕ) → Halves clusters before []
+unfolding Halves
+halves_none clusters before = grind_qf
+
+pub solid_none : Solid []
+unfolding Solid
+solid_none = grind_qf
+
+-- What starts with no second half can follow anything.
+pub halves_after : (clusters : Bool) (before other : ℕ) (list : List ℕ)
+    → Halves clusters before list → Clear 0 list → Halves clusters other list
+unfolding Halves Solid
+halves_after clusters before other [] is clear = is
+halves_after clusters before other (c ∷ rest) (first , more) clear = (grind_qf , more)
+
+pub halves_first : (clusters : Bool) (list : List ℕ) → Halves clusters 0 list → Clear 0 list
+unfolding Halves Solid
+halves_first clusters [] is = grind_qf
+halves_first clusters (c ∷ rest) (first , more) = grind_qf
+
+pub halves_append : (clusters : Bool) (before : ℕ) (one other : List ℕ)
+    → Halves clusters before one → Halves clusters 0 other → Halves clusters before (one ++ other)
+unfolding Halves Solid
+halves_append clusters before [] other is more = halves_after clusters 0 before other more (halves_first clusters other more)
+halves_append clusters before (c ∷ rest) other (first , is) more = (first , halves_append clusters c rest other is more)
+
+pub halves_take : (clusters : Bool) (before count : ℕ) (list : List ℕ)
+    → Halves clusters before list → Halves clusters before (take count list)
+unfolding Halves Solid
+halves_take clusters before zero list is = grind_qf
+halves_take clusters before (suc count) [] is = is
+halves_take clusters before (suc count) (c ∷ rest) (first , more) = (first , halves_take clusters c count rest more)
+
+pub halves_drop : (clusters : Bool) (before count : ℕ) (list : List ℕ)
+    → Halves clusters before list → Clear count list → Halves clusters 0 (drop count list)
+unfolding Halves Solid
+halves_drop clusters before zero list is clear = halves_after clusters before 0 list is clear
+halves_drop clusters before (suc count) [] is clear = is
+halves_drop clusters before (suc count) (c ∷ rest) (first , more) clear = halves_drop clusters c count rest more grind_qf
+
+-- Without any second half.
+pub halves_solid : (clusters : Bool) (before : ℕ) (list : List ℕ) → Solid list → Halves clusters before list
+unfolding Halves Solid
+halves_solid clusters before [] is = is
+halves_solid clusters before (c ∷ rest) (first , more) = (grind_qf , halves_solid clusters c rest more)
+
+pub solid_replicate : (count c : ℕ) → 1 ≤ c → Solid (replicate count c)
+unfolding Halves Solid replicate
+solid_replicate zero c is = grind_qf
+solid_replicate (suc count) c is = (is , solid_replicate count c is)
+
+pub solid_drop : (count : ℕ) (list : List ℕ) → Solid list → Solid (drop count list)
+unfolding Halves Solid
+solid_drop zero list is = is
+solid_drop (suc count) [] is = is
+solid_drop (suc count) (c ∷ rest) (first , more) = solid_drop count rest more
+
+pub solid_clear : (list : List ℕ) (index : ℕ) → Solid list → Clear index list
+unfolding Halves Solid
+solid_clear [] index is = grind_qf
+solid_clear (c ∷ rest) zero (first , more) = grind_qf
+solid_clear (c ∷ rest) (suc index) (first , more) = grind_qf (solid_clear rest index more)
+
+-- Another character in a cell. If it's one that no second half can follow, none does.
+pub halves_set : (clusters : Bool) (before index c : ℕ) (list : List ℕ) → Halves clusters before list → 1 ≤ c
+    → (Clear (suc index) list ⊎ Leads clusters c) → Halves clusters before (set list index c)
+unfolding Halves Solid
+halves_set clusters before index c [] is some_one free = is
+halves_set clusters before zero c (_ ∷ []) (first , more) some_one free = (grind_qf , more)
+halves_set clusters before zero c (_ ∷ d ∷ rest) (first , (second , more)) some_one free = (grind_qf , (grind_qf , more))
+halves_set clusters before (suc index) c (d ∷ rest) (first , more) some_one free =
+    (first , halves_set clusters d index c rest more some_one grind_qf)
+
+-- A second half behind a character.
+pub halves_half : (clusters : Bool) (before index c : ℕ) (list : List ℕ) → Halves clusters before list
+    → get_elem? list index ≡ some c → Leads clusters c → Clear (suc (suc index)) list
+    → Halves clusters before (set list (suc index) 0)
+unfolding Halves Solid
+halves_half clusters before index c [] is at leads clear = is
+halves_half clusters before zero c (_ ∷ []) is at leads clear = is
+halves_half clusters before zero c (d ∷ _ ∷ []) (first , (second , more)) at leads clear = (first , (grind_qf , more))
+halves_half clusters before zero c (d ∷ _ ∷ e ∷ rest) (first , (second , (third , more))) at leads clear =
+    (first , (grind_qf , (grind_qf , more)))
+halves_half clusters before (suc index) c (d ∷ rest) (first , more) at leads clear =
+    (first , halves_half clusters d index c rest more grind_qf leads grind_qf)
+
+-- What is in front of a second half.
+pub halves_lead : (clusters : Bool) (before index : ℕ) (list : List ℕ) → Halves clusters before list
+    → get_elem? list (suc index) ≡ some 0 → Clear index list
+unfolding Halves Solid
+halves_lead clusters before index [] is at = grind_qf
+halves_lead clusters before zero (c ∷ []) is at = grind_qf
+halves_lead clusters before zero (c ∷ d ∷ rest) (first , (second , more)) at = grind_qf
+halves_lead clusters before (suc index) (c ∷ rest) (first , more) at = grind_qf (halves_lead clusters c index rest more grind_qf)
+-- And what is behind it.
+pub halves_next : (clusters : Bool) (before index : ℕ) (list : List ℕ) → Halves clusters before list
+    → get_elem? list index ≡ some 0 → Clear (suc index) list
+unfolding Halves Solid
+halves_next clusters before index [] is at = grind_qf
+halves_next clusters before zero (c ∷ []) is at = grind_qf
+halves_next clusters before zero (c ∷ d ∷ rest) (first , (second , more)) at = grind_qf
+halves_next clusters before (suc index) (c ∷ rest) (first , more) at = grind_qf (halves_next clusters c index rest more grind_qf)
+
+-- Both halves become spaces.
+pub halves_cut : (clusters : Bool) (before index : ℕ) (list : List ℕ) → Halves clusters before list
+    → get_elem? list (suc index) ≡ some 0 → Halves clusters before (set (set list index 32) (suc index) 32)
+unfolding Halves Solid
+halves_cut clusters before index [] is at = is
+halves_cut clusters before zero (c ∷ []) is at = grind_qf
+halves_cut clusters before zero (c ∷ d ∷ []) (first , (second , more)) at = (grind_qf , (grind_qf , more))
+halves_cut clusters before zero (c ∷ d ∷ e ∷ rest) (first , (second , (third , more))) at = (grind_qf , (grind_qf , (grind_qf , more)))
+halves_cut clusters before (suc index) (c ∷ rest) (first , more) at = (first , halves_cut clusters c index rest more grind_qf)
+
+-- The same for a part that starts with a second half: a space is in its place.
+pub halves_drop_cut : (clusters : Bool) (before count : ℕ) (list : List ℕ)
+    → Halves clusters before list → get_elem? list count ≡ some 0 → Halves clusters 0 (set (drop count list) 0 32)
+unfolding Halves Solid
+halves_drop_cut clusters before count [] is at = grind_qf
+halves_drop_cut clusters before zero (c ∷ []) (first , more) at = (grind_qf , more)
+halves_drop_cut clusters before zero (c ∷ d ∷ rest) (first , (second , more)) at = (grind_qf , (grind_qf , more))
+halves_drop_cut clusters before (suc count) (c ∷ rest) (first , more) at = halves_drop_cut clusters c count rest more grind_qf
+
+-- What a row is once its cells from `start` to `end` are others.
+pub halves_lent : (clusters : Bool) (start end : ℕ) (old part : List ℕ) → Halves clusters 0 old → Halves clusters 0 part
+    → Clear end old → Halves clusters 0 ((take start (take end old) ++ part) ++ drop end old)
+unfolding Halves Solid
+halves_lent clusters start end old part is new clear =
+    halves_append clusters 0 (take start (take end old) ++ part) (drop end old)
+      (halves_append clusters 0 (take start (take end old)) part
+        (halves_take clusters 0 start (take end old) (halves_take clusters 0 end old is)) new)
+      (halves_drop clusters 0 end old is clear)
+
+pub solid_later : (n m : ℕ) (list : List ℕ) → Solid (drop n list) → n ≤ m → Solid (drop m list)
+unfolding Halves Solid
+solid_later zero m list is more = solid_drop m list is
+solid_later (suc n) zero list is more = elim more [ ]
+solid_later (suc n) (suc m) [] is more = is
+solid_later (suc n) (suc m) (_ ∷ rest) is more = solid_later n m rest is omega
+
+-- What isn't written yet has no second half, and it's less with each character.
+pub solid_after : (n m index c : ℕ) (list : List ℕ) → Solid (drop n list) → n ≤ m → index < m → Solid (drop m (set list index c))
+unfolding Halves Solid
+solid_after n m index c [] is more less = grind_qf
+solid_after zero zero index c (_ ∷ rest) is more less = elim less [ ]
+solid_after (suc n) zero index c (_ ∷ rest) is more less = elim more [ ]
+solid_after zero (suc zero) zero c (_ ∷ rest) (first , is) more less = is
+solid_after zero (suc (suc m)) zero c (_ ∷ rest) (first , is) more less = solid_drop (suc m) rest is
+solid_after (suc n) (suc m) zero c (_ ∷ rest) is more less = solid_later n m rest is omega
+solid_after zero (suc m) (suc index) c (_ ∷ rest) (first , is) more less = solid_after zero m index c rest is omega omega
+solid_after (suc n) (suc m) (suc index) c (_ ∷ rest) is more less = solid_after n m index c rest is omega omega
+
+pub clear_after : (n index : ℕ) (list : List ℕ) → Solid (drop n list) → n ≤ index → Clear index list
+unfolding Halves Solid
+clear_after zero index list is more = solid_clear list index is
+clear_after (suc n) index [] is more = grind_qf
+clear_after (suc n) zero (_ ∷ rest) is more = elim more [ ]
+clear_after (suc n) (suc index) (_ ∷ rest) is more = grind_qf (clear_after n index rest is omega)
+
+pub solid_short : (list : List ℕ) → length list ≡ 0 → Solid list
+solid_short [] is = solid_none
+solid_short (c ∷ rest) is = grind_qf
+
+pub solid_more : (c : ℕ) (rest : List ℕ) → 1 ≤ c → Solid rest → Solid (c ∷ rest)
+unfolding Solid
+solid_more c rest is more = (is , more)
+
+halves_wide_at : (clusters : Bool) (before index c : ℕ) (list : List ℕ) → Halves clusters before (set list index c)
+    → Clear (suc (suc index)) list → Leads clusters c → Halves clusters before (set (set list index c) (suc index) 0)
+unfolding Halves
+halves_wide_at clusters before index c [] is clear leads = is
+halves_wide_at clusters before zero c (_ ∷ []) is clear leads = is
+halves_wide_at clusters before zero c (_ ∷ _ ∷ []) (first , (second , more)) clear leads = (first , (grind_qf , more))
+halves_wide_at clusters before zero c (_ ∷ _ ∷ e ∷ rest) (first , (second , (third , more))) clear leads =
+    (first , (grind_qf , (grind_qf , more)))
+halves_wide_at clusters before (suc index) c (d ∷ rest) (first , more) clear leads =
+    (first , halves_wide_at clusters d index c rest more grind_qf leads)
+
+-- A cell and the one after it, if the character is wide.
+pub halves_wide : (clusters : Bool) (index c : ℕ) (list : List ℕ) → Halves clusters 0 list → Clear (suc (suc index)) list
+    → Leads clusters c → Halves clusters 0 (set (set list index c) (suc index) 0)
+halves_wide clusters index c list is clear leads =
+    let one : Halves clusters 0 (set list index c) = halves_set clusters 0 index c list is leads.0 (inr leads) in
+    halves_wide_at clusters 0 index c list one clear leads
+
+pub cut_clear : (index at : ℕ) (list : List ℕ) → Clear at list → Clear at (set (set list index 32) (suc index) 32)
+cut_clear index at [] clear = clear
+cut_clear zero zero (c ∷ rest) clear = grind_qf
+cut_clear zero (suc zero) (c ∷ []) clear = grind_qf
+cut_clear zero (suc zero) (c ∷ d ∷ rest) clear = grind_qf
+cut_clear zero (suc (suc at)) (c ∷ []) clear = grind_qf
+cut_clear zero (suc (suc at)) (c ∷ d ∷ rest) clear = grind_qf
+cut_clear (suc index) zero (c ∷ rest) clear = grind_qf
+cut_clear (suc index) (suc at) (c ∷ rest) clear = grind_qf (cut_clear index at rest grind_qf)
+
+pub cut_there : (index : ℕ) (list : List ℕ) → Clear (suc index) (set (set list index 32) (suc index) 32)
+cut_there index [] = grind_qf
+cut_there zero (c ∷ []) = grind_qf
+cut_there zero (c ∷ d ∷ rest) = grind_qf
+cut_there (suc index) (c ∷ rest) = grind_qf (cut_there index rest)
+
+-- The same with the columns as the source has them.
+pub cut_col : (clusters : Bool) (col : ℕ) (list : List ℕ) → Halves clusters 0 list → 1 ≤ col → Half col list
+    → Halves clusters 0 (set (set list (col - 1) 32) col 32)
+cut_col clusters zero list is some_one at = elim some_one [ ]
+cut_col clusters (suc index) list is some_one at = grind_qf (halves_cut clusters 0 index list is at)
+
+pub cut_col_there : (col : ℕ) (list : List ℕ) → 1 ≤ col → Clear col (set (set list (col - 1) 32) col 32)
+cut_col_there zero list some_one = elim some_one [ ]
+cut_col_there (suc index) list some_one = grind_qf (cut_there index list)
+
+pub cut_col_clear : (col at : ℕ) (list : List ℕ) → 1 ≤ col → Clear at list → Clear at (set (set list (col - 1) 32) col 32)
+cut_col_clear zero at list some_one clear = elim some_one [ ]
+cut_col_clear (suc index) at list some_one clear = grind_qf (cut_clear index at list clear)
+
+pub at_inside : (list : List ℕ) (index c : ℕ) → get_elem? list index ≡ some c → index < length list
+at_inside [] index c is = grind_qf
+at_inside (x ∷ rest) zero c is = grind_qf
+at_inside (x ∷ rest) (suc index) c is = grind_qf (at_inside rest index c is)
+
+pub not_space : (c : ℕ) → (c ≡ 32 → ⊥) → eqb c 32 ≡ false
+not_space c is = grind_qf
+
+pub halves_tail : (clusters : Bool) (before count : ℕ) (list : List ℕ)
+    → Halves clusters before list → Clear 0 (drop count list) → Halves clusters 0 (drop count list)
+unfolding Halves
+halves_tail clusters before zero list is clear = halves_after clusters before 0 list is clear
+halves_tail clusters before (suc count) [] is clear = is
+halves_tail clusters before (suc count) (c ∷ rest) (first , more) clear = halves_tail clusters c count rest more clear
+
+pub halves_tail_cut : (clusters : Bool) (before count : ℕ) (list : List ℕ) → Halves clusters before list
+    → get_elem? (drop count list) 0 ≡ some 0 → Halves clusters 0 (set (drop count list) 0 32)
+unfolding Halves
+halves_tail_cut clusters before zero [] is at = grind_qf
+halves_tail_cut clusters before (suc count) [] is at = grind_qf
+halves_tail_cut clusters before zero (c ∷ []) (first , more) at = (grind_qf , more)
+halves_tail_cut clusters before zero (c ∷ d ∷ rest) (first , (second , more)) at = (grind_qf , (grind_qf , more))
+halves_tail_cut clusters before (suc count) (c ∷ rest) (first , more) at = halves_tail_cut clusters c count rest more at
+
+-- Text is written from the left to the right.
+pub one_halves : (clusters : Bool) (index c : ℕ) (list : List ℕ) → Halves clusters 0 list → Solid (drop index list) → 1 ≤ c
+    → Halves clusters 0 (set list index c)
+one_halves clusters index c list is free some_one =
+    halves_set clusters 0 index c list is some_one (inl (clear_after index (suc index) list free omega))
+
+pub one_rest : (index next c : ℕ) (list : List ℕ) → Solid (drop index list) → index + 1 ≤ next → Solid (drop next (set list index c))
+one_rest index next c list free is = solid_after index next index c list free omega omega
+
+pub two_halves : (clusters : Bool) (index second c : ℕ) (list : List ℕ) → Halves clusters 0 list → Solid (drop index list) → 1 ≤ c
+    → (clusters ≡ false → c ≡ 32 → ⊥) → second ≡ index + 1 → Halves clusters 0 (set (set list index c) second 0)
+two_halves clusters index second c list is free some_one leads next =
+    let clear : Clear (suc (suc index)) list = clear_after index (suc (suc index)) list free omega in
+    grind_qf (halves_wide clusters index c list is clear (some_one , λ no. not_space c (leads no)))
+
+pub two_rest : (index second next c : ℕ) (list : List ℕ) → Solid (drop index list) → second ≡ index + 1 → next ≡ index + 2
+    → Solid (drop next (set (set list index c) second 0))
+two_rest index second next c list free is after =
+    solid_after (index + 1) next second 0 (set list index c) (solid_after index (index + 1) index c list free omega omega) omega omega
+
+-- A character of two columns between others.
+pub wide_put : (clusters : Bool) (index second end c : ℕ) (list : List ℕ) → Halves clusters 0 list → Clear end list → 1 ≤ c
+    → (clusters ≡ false → c ≡ 32 → ⊥) → second ≡ index + 1 → end ≡ index + 2
+    → Halves clusters 0 (set (set list index c) second 0)
+wide_put clusters index second end c list is clear some_one leads next after =
+    grind_qf (halves_wide clusters index c list is grind_qf (some_one , λ no. not_space c (leads no)))
+
+pub narrow_put : (clusters : Bool) (index end c : ℕ) (list : List ℕ) → Halves clusters 0 list → Clear end list → 1 ≤ c
+    → end ≡ index + 1 → Halves clusters 0 (set list index c)
+narrow_put clusters index end c list is clear some_one after = halves_set clusters 0 index c list is some_one (inl grind_qf)
+
+widened_at : (clusters : Bool) (index second end : ℕ) (list : List ℕ) (at : Option ℕ) → Halves clusters 0 list
+    → get_elem? list index ≡ at → Clear index list → Clear end list
+    → second ≡ index + 1 → end ≡ index + 2 → end ≤ length list → Halves true 0 (set list second 0)
+widened_at clusters index second end list none is here first clear next after fits = grind_qf (nothing_there list index here)
+widened_at clusters index second end list (some zero) is here first clear next after fits = elim (first here) [ ]
+widened_at clusters index second end list (some (suc c)) is here first clear next after fits =
+    grind_qf (halves_half true 0 index (suc c) list (halves_more clusters 0 list is) here (omega , λ no. grind_qf) grind_qf)
+
+-- One that gets its second half later.
+pub widened : (clusters : Bool) (index second end : ℕ) (list : List ℕ) → Halves clusters 0 list → Clear index list → Clear end list
+    → second ≡ index + 1 → end ≡ index + 2 → end ≤ length list → Halves true 0 (set list second 0)
+widened clusters index second end list is first clear next after fits =
+    widened_at clusters index second end list (get_elem? list index) is refl first clear next after fits
+
+pub halves_padded : (clusters : Bool) (cols : ℕ) (list : List ℕ) → Halves clusters 0 list → Halves clusters 0 (padded cols list)
+halves_padded clusters cols list is =
+    halves_append clusters 0 (take cols list) (replicate (cols - length list) 32) (halves_take clusters 0 cols list is)
+      (halves_solid clusters 0 (replicate (cols - length list) 32) (solid_replicate (cols - length list) 32 omega))
+
+pub nothing_in : (list : List ℕ) → length list ≡ 0 → list ≡ []
+nothing_in [] is = refl
+nothing_in (c ∷ rest) is = grind_qf
+
+pub solid_padded : (cols : ℕ) → Solid (padded cols [])
+solid_padded zero = grind_qf (solid_replicate zero 32 omega)
+solid_padded (suc cols) = grind_qf (solid_replicate (suc cols) 32 omega)
+
+-- A row that is wrapped ends in front of a character.
+pub half_before : (clusters : Bool) (end : ℕ) (list : List ℕ) → Halves clusters 0 list → get_elem? list end ≡ some 0
+    → Clear (end - 1) list
+half_before clusters zero list is at = elim (halves_first clusters list is at) [ ]
+half_before clusters (suc index) list is at = grind_qf (halves_lead clusters 0 index list is at)
+
+pub nothing_after : (list : List ℕ) (index : ℕ) → length list ≤ index → Clear index list
+nothing_after list index is at = grind_qf (at_inside list index 0 at)
+
+-- Rows that are joined, either of which may have cells of mode 2027.
+pub halves_either : (one other : Bool) (list : List ℕ) → Halves one 0 list → Halves (one || other) 0 list
+halves_either false other list is = halves_any other 0 list is
+halves_either true other list is = is
+
+pub halves_or : (one other : Bool) (list : List ℕ) → Halves other 0 list → Halves (one || other) 0 list
+halves_or false other list is = is
+halves_or true other list is = halves_more other 0 list is
+
+-- Part of a row. If half of a character is at its start, a space is there instead.
+pub part_whole : (clusters : Bool) (start end c : ℕ) (old : List ℕ) → Halves clusters 0 old
+    → get_elem? (drop start (take end old)) 0 ≡ some c → 1 ≤ c → Halves clusters 0 (drop start (take end old))
+part_whole clusters start end c old is at some_one =
+    halves_tail clusters 0 start (take end old) (halves_take clusters 0 end old is) grind_qf
+
+pub part_cut : (clusters : Bool) (start end : ℕ) (old : List ℕ) → Halves clusters 0 old
+    → get_elem? (drop start (take end old)) 0 ≡ some 0 → Halves clusters 0 (set (drop start (take end old)) 0 32)
+part_cut clusters start end old is at = halves_tail_cut clusters 0 start (take end old) (halves_take clusters 0 end old is) at
+
+pub halves_last : (clusters : Bool) (index c : ℕ) (list : List ℕ) → Halves clusters 0 list → index + 1 ≡ length list → 1 ≤ c
+    → Halves clusters 0 (set list index c)
+halves_last clusters index c list is last some_one =
+    halves_set clusters 0 index c list is some_one (inl (λ at. grind_qf (at_inside list (suc index) 0 at)))
+
+pub drop_front : (n : ℕ) (one other : List ℕ) → n ≡ length one → drop n (one ++ other) ≡ other
+drop_front zero [] other is = grind_qf
+drop_front (suc n) [] other is = grind_qf
+drop_front zero (c ∷ one) other is = grind_qf
+drop_front (suc n) (c ∷ one) other is = grind_qf (drop_front n one other omega)
+
+pub take_front : (n : ℕ) (one other : List ℕ) → n ≡ length one → take n (one ++ other) ≡ one
+take_front zero [] other is = grind_qf
+take_front (suc n) [] other is = grind_qf
+take_front zero (c ∷ one) other is = grind_qf
+take_front (suc n) (c ∷ one) other is = grind_qf (take_front n one other omega)
+
+pub clear_take : (index count : ℕ) (list : List ℕ) → Clear index list → Clear index (take count list)
+clear_take index zero [] clear = grind_qf
+clear_take index (suc count) [] clear = grind_qf
+clear_take index zero (c ∷ rest) clear = grind_qf
+clear_take zero (suc count) (c ∷ rest) clear = grind_qf
+clear_take (suc index) (suc count) (c ∷ rest) clear = grind_qf (clear_take index count rest grind_qf)
+
+pub clear_drop : (index count : ℕ) (list : List ℕ) → Clear (count + index) list → Clear index (drop count list)
+clear_drop index zero list clear = grind_qf
+clear_drop index (suc count) [] clear = grind_qf
+clear_drop index (suc count) (c ∷ rest) clear = clear_drop index count rest grind_qf
+
+pub halves_between : (clusters : Bool) (start end : ℕ) (old : List ℕ) → Halves clusters 0 old → Clear start old
+    → Halves clusters 0 (drop start (take end old))
+halves_between clusters start end old is clear =
+    halves_drop clusters 0 start (take end old) (halves_take clusters 0 end old is) (clear_take start end old clear)
+
+-- Part of a row, whose edges run through no wide character, once its cells are shifted.
+pub halves_right : (clusters : Bool) (start end count : ℕ) (old : List ℕ) → Halves clusters 0 old → Clear start old
+    → Halves clusters 0 (shifted_right count (drop start (take end old)))
+halves_right clusters start end count old is clear =
+    let part : Halves clusters 0 (drop start (take end old)) =
+      halves_drop clusters 0 start (take end old) (halves_take clusters 0 end old is) (clear_take start end old clear) in
+    halves_append clusters 0 (replicate count 32) (take (length (drop start (take end old)) - count) (drop start (take end old)))
+      (halves_solid clusters 0 (replicate count 32) (solid_replicate count 32 omega))
+      (halves_take clusters 0 (length (drop start (take end old)) - count) (drop start (take end old)) part)
+
+pub halves_left : (clusters : Bool) (start end count : ℕ) (old : List ℕ) → Halves clusters 0 old → Clear start old
+    → Clear (start + count) old → Halves clusters 0 (shifted_left count (drop start (take end old)))
+halves_left clusters start end count old is clear inner =
+    let part : Halves clusters 0 (drop start (take end old)) =
+      halves_drop clusters 0 start (take end old) (halves_take clusters 0 end old is) (clear_take start end old clear) in
+    halves_append clusters 0 (drop count (drop start (take end old))) (replicate count 32)
+      (halves_drop clusters 0 count (drop start (take end old)) part
+        (clear_drop count start (take end old) (clear_take (start + count) end old inner)))
+      (halves_solid clusters 0 (replicate count 32) (solid_replicate count 32 omega))
+
+-- For what writes the characters of a row.
+pub ruleset halves = (auto, lengths, clear_after, halves_any, halves_append, halves_cut, halves_drop, halves_drop_cut, halves_first,
+    halves_half, halves_lead, halves_lent, halves_more, halves_next, halves_none, halves_padded, halves_set, halves_solid, halves_take, solid_after, solid_clear,
+    solid_none, solid_padded, solid_replicate)

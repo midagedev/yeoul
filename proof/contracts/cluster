@@ -1,2 +1,5 @@
 pub(crate) fn apart(text: &[u8]) -> usize
     ensures { result ≤ length text.now }
+
+pub(crate) fn is_regional(ch: char) -> bool
+    ensures { result ≡ true → 127462 ≤ ch }

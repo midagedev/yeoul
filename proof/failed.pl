@@ -6,6 +6,9 @@ use strict; use warnings;
 my ($log, $proofs) = @ARGV;
 open my $h, '<', $log or die "$log: $!\n";
 my @lines = <$h>;
+my $printed = grep { /^error: / && !/^error: can't read / } @lines;
+my ($found) = map { /^found (\d+) errors$/ } @lines;
+!defined $found || $found <= $printed or die "$log: $found errors, but only $printed are printed\n";
 for my $n (0 .. $#lines) {
     next unless $lines[$n] =~ /^error: (.*)/;
     my $error = $1;

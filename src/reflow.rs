@@ -8,7 +8,7 @@
 
 use crate::cell::Style;
 use crate::packed::History;
-use crate::row::{CONTINUATION, Line};
+use crate::row::{self, CONTINUATION, Line};
 use std::collections::VecDeque;
 
 /// A position to follow: `col` may be one past the last column, for a cursor about to wrap.
@@ -68,7 +68,7 @@ impl Joined {
     fn add(&mut self, row: &Line, len: usize) {
         let start = self.chars.len();
         self.clusters |= row.clusters;
-        self.chars.extend_from_slice(&row.chars[..len]);
+        row::add_cells(&mut self.chars, &row.chars[..len]);
         self.styles.extend_from_slice(&row.styles[..len]);
         for &(col, mark) in &row.marks {
             // Not a mark on the last cell if a wide character didn't fit in it: that cell is no text.
@@ -201,20 +201,18 @@ fn wrap(line: &Joined, out: &mut Rows, rows: usize) -> Vec<usize> {
     loop {
         starts.push(start);
         let (end, pushed_wide) = row_end(&line.chars, start, cols);
-        let mut row = Line::blank(cols);
-        if end > start {
-            row.spread();
-            row.chars[..end - start].copy_from_slice(&line.chars[start..end]);
-            row.styles[..end - start].copy_from_slice(&line.styles[start..end]);
-            row.clusters = line.clusters;
-        }
+        let mut row = if end > start {
+            let (chars, styles) = (&line.chars[start..end], &line.styles[start..end]);
+            Line::from_cells(cols, chars, styles, line.clusters)
+        } else {
+            Line::blank(cols)
+        };
         while let [(col, mark), rest @ ..] = marks
             && *col < end
         {
             row.marks.push((col.saturating_sub(start), *mark));
             marks = rest;
         }
-        row.used = end - start;
         row.wrapped = end < len;
         row.pushed_wide = pushed_wide;
         out.add(row, rows);

@@ -30,16 +30,22 @@ from native.Bool use
     eqb,
     ltb
 from native.List use
+    drop,
     get_elem?,
     length,
-    set
+    replicate,
+    set,
+    take
 from std.Bool use
+    Bool,
     cond,
+    false,
     true,
     ◌&&◌
 from std.List use
     List,
     [],
+    ◌++◌,
     ◌∷◌
 from std.Option use
     Option,
@@ -73,6 +79,44 @@ Takes (some _) before after = before ≡ after + 1
 abbrev pub Fits : Styles → (cols : ℕ) → Type 0
 Fits (Styles.Listed styles) cols = length styles.now ≤ cols
 Fits (Styles.Runs _) _ = ⊤
+
+-- What the second half of a wide character, which is 0 in its column, can be behind: not nothing nor another second half,
+-- which are 0 too, and not a space, unless the row has cells of mode 2027. There a space can be as wide as its marks.
+abbrev pub Leads : (clusters : Bool) → ℕ → Type 0
+Leads clusters c = (1 ≤ c) × (clusters ≡ false → eqb c 32 ≡ false)
+
+-- Each second half in these cells, which come after `before`, is behind what can have one.
+unfoldable pub Halves : (clusters : Bool) (before : ℕ) → List ℕ → Type 0
+Halves clusters before [] = ⊤
+Halves clusters before (c ∷ rest) = (c ≡ 0 → Leads clusters before) × Halves clusters c rest
+
+-- No second half is among them.
+unfoldable pub Solid : List ℕ → Type 0
+Solid [] = ⊤
+Solid (c ∷ rest) = (1 ≤ c) × Solid rest
+
+-- A second half is in this column, or none.
+abbrev pub Half : ℕ → List ℕ → Type 0
+Half index list = get_elem? list index ≡ some 0
+
+abbrev pub Clear : ℕ → List ℕ → Type 0
+Clear index list = Half index list → ⊥
+
+abbrev pub filled : (count c : ℕ) → List ℕ
+filled count c = replicate count c
+
+abbrev pub padded : (cols : ℕ) → List ℕ → List ℕ
+padded cols list = take cols list ++ replicate (cols - length list) 32
+
+abbrev pub joined : (one other : List ℕ) → List ℕ
+joined one other = one ++ other
+
+-- The cells once spaces have come in from one end.
+abbrev pub shifted_right : (count : ℕ) → List ℕ → List ℕ
+shifted_right count list = replicate count 32 ++ take (length list - count) list
+
+abbrev pub shifted_left : (count : ℕ) → List ℕ → List ℕ
+shifted_left count list = drop count list ++ replicate count 32
 
 -- A row that isn't in the form of the scrollback is spread out.
 abbrev pub IsSpread : Place → Type 0

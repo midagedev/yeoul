@@ -1232,12 +1232,12 @@ impl Screen {
         let (col, end) = (self.cursor().col, self.end());
         let insert = self.modes.insert;
         let line = self.grid_mut().cursor_line();
+        line.has_clusters();
         if insert {
             line.insert(col, end, 2, style);
         }
         line.put(col, ch, style, 2);
         line.mark_all(col, marks);
-        line.has_clusters();
         self.move_to_after(col, 2);
     }
 

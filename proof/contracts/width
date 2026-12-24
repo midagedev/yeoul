@@ -3,4 +3,4 @@ pub(crate) fn table_width(point: u32) -> usize
     ensures { result ≤ 3 }
 
 pub fn char_width(ch: char) -> usize
-    ensures { result ≤ 3 }
+    ensures { (result ≤ 3) × (ch ≡ 0 → result ≡ 0) × (ch ≡ 32 → result ≡ 1) }

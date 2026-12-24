@@ -123,11 +123,11 @@ fn wrap(&mut self)
     ensures there { ((specs.shown self.new).cursor.col ≡ 0) ⊎ ((specs.shown self.new).cursor.col ≡ self.new.left) }
 
 fn put_here(&mut self, ch: char, width: usize, end: usize)
-    requires cells { (1 ≤ width) × (width ≤ 2) }
+    requires cells { (1 ≤ width) × (width ≤ 2) × (width ≡ 2 → ch ≡ 32 → ⊥) }
     requires room { ((specs.shown self.old).cursor.col + width ≤ end) × (end ≤ self.old.cols) }
 
 fn put(&mut self, ch: char, width: usize) -> bool
-    requires cells { (1 ≤ width) × (width ≤ 2) }
+    requires cells { (1 ≤ width) × (width ≤ 2) × (width ≡ 2 → ch ≡ 32 → ⊥) }
 
 fn advance(&mut self, width: usize, end: usize)
     requires there { (1 ≤ end) × (end ≤ self.old.cols) × (width < 2 ^ 31) }

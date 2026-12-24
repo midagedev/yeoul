@@ -3,10 +3,13 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub mod Huffman
 pub mod Copies
+pub mod Halves
 pub mod Image
 pub mod Inflate
 pub mod Lists
 pub mod Packed
+pub mod Reflow
+pub mod Row
 pub mod Rows
 pub mod Sixel
 pub mod Utf8

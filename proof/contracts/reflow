@@ -1,5 +1,6 @@
 struct Joined
     ghost whole: { length styles ≡ length chars },
+    ghost halves: { specs.Halves clusters 0 chars },
 
 fn text_len(row: &Line) -> usize
     requires { row.now.spread ≡ true }
@@ -39,3 +40,4 @@ fn row_end(chars: &[char], start: usize, cols: usize) -> (usize, bool)
         (start < length chars.now → start < result.0) × (start ≤ result.0)
             × (result.0 ≤ length chars.now) × (result.0 ≤ start + cols)
     }
+    ensures whole { (clusters : Bool) → specs.Halves clusters 0 chars.now → specs.Clear result.0 chars.now }

@@ -1,0 +1,27 @@
+-- The goals of `reflow.rs` that need to know what keeps wide characters whole.
+from RattleGenerated.Prelude use ThisTarget
+mod Reflow {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.crate.proofs.Halves use
+    half_before, halves_append, halves_between, halves_either, halves_first, halves_none, halves_or, halves_take, nothing_after
+from native.List use lengths
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+pub reflow-Joined-impl-Default-default-invariant_of-result : needs.reflow-Joined-impl-Default-default-invariant_of-result-goal
+reflow-Joined-impl-Default-default-invariant_of-result known = grind (auto, halves_none)
+
+pub reflow-impl-Joined-add-invariant_of-self : needs.reflow-impl-Joined-add-invariant_of-self-goal
+reflow-impl-Joined-add-invariant_of-self known = grind (auto, lengths, halves_append, halves_either, halves_or, halves_take)
+
+pub reflow-impl-Joined-clear-invariant_of-self : needs.reflow-impl-Joined-clear-invariant_of-self-goal
+reflow-impl-Joined-clear-invariant_of-self known = grind (auto, halves_none)
+
+pub reflow-row_end-returns-clause-whole : needs.reflow-row_end-returns-clause-whole-goal
+reflow-row_end-returns-clause-whole known = grind (auto, half_before, nothing_after)
+
+pub reflow-wrap-loop-end-init : needs.reflow-wrap-loop-end-init-goal
+reflow-wrap-loop-end-init known = grind (auto, halves_first)
+
+pub reflow-wrap-from_cells-row-requires-clause-halves : needs.reflow-wrap-from_cells-row-requires-clause-halves-goal
+reflow-wrap-from_cells-row-requires-clause-halves known = grind (auto, halves_between)

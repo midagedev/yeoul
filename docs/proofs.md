@@ -22,8 +22,8 @@ one here.
 | `cluster` | `apart`: not past the end of the text. |
 | `packed` | The rows of a block lie one after the other within its text and its runs, whatever comes and goes at both ends of the scrollback. `History::get` has a row for each index below `len`, and none beyond. `take_first` and `take_last` take one row, and `drop_first` drops one. `first_cell`: what is left of a row's text is shorter each time. |
 | `read` | A row gives at most as many cells as it has columns, and no run ends beyond them. |
-| `row` | A row that is spread out has a character and a style for each of its columns, and no more than those are used, whatever writes to it, erases, shifts or cuts it. |
-| `reflow` | Each row of a line that is wrapped takes something of it, with at least 2 columns. That is why wrapping ends. Each new row has the new columns, and the screen no more rows than it is to have. |
+| `row` | A row that is spread out has a character and a style for each of its columns, and no more than those are used, whatever writes to it, erases, shifts or cuts it. In such a row the second half of a wide character is never in the first column nor behind another second half, and behind a space only in a row that has cells of mode 2027, where a space can be as wide as its marks. |
+| `reflow` | Each row of a line that is wrapped takes something of it, with at least 2 columns. That is why wrapping ends. Each new row has the new columns, and the screen no more rows than it is to have. No row ends between the halves of a wide character. |
 | `grid` | After whatever scrolls, erases or resizes a screen, it has exactly its number of rows, each of them has exactly its number of columns, and both cursors are on it. |
 | `color` | A table of colours has all 259 of them or none. |
 | `link` | |
@@ -51,11 +51,13 @@ A proof is made on a Mac with an [unofficial port](https://github.com/punnerud/r
 - That the results are right. Tests stand in for that, and only some of them are exhaustive: `utf8::decode` is compared with the
   standard library for every character, and the width of every character from U+0300 on with the ranges that it comes from. The
   latter also shows that no width is 3, which the proof allows. The other modules have tests with examples.
-- What the text of a row means: that a wide character has both of its cells, that a row in the scrollback is what it was on the
-  screen, and that wrapping loses no character. For these `differential/tests/invariants.rs` runs random programs, some
-  thousands each time, and after each step looks whether no wide character is split, a row is the same in the scrollback, text is
-  the same after wrapping, pictures are whole and within their limits, and the screen is the same however the input is cut into
-  chunks.
+- What the text of a row means: that the first half of a wide character always has the second one behind it, as only the other
+  way round is proved, that a row in the scrollback is what it was on the screen, and that wrapping loses no character. For these
+  `differential/tests/invariants.rs` runs random programs, some thousands each time, and after each step looks whether no wide
+  character is split, a row is the same in the scrollback, text is the same after wrapping, pictures are whole and within their
+  limits, and the screen is the same however the input is cut into chunks.
+- That a program can't print the character 0, which stands for the second half of a wide one in its cell. The code would show
+  U+FFFD for it, or a space where text goes over text. `decode` gives no controls, which only tests show.
 - That no character of a row is dropped. Where a row is spread out, unpacked, read or gets text, the code stops at the last column,
   though the text should never go past it. That it doesn't isn't proved.
 - That the derived `Debug` of `Grid`, and so of `Term`, ends. The library says nothing of the `Debug` of a `VecDeque`.
@@ -66,7 +68,8 @@ A proof is made on a Mac with an [unofficial port](https://github.com/punnerud/r
 
 By how bad a mistake would be, what a proof costs, and what tests miss:
 
-1. A wide character is never split.
+1. The first half of a wide character always has its second one. For that the contracts have to say what `char_width` gives, which
+   the tables of Unicode decide.
 2. What is unpacked from the scrollback is what was packed.
 3. Wrapping loses no character and doubles none.
 4. That `Pictures` has at most 1024 places.

@@ -1,12 +1,15 @@
-from RattleGenerated.Prelude use ThisTarget
+from RattleGenerated.Prelude use ThisTarget, drop
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.yeoul.specs use
+    Clear,
     Good,
+    Halves,
     IsWithin,
     Kept,
     Level,
     Shaped,
+    Solid,
     Whole,
     Wide,
     before,
@@ -68,8 +71,9 @@ from Rattle.yeoul.crate.given use
     row-impl-Line-mark-given,
     row-impl-Line-push_bytes-given,
     row-impl-Line-put_part-given,
-    row-impl-Line-put_text-given,
     row-impl-Line-spread_out-given,
+    row-put_ascii-given,
+    row-put_wide-given,
     sgr-after_groups-given,
     sgr-apply-given,
     sgr-apply_groups-given,
@@ -170,12 +174,19 @@ row-impl-Line-content_end = record {
   loop-end-measure = λ now. now.end;
 }
 
-abbrev pub row-impl-Line-put_text {𝓁} : row-impl-Line-put_text-given {𝓁, _}
-row-impl-Line-put_text = record {
-  loop-four = λ now. ⊤;
-  loop-ch = λ now. ⊤;
-  loop-ch-else-len-cols = λ now. (now.at ≤ length now.text.now) × (now.cell ≤ length now.cells.old);
-  loop-ch-else-len-cols-measure = λ now. length now.text - now.at;
+abbrev pub row-put_ascii {𝓁} : row-put_ascii-given {𝓁, _}
+row-put_ascii = record {
+  loop-text = λ now. (length now.text.now ≡ length now.cells.old) × (Solid now.cells.new → Solid now.args.cells.new);
+  loop-text-measure = λ now. length now.text;
+  loop-text-2 = λ now. (length now.text.now ≡ length now.cells.old) × (Solid now.cells.new → Solid now.args.cells.new);
+  loop-text-2-measure = λ now. length now.text;
+}
+
+abbrev pub row-put_wide {𝓁} : row-put_wide-given {𝓁, _}
+row-put_wide = record {
+  loop-ch = λ now. (now.at ≤ length now.text.now) × (now.cell ≤ length now.cells.old)
+      × (length now.cells.old ≡ length now.args.cells.old) × Halves false 0 now.cells.old × Solid (drop now.cell now.cells.old);
+  loop-ch-measure = λ now. length now.text - now.at;
 }
 
 abbrev pub row-impl-Line-mark {𝓁} : row-impl-Line-mark-given {𝓁, _}
@@ -188,17 +199,19 @@ abbrev pub row-impl-Line-spread_out {𝓁} : row-impl-Line-spread_out-given {�
 row-impl-Line-spread_out = record {
   loop-ch = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true) × (now.self.old.used ≡ now.args.self.old.used)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
-      × (now.col ≤ now.self.old.cols);
+      × (now.col ≤ now.self.old.cols) × (now.self.old.clusters ≡ now.args.self.old.clusters)
+      × Halves false 0 now.self.old.chars × Solid (drop now.col now.self.old.chars);
   loop-run = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true) × (now.self.old.used ≡ now.args.self.old.used)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
-      × (now.start ≤ now.self.old.cols);
+      × (now.start ≤ now.self.old.cols) × (now.self.old.clusters ≡ now.args.self.old.clusters)
+      × Halves false 0 now.self.old.chars;
 }
 
 abbrev pub row-impl-Line-erase_unprotected {𝓁} : row-impl-Line-erase_unprotected-given {𝓁, _}
 row-impl-Line-erase_unprotected = record {
   loop-col = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
-      × (now.self.old.used ≤ now.self.old.cols);
+      × (now.self.old.used ≤ now.self.old.cols) × Halves now.self.old.clusters 0 now.self.old.chars;
 }
 
 abbrev pub row-impl-Line-put_part {𝓁} : row-impl-Line-put_part-given {𝓁, _}
@@ -209,10 +222,11 @@ row-impl-Line-put_part = record {
 abbrev pub reflow-wrap {𝓁} : reflow-wrap-given {𝓁, _}
 reflow-wrap = record {
   loop-end = λ now. (now.start ≤ length now.line.now.chars) × (now.out.old.cols ≡ now.args.out.old.cols)
-      × (length now.out.old.screen ≤ now.rows);
+      × (length now.out.old.screen ≤ now.rows) × Clear now.start now.line.now.chars;
   loop-end-measure = λ now. length now.line.chars - now.start;
   loop-marks = λ now. (now.row.cols ≡ now.cols) × (now.row.used ≤ now.row.cols)
-      × (now.row.spread ≡ true → (length now.row.chars ≡ now.row.cols) × (length now.row.styles ≡ now.row.cols));
+      × (now.row.spread ≡ true → (length now.row.chars ≡ now.row.cols) × (length now.row.styles ≡ now.row.cols)
+        × Halves now.row.clusters 0 now.row.chars);
   loop-marks-measure = λ now. length now.marks;
 }
 
@@ -253,12 +267,12 @@ packed-impl-History-push_runs = record {
 
 abbrev pub packed-impl-Packed-unpack {𝓁} : packed-impl-Packed-unpack-given {𝓁, _}
 packed-impl-Packed-unpack = record {
-  loop-text = λ now. (now.col ≤ now.cols) × (now.line.cols ≡ now.cols) × (now.line.spread ≡ true);
+  loop-text = λ now. (now.col ≤ now.cols) × (now.line.cols ≡ now.cols) × (now.line.spread ≡ true) × (now.line.clusters ≡ true);
   loop-text-measure = λ now. length now.text;
-  loop-marks = λ now. (now.line.cols ≡ now.cols) × (now.line.spread ≡ true);
+  loop-marks = λ now. (now.line.cols ≡ now.cols) × (now.line.spread ≡ true) × (now.line.clusters ≡ true);
   loop-marks-measure = λ now. length now.marks;
-  loop-run = λ now. (now.line.cols ≡ now.cols) × (now.line.spread ≡ true) × (length now.line.chars ≡ now.cols)
-      × (length now.line.styles ≡ now.cols) × (now.start ≤ now.cols);
+  loop-run = λ now. (now.line.cols ≡ now.cols) × (now.line.spread ≡ true) × (now.line.clusters ≡ true) × (length now.line.chars ≡ now.cols)
+      × (length now.line.styles ≡ now.cols) × (now.start ≤ now.cols) × Halves true 0 now.line.chars;
 }
 
 abbrev pub packed-change_blocks {𝓁} : ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → (generics : _) → packed-change_blocks-given {𝓁, _} generics
@@ -591,7 +605,7 @@ term-impl-Screen-copy_area = record {
 
 abbrev pub row-impl-Line-mark_all {𝓁} : row-impl-Line-mark_all-given {𝓁, _}
 row-impl-Line-mark_all = record {
-  loop-mark = λ now. now.self.old.cols ≡ now.args.self.old.cols;
+  loop-mark = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.clusters ≡ now.args.self.old.clusters);
 }
 
 abbrev pub term-impl-Screen-change_colors {𝓁} : term-impl-Screen-change_colors-given {𝓁, _}

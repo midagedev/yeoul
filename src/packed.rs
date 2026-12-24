@@ -378,7 +378,7 @@ impl Packed<'_> {
         while !text.is_empty() {
             let (ch, width, mut marks, rest) = first_cell(text);
             // Never so, as the text has the columns of the row.
-            if width == 0 || width > cols - col {
+            if !matches!(width, 1 | 2) || width > cols - col {
                 break;
             }
             line.put(col, ch, Style::default(), width);
