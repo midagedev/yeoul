@@ -1,0 +1,66 @@
+# The Go packages. By hand with a version it also makes the commit that a tag needs: with the libraries, which `main` doesn't have.
+name: go
+on:
+  push:
+    branches: [main]
+    paths: [go/**, native/**, web/binding/**, src/**, .github/workflows/go.yml]
+  pull_request:
+    paths: [go/**, native/**, web/binding/**, src/**, .github/workflows/go.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux_amd64 }
+          - { os: ubuntu-22.04-arm, name: linux_arm64 }
+          - { os: windows-latest, name: windows_amd64 }
+          - { os: macos-latest, name: darwin_arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: go/**/go.sum
+      - run: rustup show active-toolchain || rustup toolchain install
+      - if: runner.os == 'Windows'
+        run: rustup target add x86_64-pc-windows-gnu
+      - run: go/tools/lib.sh
+      - if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin && go/tools/lib.sh x86_64-apple-darwin darwin_amd64
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb xdotool imagemagick fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji libgl1-mesa-dev libgl1-mesa-dri \
+              xorg-dev libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
+      - run: |
+          test -z "$(gofmt -l go)"
+          cmp native/include/yeoul.h go/lib/yeoul.h
+          cd go && go vet ./... && go test -v ./...
+          git diff --exit-code .
+      - run: cd go/gio && go vet ./... && go test ./...
+      - run: cd go/fyne && go vet ./... && go test ./...
+      - run: cd go/charm && go vet ./... && go test ./...
+      # All that the examples of Bubble Tea draw, next to Charm's own emulator.
+      - if: matrix.name == 'linux_amd64'
+        run: go/charm/programs.sh /tmp/programs && cd go/charm && YEOUL_PROGRAMS=/tmp/programs go test -run Examples -parallel 8 .
+      # Real windows, with real keys and a real mouse.
+      - if: matrix.name == 'linux_amd64'
+        run: cd go && xvfb-run -a -s '-screen 0 1000x700x24' tools/windows.sh /tmp/shots /tmp/programs
+      - if: matrix.name == 'linux_amd64' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-windows
+          path: /tmp/shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: go-${{ matrix.name }}
+          path: go/lib/*.a

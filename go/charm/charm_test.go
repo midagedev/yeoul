@@ -1,5 +1,3 @@
-// Package charm has the tests of yeoul with the libraries of Charm: what Bubble Tea asks a terminal, and whether its programs look the same here
-// as in Charm's own emulator.
 package charm
 
 import (
@@ -49,45 +47,60 @@ func TestWhatBubbleTeaAsks(t *testing.T) {
 	terminal := yeoul.New(80, 24, 0)
 	defer terminal.Close()
 	terminal.SetTheme(yeoul.DefaultTheme)
-	reader, writer, _ := os.Pipe()
-	defer reader.Close()
-	defer writer.Close()
-	terminal.OnData = func(data []byte) { writer.Write(data); t.Logf("answer %q", data) }
+	terminal.SetPictures(1<<20, 9, 18)
 	m := asks{&sync.Mutex{}, map[string]string{}}
-	program := tea.NewProgram(m, tea.WithInput(reader), tea.WithOutput(tee{t, terminal}), tea.WithWindowSize(80, 24), tea.WithEnvironment([]string{"TERM=xterm-256color", "COLORTERM=truecolor"}), tea.WithoutSignals())
+	program := NewProgram(terminal, m)
 	go func() {
 		time.Sleep(time.Second)
-		for _, key := range []yeoul.Key{{Key: "A", Code: "KeyA", Modifiers: yeoul.Shift}, {Key: "Enter", Code: "Enter", Modifiers: yeoul.Shift}, {Key: "i", Code: "KeyI", Modifiers: yeoul.Ctrl}, {Key: "a", Code: "KeyA", Event: yeoul.KeyUp}} {
+		for _, key := range []yeoul.Key{{Key: "A", Code: "KeyA", Modifiers: yeoul.Shift}, {Key: "Enter", Code: "Enter", Modifiers: yeoul.Shift},
+			{Key: "i", Code: "KeyI", Modifiers: yeoul.Ctrl}, {Key: "a", Code: "KeyA", Event: yeoul.KeyUp}} {
 			data, _ := terminal.Encode(key)
-			writer.Write(data)
+			terminal.Send(data)
 		}
-		writer.Write(terminal.EncodeMouse(yeoul.MouseDown, yeoul.LeftButton, 4, 2, yeoul.Ctrl))
-		writer.Write(terminal.EncodeFocus(false))
-		writer.Write(terminal.EncodePaste("한 줄\n두 줄"))
-		time.Sleep(time.Second)
+		terminal.Send(terminal.EncodeMouse(yeoul.MouseDown, yeoul.LeftButton, 4, 2, yeoul.Ctrl))
+		terminal.Send(terminal.EncodeFocus(false))
+		terminal.Send(terminal.EncodePaste("한 줄\n두 줄"))
+		terminal.Resize(70, 20)
+		time.Sleep(200 * time.Millisecond)
 		program.Quit()
 	}()
 	if _, err := program.Run(); err != nil {
 		t.Fatal(err)
 	}
-	for kind, answer := range m.answers {
-		t.Logf("%s: %s", kind, answer)
+	for kind, want := range map[string]string{
+		"tea.BackgroundColorMsg": "#101214 ", "tea.ForegroundColorMsg": "#d8dbe2 ", "tea.CursorColorMsg": "#e8eaf0 ",
+		"tea.ModeReportMsg": "{Mode:2026 Value:2} {Mode:2027 Value:2} ", "tea.KeyboardEnhancementsMsg": "{Flags:31} ",
+		// A terminal that knows Kitty's graphics gets Sixel all the same: Bubble Tea has a list of names.
+		"tea.ImageSupportMsg": "{Protocol:Sixel CellWidth:9 CellHeight:18} ",
+		"tea.KeyReleaseMsg":   "a ", "tea.MouseClickMsg": "ctrl+left ", "tea.BlurMsg": "{} ", "tea.PasteMsg": "한 줄\r두 줄 ",
+		"tea.WindowSizeMsg": "{Width:80 Height:24} {Width:70 Height:20} ",
+	} {
+		if got := m.answers[kind]; got != want {
+			t.Errorf("%s: %q", kind, got)
+		}
 	}
-}
-
-type tee struct {
-	t        *testing.T
-	terminal *yeoul.Terminal
-}
-
-func (w tee) Write(data []byte) (int, error) {
-	w.t.Logf("program %q", data)
-	return w.terminal.Write(data)
+	// The report of a cursor in the first row is also F3, so there is one more.
+	if got := m.answers["tea.KeyPressMsg"]; !strings.HasSuffix(got, "A shift+enter ctrl+i ") {
+		t.Errorf("%q", got)
+	}
+	if got := m.answers["tea.TerminalVersionMsg"]; !strings.Contains(got, "yeoul") {
+		t.Errorf("%q", got)
+	}
+	if got := m.answers["tea.CapabilityMsg"]; !strings.Contains(got, "RGB=8/8/8") || !strings.Contains(got, "Tc") {
+		t.Errorf("%q", got)
+	}
 }
 
 // TestTheExamples runs programs in a folder, and compares their screens with those in Charm's emulator, which gets the same bytes.
 func TestTheExamples(t *testing.T) {
-	programs, _ := filepath.Glob(os.Getenv("YEOUL_PROGRAMS") + "/*")
+	folder := os.Getenv("YEOUL_PROGRAMS")
+	if folder == "" {
+		t.Skip("no programs: see programs.sh")
+	}
+	programs, _ := filepath.Glob(filepath.Join(folder, "*"))
+	if len(programs) < 60 {
+		t.Fatalf("only %d programs in %s", len(programs), folder)
+	}
 	for _, path := range programs {
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			t.Parallel()
@@ -127,6 +140,11 @@ func TestTheExamples(t *testing.T) {
 			}
 			time.Sleep(1500 * time.Millisecond)
 			compare("start")
+			for _, event := range []yeoul.MouseEvent{yeoul.MouseMove, yeoul.MouseDown, yeoul.MouseUp} {
+				process.Write(terminal.EncodeMouse(event, yeoul.LeftButton, 30, 10, 0))
+			}
+			time.Sleep(200 * time.Millisecond)
+			compare("after a click")
 			process.Write([]byte("j\x1b[B\r"))
 			time.Sleep(500 * time.Millisecond)
 			compare("after keys")
@@ -145,6 +163,10 @@ func cells(terminal *yeoul.Terminal) (all [][]string) {
 		for col := range row.Cells {
 			for int(row.Runs[run].End) <= col {
 				run++
+			}
+			if row.Cells[col]&yeoul.Continuation != 0 {
+				line = append(line, "")
+				continue
 			}
 			line = append(line, row.Text(col)+look(row.Runs[run]))
 		}
