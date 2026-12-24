@@ -217,13 +217,13 @@ fn put_ascii(cells: &mut [char], text: &[u8]) {
     }
 }
 
-/// Puts text into cells that have no second half yet.
+/// Puts text into cells that have no second half yet. [`utf8::decode`] never gives the character that stands for one.
 fn put_wide(cells: &mut [char], text: &[u8]) {
     let mut at = 0;
     let mut cell = 0;
     while let Some((ch, size)) = utf8::decode(&text[at..]) {
         if let Some(place) = cells.get_mut(cell) {
-            *place = shown(ch);
+            *place = ch;
             cell += 1;
         }
         if char_width(ch) == 2

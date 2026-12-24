@@ -16,7 +16,7 @@ one here.
 | `sgr` | It keeps to what `parser` requires of its callers. |
 | `cell`, `event`, `modes` | |
 | `term` | Between any two calls both screens have the terminal's number of rows and columns, the cursors are on them, the scroll region has at least one row and two columns and is on the screen, there is a tab stop or none for each column, and the character set in use is one of the four. |
-| `utf8` | `decode` and `fit` never go past the end of the bytes, and `fit` not past the columns that there are. `append` adds exactly the bytes that it is given, `push` those of its character, and `without_spaces` leaves away nothing but spaces at the end. |
+| `utf8` | `decode` and `fit` never go past the end of the bytes, and `fit` not past the columns that there are. What `decode` gives is spelled by exactly the bytes that it says it read, by the definition of UTF-8 in Rattle's library, and is no C0 control. `append` adds exactly the bytes that it is given, `push` those of its character, and `without_spaces` leaves away nothing but spaces at the end. |
 | `width` | Every character looks up its width inside the table. |
 | `placeholder` | |
 | `cluster` | `apart`: not past the end of the text. |
@@ -58,7 +58,9 @@ A proof is made on a Mac with an [unofficial port](https://github.com/punnerud/r
   character is split, a row is the same in the scrollback, text is the same after wrapping, pictures are whole and within their
   limits, and the screen is the same however the input is cut into chunks.
 - That a program can't print the character 0, which stands for the second half of a wide one in its cell. The code would show
-  U+FFFD for it, or a space where text goes over text. `decode` gives no controls, which only tests show.
+  U+FFFD for it, or a space where text goes over text. `decode` is proved to give no C0 control, but not that all that is printed comes
+  from it.
+- That `decode` refuses only what it should: for bytes that spell a character it could say that they don't. The tests try every character.
 - That no character of a row is dropped. Where a row is spread out, unpacked, read or gets text, the code stops at the last column,
   though the text should never go past it. That it doesn't isn't proved.
 - That the derived `Debug` of `Grid`, and so of `Term`, ends. The library says nothing of the `Debug` of a `VecDeque`.

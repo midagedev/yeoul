@@ -199,6 +199,10 @@ joined one other = one ++ other
 abbrev pub encoded : (ch : ℕ) → List ℕ
 encoded ch = encode ch
 
+-- The text starts with the `len` bytes of this character.
+abbrev pub Starts : (text : List ℕ) (ch len : ℕ) → Type 0
+Starts text ch len = (len ≡ length (encode ch)) × (text ≡ encode ch ++ drop len text)
+
 -- The cells once spaces have come in from one end.
 abbrev pub shifted_right : (count : ℕ) → List ℕ → List ℕ
 shifted_right count list = replicate count 32 ++ take (length list - count) list

@@ -3,6 +3,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub mod Huffman
 pub mod Copies
+pub mod Decoding
 pub mod Ends
 pub mod Fresh
 pub mod Halves

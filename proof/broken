@@ -117,7 +117,6 @@ row@@        self.cut(col + count);@@
 row@@            self.cut(end);@@
 row@@            self.cut(col + 1);@@
 row@@self.chars[col] = shown(ch);@@self.chars[col] = ch;
-row@@*place = shown(ch);@@*place = ch;
 row@@byte.max(b' ') as char@@byte as char
 row@@        fill_cells(&mut self.chars, shown(ch));@@        fill_cells(&mut self.chars, ch);
 row@@            chars[0] = ' ';@@
@@ -134,3 +133,7 @@ packed@@fg | bg | underline | others == 0@@fg | bg | others == 0
 row@@if last.is_plain() => runs,@@if !last.is_plain() => runs,
 utf8@@while let [more @ .., b' '] = text {@@while let [more @ .., _] = text {
 utf8@@out.extend_from_slice(&text[..text.len() / 16 * 16]);@@out.extend_from_slice(&text[..text.len() / 16 * 8]);
+# These give another character than the bytes spell, or a control.
+utf8@@(point, 0x800, 3)@@(point, 0x20, 3)
+utf8@@u32::from(a & 0x0f) << 12@@u32::from(a & 0x0f) << 13
+utf8@@[a @ 0x20..=0x7e, ..] => (u32::from(a), 0x20, 1),@@[a @ 0x00..=0x7e, ..] => (u32::from(a), 0x00, 1),

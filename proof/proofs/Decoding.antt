@@ -1,0 +1,120 @@
+-- What `utf8::decode` gives is the character whose bytes it read.
+from RattleGenerated.Prelude use ThisTarget
+mod Decoding {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.yeoul.specs use Starts
+from native.Bits use bit_and-two-pow-sub-one, mul-two-pow-bit_or
+from native.List use drop, length, lengths
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+-- The bits of the bytes, put together as the code does it.
+two_bits : (a b : ℕ) → 194 ≤ a → a ≤ 223 → 128 ≤ b → b ≤ 191
+    → bit_or ((bit_and a 31 * 2 ^ 6) % 2 ^ 32) (bit_and b 63) ≡ (a - 192) * 64 + (b - 128)
+two_bits a b a_low a_high b_low b_high =
+    let one : (bit_and a 31 * 2 ^ 6) % 2 ^ 32 ≡ (a - 192) * 2 ^ 6 = omega (bit_and-two-pow-sub-one 5 a) in
+    let other : bit_and b 63 ≡ b - 128 = omega (bit_and-two-pow-sub-one 6 b) in
+    (λ i. bit_or (one i) (other i)) ∙ mul-two-pow-bit_or 6 (a - 192) (b - 128) omega
+
+three_bits : (a b c : ℕ) → 224 ≤ a → a ≤ 239 → 128 ≤ b → b ≤ 191 → 128 ≤ c → c ≤ 191
+    → bit_or (bit_or ((bit_and a 15 * 2 ^ 12) % 2 ^ 32) ((bit_and b 63 * 2 ^ 6) % 2 ^ 32)) (bit_and c 63)
+      ≡ ((a - 224) * 64 + (b - 128)) * 64 + (c - 128)
+three_bits a b c a_low a_high b_low b_high c_low c_high =
+    let one : (bit_and a 15 * 2 ^ 12) % 2 ^ 32 ≡ (a - 224) * 2 ^ 12 = omega (bit_and-two-pow-sub-one 4 a) in
+    let two : (bit_and b 63 * 2 ^ 6) % 2 ^ 32 ≡ (b - 128) * 2 ^ 6 = omega (bit_and-two-pow-sub-one 6 b) in
+    let last : bit_and c 63 ≡ c - 128 = omega (bit_and-two-pow-sub-one 6 c) in
+    let high : bit_or ((bit_and a 15 * 2 ^ 12) % 2 ^ 32) ((bit_and b 63 * 2 ^ 6) % 2 ^ 32) ≡ ((a - 224) * 64 + (b - 128)) * 2 ^ 6 =
+      (λ i. bit_or (one i) (two i)) ∙ mul-two-pow-bit_or 12 (a - 224) ((b - 128) * 2 ^ 6) omega ∙ omega in
+    (λ i. bit_or (high i) (last i)) ∙ mul-two-pow-bit_or 6 ((a - 224) * 64 + (b - 128)) (c - 128) omega
+
+four_bits : (a b c d : ℕ) → 240 ≤ a → a ≤ 244 → 128 ≤ b → b ≤ 191 → 128 ≤ c → c ≤ 191 → 128 ≤ d → d ≤ 191
+    → bit_or (bit_or (bit_or ((bit_and a 7 * 2 ^ 18) % 2 ^ 32) ((bit_and b 63 * 2 ^ 12) % 2 ^ 32)) ((bit_and c 63 * 2 ^ 6) % 2 ^ 32))
+        (bit_and d 63)
+      ≡ (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) * 64 + (d - 128)
+four_bits a b c d a_low a_high b_low b_high c_low c_high d_low d_high =
+    let one : (bit_and a 7 * 2 ^ 18) % 2 ^ 32 ≡ (a - 240) * 2 ^ 18 = omega (bit_and-two-pow-sub-one 3 a) in
+    let two : (bit_and b 63 * 2 ^ 12) % 2 ^ 32 ≡ (b - 128) * 2 ^ 12 = omega (bit_and-two-pow-sub-one 6 b) in
+    let three : (bit_and c 63 * 2 ^ 6) % 2 ^ 32 ≡ (c - 128) * 2 ^ 6 = omega (bit_and-two-pow-sub-one 6 c) in
+    let last : bit_and d 63 ≡ d - 128 = omega (bit_and-two-pow-sub-one 6 d) in
+    let high : bit_or ((bit_and a 7 * 2 ^ 18) % 2 ^ 32) ((bit_and b 63 * 2 ^ 12) % 2 ^ 32) ≡ ((a - 240) * 64 + (b - 128)) * 2 ^ 12 =
+      (λ i. bit_or (one i) (two i)) ∙ mul-two-pow-bit_or 18 (a - 240) ((b - 128) * 2 ^ 12) omega ∙ omega in
+    let higher : bit_or (bit_or ((bit_and a 7 * 2 ^ 18) % 2 ^ 32) ((bit_and b 63 * 2 ^ 12) % 2 ^ 32)) ((bit_and c 63 * 2 ^ 6) % 2 ^ 32)
+        ≡ (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) * 2 ^ 6 =
+      (λ i. bit_or (high i) (three i)) ∙ mul-two-pow-bit_or 12 ((a - 240) * 64 + (b - 128)) ((c - 128) * 2 ^ 6) omega ∙ omega in
+    (λ i. bit_or (higher i) (last i)) ∙ mul-two-pow-bit_or 6 (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) (d - 128) omega
+
+-- The bytes of the number that they make.
+of_two : (a b p : ℕ) → 194 ≤ a → a ≤ 223 → 128 ≤ b → b ≤ 191 → p ≡ (a - 192) * 64 + (b - 128) → encode p ≡ a ∷ b ∷ []
+of_two a b p a_low a_high b_low b_high is =
+    let first : 192 + p / 64 ≡ a = omega in
+    let second : 128 + p % 64 ≡ b = omega in
+    grind (first, second)
+
+of_three : (a b c p : ℕ) → 224 ≤ a → a ≤ 239 → 128 ≤ b → b ≤ 191 → 128 ≤ c → c ≤ 191 → 2048 ≤ p
+    → p ≡ ((a - 224) * 64 + (b - 128)) * 64 + (c - 128) → encode p ≡ a ∷ b ∷ c ∷ []
+of_three a b c p a_low a_high b_low b_high c_low c_high p_low is =
+    let first : 224 + p / 4096 ≡ a = omega in
+    let second : 128 + p / 64 % 64 ≡ b = omega in
+    let third : 128 + p % 64 ≡ c = omega in
+    grind (first, second, third)
+
+of_four : (a b c d p : ℕ) → 240 ≤ a → a ≤ 244 → 128 ≤ b → b ≤ 191 → 128 ≤ c → c ≤ 191 → 128 ≤ d → d ≤ 191 → 65536 ≤ p
+    → p ≡ (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) * 64 + (d - 128) → encode p ≡ a ∷ b ∷ c ∷ d ∷ []
+of_four a b c d p a_low a_high b_low b_high c_low c_high d_low d_high p_low is =
+    let first : 240 + p / 262144 ≡ a = omega in
+    let second : 128 + p / 4096 % 64 ≡ b = omega in
+    let third : 128 + p / 64 % 64 ≡ c = omega in
+    let fourth : 128 + p % 64 ≡ d = omega in
+    grind (first, second, third, fourth)
+
+starts : (text bytes : List ℕ) (p len : ℕ) → encode p ≡ bytes → len ≡ length bytes → text ≡ bytes ++ drop len text → Starts text p len
+starts text bytes p len is long whole = (long ∙ ap length (sym is), whole ∙ ap (λ it. it ++ drop len text) (sym is))
+
+pub utf8-decode-returns-clause-spelled : needs.utf8-decode-returns-clause-spelled-goal
+utf8-decode-returns-clause-spelled known =
+    let read = known.after-if-len-ge1 in
+    let point : known.in_ok-from_u32.field-0 ≡ read.value-field-0 =
+      grind (known.from_u32.ensures.value known.in_ok-from_u32.field-0) in
+    let enough = known.if-point-least.is in
+    elim read.branch [
+    | inl way ↦ grind (auto, lengths, way, point)
+    | inr (inl way) ↦
+      let a = way.element-bytes.value in
+      let b = way.element-bytes-2.value in
+      let is : known.in_ok-from_u32.field-0 ≡ (a - 192) * 64 + (b - 128) =
+        grind (auto, two_bits a b, way, point) in
+      starts known.args.bytes.now (a ∷ b ∷ []) known.in_ok-from_u32.field-0 read.value-field-2 (of_two a b known.in_ok-from_u32.field-0 grind grind grind grind is) grind grind
+    | inr (inr (inl way)) ↦
+      let a = way.element-bytes.value in
+      let b = way.element-bytes-2.value in
+      let c = way.element-bytes-3.value in
+      let is : known.in_ok-from_u32.field-0 ≡ ((a - 224) * 64 + (b - 128)) * 64 + (c - 128) =
+        grind (auto, three_bits a b c, way, point) in
+      starts known.args.bytes.now (a ∷ b ∷ c ∷ []) known.in_ok-from_u32.field-0 read.value-field-2 (of_three a b c known.in_ok-from_u32.field-0 grind grind grind grind grind grind grind is) grind grind
+    | inr (inr (inr way)) ↦
+      let a = way.element-bytes.value in
+      let b = way.element-bytes-2.value in
+      let c = way.element-bytes-3.value in
+      let d = way.element-bytes-4.value in
+      let is : known.in_ok-from_u32.field-0 ≡ (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) * 64 + (d - 128) =
+        grind (auto, four_bits a b c d, way, point) in
+      starts known.args.bytes.now (a ∷ b ∷ c ∷ d ∷ []) known.in_ok-from_u32.field-0 read.value-field-2 (of_four a b c d known.in_ok-from_u32.field-0 grind grind grind grind grind grind grind grind grind is) grind grind
+    ]
+
+pub utf8-decode-returns-clause-shown : needs.utf8-decode-returns-clause-shown-goal
+utf8-decode-returns-clause-shown known =
+    let read = known.after-if-len-ge1 in
+    let point : known.in_ok-from_u32.field-0 ≡ read.value-field-0 =
+      grind (known.from_u32.ensures.value known.in_ok-from_u32.field-0) in
+    let enough = known.if-point-least.is in
+    elim read.branch [
+    | inl way ↦ grind (auto, way, point, enough)
+    | inr (inl way) ↦ grind (auto, way, point, enough)
+    | inr (inr (inl way)) ↦ grind (auto, way, point, enough)
+    | inr (inr (inr way)) ↦ grind (auto, way, point, enough)
+    ]

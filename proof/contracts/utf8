@@ -3,6 +3,8 @@ pub(crate) fn ascii_run(bytes: &[u8]) -> usize
 
 pub(crate) fn decode(bytes: &[u8]) -> Option<(char, usize)>
     ensures { elim result [ None ↦ ⊤ | Some pair ↦ (1 ≤ pair.1) × (pair.1 ≤ 4) × (pair.1 ≤ length bytes.now) ] }
+    ensures spelled { elim result [ None ↦ ⊤ | Some pair ↦ specs.Starts bytes.now pair.0 pair.1 ] }
+    ensures shown { elim result [ None ↦ ⊤ | Some pair ↦ 32 ≤ pair.0 ] }
 
 pub(crate) fn fit(bytes: &[u8], room: usize) -> (usize, usize)
     ensures { (result.0 ≤ length bytes.now) × (result.1 ≤ room) }
