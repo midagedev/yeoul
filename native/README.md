@@ -1,6 +1,7 @@
 # yeoul from C, and from what can call C
 
-[`include/yeoul.h`](include/yeoul.h) is all of it, with comments. For Swift there is [a package with a view](../swift/README.md).
+[`include/yeoul.h`](include/yeoul.h) is all of it, with comments. There are packages with a view for [Swift](../swift/README.md)
+and [Flutter](../flutter/README.md).
 
 ```sh
 cargo build --release    # target/release/libyeoul_native.{a,so,dylib}, or yeoul_native.dll
@@ -22,6 +23,8 @@ if (yeoul_look(terminal, 0)) {
 ```
 
 It also says what a key, a paste and the mouse send, so that a new view only has to draw and to pass on events.
+
+`yeoul_pty_new` and its like start a shell on macOS and Linux.
 
 - One terminal is for one thread at a time. What a function points to is valid until the next call with that terminal.
 - This part has `unsafe` code, as C gives it pointers. The engine behind it has none.

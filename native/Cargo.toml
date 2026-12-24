@@ -19,3 +19,5 @@ yeoul = { path = ".." }
 panic = "abort"
 lto = true
 codegen-units = 1
+# Stripping can leave the table of names at an address that is no multiple of 8, which macOS 27 refuses to load.
+strip = "none"

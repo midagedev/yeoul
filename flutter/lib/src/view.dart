@@ -1,0 +1,646 @@
+import 'dart:convert';
+import 'dart:ffi' show Uint32Pointer;
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import 'bindings.dart' as native;
+import 'keys.dart' as keys;
+import 'painter.dart';
+import 'terminal.dart';
+
+/// Shows a [Terminal], and gives it what is typed. As many columns and rows as fit are in it.
+class TerminalView extends StatefulWidget {
+  const TerminalView(
+    this.terminal, {
+    super.key,
+    this.theme = const TerminalTheme(),
+    this.fontFamily,
+    this.fontSize = 13,
+    this.lineHeight = 1.2,
+    this.focusNode,
+    this.autofocus = false,
+    this.optionIsMeta = false,
+  });
+
+  final Terminal terminal;
+  final TerminalTheme theme;
+
+  /// One with characters of the same width. Without it, the platform's own.
+  final String? fontFamily;
+  final double fontSize, lineHeight;
+  final FocusNode? focusNode;
+  final bool autofocus;
+
+  /// On a Mac: Option is Alt for programs, and types no special characters.
+  final bool optionIsMeta;
+
+  @override
+  State<TerminalView> createState() => TerminalViewState();
+}
+
+/// A cell by the number of its row, so that it stays when output comes.
+typedef _Place = ({int row, int col});
+
+bool _before(_Place a, _Place b) => a.row < b.row || (a.row == b.row && a.col < b.col);
+
+class TerminalViewState extends State<TerminalView> with TextInputClient {
+  final _repaint = ValueNotifier(0);
+  RowPainter? _painter;
+  late TerminalInfo _info;
+  FocusNode? _ownNode;
+  FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'terminal'));
+  Terminal get _terminal => widget.terminal;
+  bool get _mac => defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+    _node.addListener(_focusChanged);
+  }
+
+  void _start() {
+    _terminal
+      ..setTheme(widget.theme)
+      ..addListener(_schedule);
+    native.look(_terminal.handle, 1);
+    _info = _terminal.info();
+  }
+
+  @override
+  void didUpdateWidget(TerminalView old) {
+    super.didUpdateWidget(old);
+    if (old.focusNode != widget.focusNode) {
+      (old.focusNode ?? _ownNode)?.removeListener(_focusChanged);
+      _node.addListener(_focusChanged);
+    }
+    if (old.terminal != _terminal) {
+      old.terminal.removeListener(_schedule);
+      _selection = null;
+      _start();
+      _all = true;
+    } else if (old.theme != widget.theme) {
+      _terminal.setTheme(widget.theme);
+    }
+    if (old.fontFamily != widget.fontFamily || old.fontSize != widget.fontSize || old.lineHeight != widget.lineHeight) _dropPainter();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    if (ratio != _ratio) {
+      _ratio = ratio;
+      _dropPainter();
+    }
+  }
+
+  double _ratio = 0;
+
+  void _dropPainter() {
+    _painter?.dispose();
+    _painter = null;
+  }
+
+  @override
+  void dispose() {
+    _terminal.removeListener(_schedule);
+    _node.removeListener(_focusChanged);
+    _input?.close();
+    _ownNode?.dispose();
+    _painter?.dispose();
+    _repaint.dispose();
+    super.dispose();
+  }
+
+  RowPainter _fonts() => _painter ??= RowPainter(
+    TextStyle(
+      fontFamily: widget.fontFamily ?? (_mac ? 'Menlo' : defaultTargetPlatform == TargetPlatform.windows ? 'Consolas' : 'monospace'),
+      fontFamilyFallback: const ['Menlo', 'Consolas', 'DejaVu Sans Mono', 'Noto Sans Mono CJK KR', 'Apple SD Gothic Neo', 'Malgun Gothic', 'monospace'],
+      fontSize: widget.fontSize,
+      height: widget.lineHeight,
+      leadingDistribution: TextLeadingDistribution.even,
+    ),
+    _ratio,
+  );
+
+  // Frames.
+
+  bool _scheduled = false;
+  bool _all = true;
+
+  /// When a program began to draw a frame that isn't complete yet.
+  Duration? _waits;
+
+  /// Has it look at the terminal with the next frame: once for all that comes until then.
+  void _schedule() {
+    if (_scheduled || !mounted) return;
+    _scheduled = true;
+    SchedulerBinding.instance.scheduleFrameCallback((time) {
+      _scheduled = false;
+      if (mounted) _look(time);
+    });
+  }
+
+  void _look(Duration time, {bool insist = false}) {
+    final painter = _painter;
+    if (painter == null) return;
+    final late = _waits != null && time - _waits! > const Duration(seconds: 1);
+    if (native.look(_terminal.handle, insist || late ? 1 : 0) == 0) {
+      _waits ??= time;
+      _schedule();
+      return;
+    }
+    _waits = null;
+    _info = _terminal.info();
+    if (_info.paletteChanged || painter.length == 0) {
+      painter.palette.setAll(0, native.palette(_terminal.handle).asTypedList(259));
+      _all = true;
+    }
+    painter.update(_terminal, _info.rows, all: _all);
+    native.drawn(_terminal.handle);
+    _all = false;
+    _repaint.value++;
+    _placeInput();
+  }
+
+  void _fit(Size size) {
+    final painter = _fonts();
+    final cols = math.max(2, size.width ~/ painter.cell.width);
+    final rows = math.max(1, size.height ~/ painter.cell.height);
+    if (cols != _info.cols || rows != _info.rows || painter.length == 0) {
+      _terminal.resize(cols, rows);
+      _look(Duration.zero, insist: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: _node,
+    autofocus: widget.autofocus,
+    onKeyEvent: _onKey,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.text,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: _down,
+        onPointerMove: _move,
+        onPointerHover: _hover,
+        onPointerUp: _up,
+        onPointerCancel: (_) => _drag = null,
+        onPointerSignal: (event) {
+          if (event is! PointerScrollEvent) return;
+          // One of all that are under the pointer.
+          GestureBinding.instance.pointerSignalResolver.register(event, (_) => _wheelBy(event.scrollDelta.dy, event.localPosition));
+        },
+        onPointerPanZoomUpdate: (event) => _wheelBy(-event.panDelta.dy, event.localPosition),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final size = box.constrain(const Size(640, 400));
+            _fit(size);
+            return Semantics(
+              textField: true,
+              multiline: true,
+              label: 'terminal',
+              child: RepaintBoundary(
+                child: CustomPaint(size: size, painter: _ViewPainter(this, _repaint)),
+              ),
+            );
+          },
+        ),
+      ),
+    ),
+  );
+
+  void _paint(Canvas canvas, Size size) {
+    final painter = _painter;
+    if (painter == null || painter.length == 0) return;
+    final cell = painter.cell;
+    canvas
+      ..clipRect(Offset.zero & size)
+      ..drawRect(Offset.zero & size, Paint()..color = opaque(painter.palette[257]));
+    final shape = _info.cursorShape == CursorShape.standard ? CursorShape.block : _info.cursorShape;
+    for (var at = 0; at < painter.length; at++) {
+      canvas.save();
+      canvas.translate(0, at * cell.height);
+      final selected = _selected(at);
+      painter.paint(canvas, at);
+      if (selected != null) {
+        // Over the letters but see-through, so that a new selection draws no row again.
+        final rect = Rect.fromLTRB(selected.$1 * cell.width, 0, selected.$2 * cell.width, cell.height);
+        canvas.drawRect(rect, Paint()..color = opaque(widget.theme.selection).withValues(alpha: 0.55));
+      }
+      if (_info.cursorRow == at) {
+        final x = _info.cursorCol * cell.width;
+        if (_draft.isNotEmpty) {
+          painter.draft(canvas, _draft, x);
+        } else if (_info.cursorVisible) {
+          _cursor(canvas, painter, shape, at, x);
+        }
+      }
+      canvas.restore();
+    }
+  }
+
+  void _cursor(Canvas canvas, RowPainter painter, CursorShape shape, int at, double x) {
+    final cell = painter.cell;
+    final width = painter.columns(_terminal, at, _info.cursorCol) * cell.width;
+    final paint = Paint()..color = opaque(painter.palette[258]);
+    if (!_node.hasFocus) {
+      canvas.drawRect(Rect.fromLTWH(x, 0, width, cell.height).deflate(0.5), paint..style = PaintingStyle.stroke);
+    } else if (shape == CursorShape.block) {
+      canvas.drawRect(Rect.fromLTWH(x, 0, width, cell.height), paint);
+      painter.under(canvas, _terminal, at, _info.cursorCol, painter.palette[257]);
+    } else if (shape == CursorShape.bar) {
+      canvas.drawRect(Rect.fromLTWH(x, 0, 2, cell.height), paint);
+    } else {
+      canvas.drawRect(Rect.fromLTWH(x, cell.height - 2, width, 2), paint);
+    }
+  }
+
+  // What goes to the program.
+
+  void _send(Uint8List data) {
+    if (data.isNotEmpty) _terminal.onData?.call(data);
+  }
+
+  /// For what a person typed: then the newest output is what they want to see.
+  void _type(Uint8List data) {
+    if (data.isEmpty) return;
+    _select(null);
+    if (_info.offset > 0) _terminal.scrollTo(0);
+    _send(data);
+  }
+
+  /// Text as if it was pasted.
+  void paste(String text) {
+    _settle();
+    _type(_terminal.encodePaste(text));
+  }
+
+  // Keys.
+
+  /// The key that the platform has now, and may give back in `performSelector` or `performAction`.
+  Uint8List? _pending;
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final modifiers = keys.modifiersNow();
+    final held = modifiers & 15;
+    if (event is! KeyUpEvent && _own(event, held)) return KeyEventResult.handled;
+    final (name, code) = keys.names(event, modifiers);
+    final kind = event is KeyUpEvent ? 2 : (event is KeyRepeatEvent ? 1 : 0);
+    final answer = _terminal.key(name, code, modifiers: modifiers, event: kind, mac: _mac, optionIsMeta: widget.optionIsMeta);
+    if (kind != 2 && _draft.isNotEmpty) {
+      // An input method that is composing gets every key first.
+      _pending = answer is KeySends ? answer.data : null;
+      return KeyEventResult.skipRemainingHandlers;
+    }
+    _pending = null;
+    switch (answer) {
+      case KeySends(:final data):
+        if (kind == 2) {
+          _send(data);
+        } else {
+          _type(data);
+          _clearField();
+        }
+        return KeyEventResult.handled;
+      case KeyTypes():
+        // Not for shortcuts, but for the platform, which makes text of it.
+        return KeyEventResult.skipRemainingHandlers;
+      case null:
+        return KeyEventResult.ignored;
+    }
+  }
+
+  /// Keys for the terminal itself.
+  bool _own(KeyEvent event, int held) {
+    final key = event.physicalKey;
+    final page = key == PhysicalKeyboardKey.pageUp ? 1 : (key == PhysicalKeyboardKey.pageDown ? -1 : 0);
+    if (page != 0 && held == keys.shift && !_info.alternateScreen) {
+      _terminal.scrollTo(_info.offset + page * math.max(1, _info.rows - 1));
+      return true;
+    }
+    if (held != (_mac ? keys.meta : keys.control | keys.shift)) return false;
+    if (key == PhysicalKeyboardKey.keyC && _selection != null) {
+      Clipboard.setData(ClipboardData(text: selectedText));
+      return true;
+    }
+    if (key == PhysicalKeyboardKey.keyV) {
+      Clipboard.getData(Clipboard.kTextPlain).then((data) {
+        if (mounted && data?.text != null) paste(data!.text!);
+      });
+      return true;
+    }
+    if (key == PhysicalKeyboardKey.keyA && _mac) {
+      selectAll();
+      return true;
+    }
+    return false;
+  }
+
+  // Text, from the platform's input methods. What they have in their field is the only source of it, as for the browser's view:
+  // `_sent` is the part that the program has, and what is different is sent, a DEL for each character that is gone.
+
+  /// Something to delete, as keyboards on a screen tell of a deletion only if there was something.
+  static const _base = '  ';
+  TextInputConnection? _input;
+  String _sent = _base;
+  String _draft = '';
+  TextEditingValue _field = const TextEditingValue(text: _base, selection: TextSelection.collapsed(offset: 2));
+
+  void _focusChanged() {
+    final focused = _node.hasFocus;
+    if (focused) {
+      _open();
+    } else {
+      _settle();
+      _input?.close();
+      _input = null;
+    }
+    _send(_terminal.focus(focused));
+    _repaint.value++;
+  }
+
+  void _open() {
+    if (_input?.attached ?? false) {
+      _input!.show();
+      return;
+    }
+    _input = TextInput.attach(
+      this,
+      TextInputConfiguration(
+        viewId: View.of(context).viewId,
+        inputType: TextInputType.multiline,
+        inputAction: TextInputAction.newline,
+        autocorrect: false,
+        enableSuggestions: false,
+        enableIMEPersonalizedLearning: false,
+        smartDashesType: SmartDashesType.disabled,
+        smartQuotesType: SmartQuotesType.disabled,
+        keyboardAppearance: Brightness.dark,
+      ),
+    )..show();
+    _clearField();
+    _placeInput();
+  }
+
+  void _clearField() {
+    _sent = _base;
+    _draft = '';
+    _field = const TextEditingValue(text: _base, selection: TextSelection.collapsed(offset: 2));
+    if (_input?.attached ?? false) _input!.setEditingState(_field);
+  }
+
+  /// Where the platform shows the candidates.
+  void _placeInput() {
+    final (input, painter) = (_input, _painter);
+    final box = context.findRenderObject();
+    if (input == null || !input.attached || painter == null || box is! RenderBox || !box.hasSize) return;
+    final cell = painter.cell;
+    final at = Offset(_info.cursorCol * cell.width, math.min(_info.cursorRow, _info.rows - 1) * cell.height);
+    input
+      ..setEditableSizeAndTransform(box.size, box.getTransformTo(null))
+      ..setCaretRect(at & cell)
+      ..setComposingRect(at & cell);
+  }
+
+  /// Sends what is being composed as it is: it was on the screen, so whoever typed it takes it for typed.
+  void _settle() {
+    if (_draft.isEmpty) return;
+    final text = _draft;
+    _clearField();
+    _type(utf8.encode(text));
+    _repaint.value++;
+  }
+
+  @override
+  void updateEditingValue(TextEditingValue value) {
+    _field = value;
+    final composing = value.composing.isValid && !value.composing.isCollapsed ? value.composing : TextRange.empty;
+    final draft = composing.isValid ? composing.textInside(value.text) : '';
+    final done = composing.isValid ? composing.textBefore(value.text) + composing.textAfter(value.text) : value.text;
+    final sent = _sent;
+    _sent = done;
+    _draft = draft;
+    final data = difference(sent, done);
+    if (data.isNotEmpty) _type(utf8.encode(data));
+    // It would grow for ever, and a deletion needs something to delete.
+    if (draft.isEmpty && (done.length > 64 || done.length < _base.length)) _clearField();
+    _repaint.value++;
+  }
+
+  @override
+  void performAction(TextInputAction action) {
+    final pending = _pending;
+    _pending = null;
+    _settle();
+    _clearField();
+    _type(pending ?? _enter());
+  }
+
+  Uint8List _enter() => switch (_terminal.key('Enter', 'Enter', mac: _mac)) {
+    KeySends(:final data) => data,
+    _ => Uint8List(0),
+  };
+
+  /// On a Mac: a key that the input method didn't want.
+  @override
+  void performSelector(String selector) {
+    final pending = _pending;
+    _pending = null;
+    if (pending != null) _type(pending);
+  }
+
+  @override
+  TextEditingValue get currentTextEditingValue => _field;
+  @override
+  AutofillScope? get currentAutofillScope => null;
+  @override
+  void connectionClosed() => _input = null;
+  @override
+  void performPrivateCommand(String action, Map<String, dynamic> data) {}
+  @override
+  void showAutocorrectionPromptRect(int start, int end) {}
+  @override
+  void updateFloatingCursor(RawFloatingCursorPoint point) {}
+
+  // The pointer.
+
+  ({_Place from, _Place to, _Place anchorFrom, _Place anchorTo, bool block})? _selection;
+  ({_Place from, _Place to, int clicks})? _drag;
+  int? _button;
+  _Place? _reported;
+  double _wheel = 0;
+  int _clicks = 0;
+  Duration _clickedAt = Duration.zero;
+  Offset _clickedPlace = Offset.zero;
+
+  ({int row, int col}) _cell(Offset at) {
+    final cell = _fonts().cell;
+    return (row: (at.dy / cell.height).floor().clamp(0, _info.rows - 1), col: (at.dx / cell.width).floor().clamp(0, _info.cols - 1));
+  }
+
+  _Place _place(Offset at) {
+    final cell = _cell(at);
+    return (row: _info.top + cell.row, col: cell.col);
+  }
+
+  /// Whether the program gets the mouse. Shift takes it back, and Option on a Mac.
+  bool _reports(PointerEvent event) {
+    final modifiers = keys.modifiersNow();
+    return _info.mouse && event.kind != PointerDeviceKind.touch && modifiers & keys.shift == 0 && !(_mac && modifiers & keys.alt != 0);
+  }
+
+  void _report(MouseEvent kind, int button, PointerEvent event) {
+    final cell = _cell(event.localPosition);
+    if (kind == MouseEvent.move && cell == _reported) return;
+    _reported = cell;
+    _send(_terminal.mouse(kind, button, cell.row, cell.col, modifiers: keys.modifiersNow()));
+  }
+
+  void _down(PointerDownEvent event) {
+    _settle();
+    if (_node.hasFocus) {
+      _open();
+    } else {
+      _node.requestFocus();
+    }
+    if (_reports(event)) {
+      _button = switch (event.buttons) {
+        kSecondaryMouseButton => 2,
+        kMiddleMouseButton => 1,
+        _ => 0,
+      };
+      _report(MouseEvent.down, _button!, event);
+      return;
+    }
+    if (event.buttons != kPrimaryButton) return;
+    final near = event.timeStamp - _clickedAt < kDoubleTapTimeout && (event.localPosition - _clickedPlace).distance < 6;
+    _clicks = near ? _clicks % 3 + 1 : 1;
+    _clickedAt = event.timeStamp;
+    _clickedPlace = event.localPosition;
+    final place = _place(event.localPosition);
+    final modifiers = keys.modifiersNow();
+    if (modifiers & (_mac ? keys.meta : keys.control) != 0) {
+      final link = _terminal.linkAt(place.row - _info.screen, place.col);
+      if (link != null) _terminal.onLink?.call(link);
+      return;
+    }
+    // A finger scrolls, unless it was there twice.
+    if (event.kind == PointerDeviceKind.touch && _clicks == 1) {
+      _select(null);
+      return;
+    }
+    final (from, to) = _around(place, _clicks);
+    _drag = (from: from, to: to, clicks: _clicks);
+    _select(_clicks > 1 ? (from: from, to: to, anchorFrom: from, anchorTo: to, block: false) : null);
+  }
+
+  void _move(PointerMoveEvent event) {
+    if (_button case final button?) return _report(MouseEvent.move, button, event);
+    final drag = _drag;
+    if (drag == null) {
+      if (event.kind == PointerDeviceKind.touch) _wheelBy(-event.localDelta.dy, event.localPosition);
+      return;
+    }
+    // While something is selected, the view follows a pointer above or below it.
+    final y = event.localPosition.dy;
+    if (y < 0 || y > _info.rows * _fonts().cell.height) _terminal.scrollTo(_info.offset + (y < 0 ? 1 : -1));
+    final (from, to) = _around(_place(event.localPosition), drag.clicks);
+    _select((
+      from: _before(from, drag.from) ? from : drag.from,
+      to: _before(drag.to, to) ? to : drag.to,
+      anchorFrom: drag.from,
+      anchorTo: drag.to,
+      block: drag.clicks == 1 && keys.modifiersNow() & keys.alt != 0,
+    ));
+  }
+
+  void _hover(PointerHoverEvent event) {
+    if (_reports(event)) _report(MouseEvent.move, 3, event);
+  }
+
+  void _up(PointerUpEvent event) {
+    if (_button case final button?) _report(MouseEvent.up, button, event);
+    _button = null;
+    _drag = null;
+  }
+
+  void _wheelBy(double pixels, Offset at) {
+    _wheel += pixels / _fonts().cell.height;
+    final rows = _wheel.truncate();
+    if (rows == 0) return;
+    _wheel -= rows;
+    final cell = _cell(at);
+    final data = _terminal.wheel(rows, cell.row, cell.col, modifiers: keys.modifiersNow());
+    if (data != null) _send(data);
+  }
+
+  // Selecting.
+
+  (_Place, _Place) _around(_Place at, int clicks) {
+    if (clicks == 3) return ((row: at.row, col: 0), (row: at.row, col: _info.cols - 1));
+    if (clicks != 2) return (at, at);
+    final (from, to) = wordAt(_terminal, at.row - _info.screen, at.col);
+    return ((row: at.row, col: from), (row: at.row, col: to));
+  }
+
+  void _select(({_Place from, _Place to, _Place anchorFrom, _Place anchorTo, bool block})? selection) {
+    if (_selection == selection) return;
+    _selection = selection;
+    _repaint.value++;
+  }
+
+  /// The columns of a row in view that are selected, from the first one to the one after the last.
+  (int, int)? _selected(int at) {
+    final selection = _selection;
+    final row = _info.top + at;
+    if (selection == null || row < selection.from.row || row > selection.to.row) return null;
+    final (:from, :to, :block, anchorFrom: _, anchorTo: _) = selection;
+    if (block) return (math.min(from.col, to.col), math.max(from.col, to.col) + 1);
+    return (row == from.row ? from.col : 0, row == to.row ? to.col + 1 : _info.cols);
+  }
+
+  void selectAll() {
+    final first = (row: _info.screen - _info.history, col: 0);
+    final last = (row: _info.screen + _info.rows - 1, col: _info.cols - 1);
+    _select((from: first, to: last, anchorFrom: first, anchorTo: last, block: false));
+  }
+
+  String get selectedText {
+    final selection = _selection;
+    if (selection == null) return '';
+    final screen = _terminal.info().screen;
+    final (:from, :to, :block, anchorFrom: _, anchorTo: _) = selection;
+    final (left, right) = block ? (math.min(from.col, to.col), math.max(from.col, to.col)) : (from.col, to.col);
+    return _terminal.textBetween(from.row - screen, left, to.row - screen, right, block: block);
+  }
+}
+
+class _ViewPainter extends CustomPainter {
+  _ViewPainter(this.state, Listenable repaint) : super(repaint: repaint);
+  final TerminalViewState state;
+
+  @override
+  void paint(Canvas canvas, Size size) => state._paint(canvas, size);
+
+  @override
+  bool shouldRepaint(_ViewPainter old) => true;
+}
+
+/// What has to be sent to turn `from` into `to` at the end of a line.
+@visibleForTesting
+String difference(String from, String to) {
+  final (old, now) = (from.characters.toList(), to.characters.toList());
+  var same = 0;
+  while (same < old.length && same < now.length && old[same] == now[same]) {
+    same++;
+  }
+  return '\x7f' * (old.length - same) + now.skip(same).join().replaceAll(RegExp(r'\r?\n'), '\r');
+}

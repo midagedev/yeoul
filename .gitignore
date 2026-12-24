@@ -8,3 +8,7 @@ test-results
 /.build
 /.swiftpm
 /Package.resolved
+/flutter/build
+/flutter/pubspec.lock
+/flutter/example/build
+.dart_tool

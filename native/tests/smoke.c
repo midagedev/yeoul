@@ -68,6 +68,18 @@ int main(void) {
     CHECK(info.cols > 0 && info.rows > 0 && info.cols <= 0xffff);
     yeoul_free(terminal);
     yeoul_free(NULL);
+
+    const char *arguments[] = {"/bin/sh", "-c", "echo hello; exit 5", NULL};
+    int32_t error = -1;
+    yeoul_pty *pty = yeoul_pty_new(arguments, NULL, "/", 80, 24, &error);
+    CHECK(pty != NULL && error == 0);
+    char out[64];
+    size_t length = 0, count;
+    while ((count = yeoul_pty_read(pty, (uint8_t *)out + length, sizeof out - length)) > 0) length += count;
+    CHECK(length == 7 && memcmp(out, "hello\r\n", 7) == 0);
+    CHECK(yeoul_pty_wait(pty) == 5);
+    yeoul_pty_free(pty);
+    CHECK(yeoul_pty_new((const char *const[]){"/no/such/program", NULL}, NULL, NULL, 80, 24, &error) == NULL && error == 2);
     puts("ok");
     return 0;
 }

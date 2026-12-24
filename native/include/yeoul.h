@@ -187,6 +187,28 @@ uint32_t yeoul_pictures(yeoul_terminal *terminal, const yeoul_place **out);
 /* The bytes of a picture. 0 if the terminal doesn't have it any more. */
 uint32_t yeoul_picture(yeoul_terminal *terminal, uint32_t picture, yeoul_text *out);
 
+/* A program on a terminal of this machine. Not for Windows yet, and not for an iOS device, which starts no programs.
+ *
+ * One thread calls yeoul_pty_read until it gives 0, then yeoul_pty_wait, and then nobody else uses it and yeoul_pty_free is due.
+ * To end it before that call yeoul_pty_hang_up. All but yeoul_pty_free can be called from any thread. */
+typedef struct yeoul_pty yeoul_pty;
+
+/* `arguments` ends in NULL. NULL itself, or none, is the user's shell. `environment` has texts NAME=VALUE that are added to that of
+ * this process, and ends in NULL or is it. `folder` can be NULL for the home folder. NULL, and a number of errno in `error`, if it can't
+ * be started. */
+yeoul_pty *yeoul_pty_new(const char *const *arguments, const char *const *environment, const char *folder, uint32_t cols,
+                         uint32_t rows, int32_t *error);
+/* Waits for output, and gives how many bytes there are. 0 after the last. */
+size_t yeoul_pty_read(const yeoul_pty *pty, uint8_t *bytes, size_t length);
+/* Returns at once. */
+void yeoul_pty_write(const yeoul_pty *pty, const uint8_t *bytes, size_t length);
+void yeoul_pty_resize(const yeoul_pty *pty, uint32_t cols, uint32_t rows);
+/* Tells it that its terminal is gone, as when a window closes. */
+void yeoul_pty_hang_up(const yeoul_pty *pty);
+/* Its status, or 128 and the number of the signal that ended it. */
+int32_t yeoul_pty_wait(const yeoul_pty *pty);
+void yeoul_pty_free(yeoul_pty *pty);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,0 +1,251 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yeoul/src/view.dart' show TerminalViewState, difference;
+import 'package:yeoul/yeoul.dart';
+
+void main() {
+  late Terminal terminal;
+  late StringBuffer sent;
+  late String font;
+
+  setUpAll(() async {
+    // The font of tests is squares. With a real one, if there is any, the pictures show something.
+    font = 'FlutterTest';
+    for (final path in ['/System/Library/Fonts/Menlo.ttc', '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf']) {
+      if (!File(path).existsSync()) continue;
+      font = 'Mono';
+      await (FontLoader(font)..addFont(File(path).readAsBytes().then((bytes) => ByteData.sublistView(bytes)))).load();
+      break;
+    }
+  });
+
+  setUp(() {
+    terminal = Terminal();
+    sent = StringBuffer();
+    terminal.onData = (data) => sent.write(utf8.decode(data));
+  });
+  tearDown(() => terminal.dispose());
+
+  String take() {
+    final text = sent.toString();
+    sent.clear();
+    return text;
+  }
+
+  Future<TerminalViewState> show(WidgetTester tester, {Size size = const Size(480, 240)}) async {
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: SizedBox.fromSize(
+            size: size,
+            child: RepaintBoundary(
+              key: const ValueKey('shot'),
+              child: TerminalView(terminal, autofocus: true, fontFamily: font),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    take();
+    return tester.state(find.byType(TerminalView));
+  }
+
+  Future<ByteData> picture(WidgetTester tester, String name) async => (await tester.runAsync(() async {
+    final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
+    final image = await boundary.toImage(pixelRatio: 2);
+    if (Platform.environment['YEOUL_SHOTS'] case final folder?) {
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      File('$folder/flutter-$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+    }
+    return image.toByteData();
+  }))!;
+
+  /// How many pixels in a rectangle of cells have about this colour.
+  int count(ByteData picture, int row, int from, int to, int rgb) {
+    final info = terminal.info();
+    final (wide, high) = (960 ~/ (480 ~/ (480 / info.cols)), 480 / info.rows);
+    var found = 0;
+    final cell = 480 / info.cols * 2;
+    for (var y = (row * high).ceil(); y < ((row + 1) * high).floor(); y++) {
+      for (var x = (from * cell).ceil(); x < (to * cell).floor(); x++) {
+        final at = (y * 960 + x) * 4;
+        final near = [16, 8, 0].indexed.every((it) => (picture.getUint8(at + it.$1) - ((rgb >> it.$2) & 0xff)).abs() < 40);
+        if (near) found++;
+      }
+    }
+    expect(wide, greaterThan(0));
+    return found;
+  }
+
+  testWidgets('it fits, draws, and tells the program its size', (tester) async {
+    (int, int)? size;
+    terminal.onResize = (cols, rows) => size = (cols, rows);
+    await show(tester);
+    final info = terminal.info();
+    expect(size, (info.cols, info.rows));
+    expect(info.cols, inInclusiveRange(30, 70));
+    terminal.writeText(
+      '\x1b[?25l\x1b[48;2;200;0;0m  \x1b[0m \x1b[38;2;0;220;0m여울 abc █\x1b[0m\r\n'
+      'e\u0301 \x1b[4:3;58;2;255;160;0mcurly\x1b[0m \x1b[7mback\x1b[0m \x1b[1mbold\x1b[0m \x1b[3mitalic\x1b[0m \x1b[4:2mtwo\x1b[0m \x1b[9mgone\x1b[0m',
+    );
+    await tester.pump();
+    final shot = await picture(tester, 'draws');
+    expect(count(shot, 0, 0, 2, 0xc80000), greaterThan(100));
+    expect(count(shot, 0, 3, 5, 0xc80000), 0);
+    for (final (from, to) in [(3, 5), (5, 7), (8, 9), (12, 13)]) {
+      expect(count(shot, 0, from, to, 0x00dc00), greaterThan(5), reason: '$from');
+    }
+    expect(count(shot, 1, 2, 7, 0xffa000), greaterThan(5));
+    expect(count(shot, 1, 8, 12, 0xd8dbe2), greaterThan(100));
+  });
+
+  testWidgets('a change is drawn like everything', (tester) async {
+    await show(tester);
+    terminal.writeText('one\r\ntwo\r\nthree');
+    await tester.pump();
+    terminal.writeText('\x1b[2;1Hzwei\x1b[5;5H');
+    await tester.pump();
+    final part = await picture(tester, 'part');
+    final node = Focus.of(tester.element(find.byType(MouseRegion).last));
+    expect(node.hasFocus, true);
+    // Another terminal with the same text, all of it drawn at once.
+    final other = Terminal()..writeText('one\r\nzwei\r\nthree\x1b[5;5H');
+    final before = terminal;
+    terminal = other;
+    await show(tester);
+    await tester.pump();
+    final all = await picture(tester, 'all');
+    expect(listEquals(part.buffer.asUint8List(), all.buffer.asUint8List()), true);
+    before.dispose();
+  });
+
+  testWidgets('Korean is sent once', (tester) async {
+    final state = await show(tester);
+    void field(String text, [int? from]) => tester.testTextInput.updateEditingValue(
+      TextEditingValue(
+        text: '  $text',
+        selection: TextSelection.collapsed(offset: text.length + 2),
+        composing: from == null ? TextRange.empty : TextRange(start: from + 2, end: text.length + 2),
+      ),
+    );
+    for (final part in ['ㅎ', '하', '한']) {
+      field(part, 0);
+    }
+    expect(take(), '');
+    await tester.pump();
+    final shot = await picture(tester, 'korean');
+    expect(count(shot, 0, 0, 2, 0xd8dbe2), greaterThan(20));
+    // The next syllable: the first is done while the second is composed.
+    field('한');
+    field('한ㄱ', 1);
+    field('한글', 1);
+    expect(take(), '한');
+    field('한글');
+    expect(take(), '글');
+    // Android replaces a word that was typed before.
+    field('한국');
+    expect(take(), '\x7f국');
+    // A keyboard on a screen deletes.
+    tester.testTextInput.updateEditingValue(const TextEditingValue(text: ' ', selection: TextSelection.collapsed(offset: 1)));
+    expect(take(), '\x7f\x7f\x7f');
+    // A paste or a click in the middle of a syllable loses nothing.
+    field('가', 0);
+    state.paste('!');
+    expect(take(), '가!');
+  });
+
+  testWidgets('keys', (tester) async {
+    await show(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(take(), '\r\x1b[A\x7f\x03\x1b[Z');
+    // What types is left to the platform, and comes from the field.
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.keyA), false);
+    expect(take(), '');
+    // Enter in the middle of a syllable, which the platform gives back when the syllable is done.
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: '  글', selection: TextSelection.collapsed(offset: 3), composing: TextRange(start: 2, end: 3)),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(take(), '');
+    tester.testTextInput.updateEditingValue(const TextEditingValue(text: '  글', selection: TextSelection.collapsed(offset: 3)));
+    await tester.testTextInput.receiveAction(TextInputAction.newline);
+    expect(take(), '글\r');
+  });
+
+  testWidgets('selecting, the wheel and the scrollback', (tester) async {
+    final state = await show(tester);
+    terminal.writeText('hello world\r\n둘째 줄');
+    await tester.pump();
+    final info = terminal.info();
+    final box = tester.getRect(find.byType(TerminalView));
+    Offset at(int row, int col) => box.topLeft + Offset((col + 0.5) * (480 / info.cols), (row + 0.5) * (240 / info.rows));
+    final drag = await tester.startGesture(at(0, 6), kind: PointerDeviceKind.mouse);
+    await drag.moveTo(at(1, 3));
+    await drag.up();
+    expect(state.selectedText, 'world\n둘째');
+    await tester.pump(const Duration(seconds: 1));
+    for (var click = 0; click < 2; click++) {
+      await tester.tapAt(at(0, 8), kind: PointerDeviceKind.mouse);
+    }
+    expect(state.selectedText, 'world');
+    // It stays with its text when more comes.
+    terminal.writeText('\r\nmore' * 30);
+    await tester.pump();
+    expect(state.selectedText, 'world');
+    final mouse = TestPointer(1, PointerDeviceKind.mouse)..hover(at(2, 2));
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, -2000)));
+    await tester.pump();
+    expect(terminal.info().offset, terminal.info().history);
+    // For a program that has asked, the wheel and clicks are its.
+    terminal.writeText('\x1b[?1000h\x1b[?1006h');
+    await tester.pump();
+    take();
+    await tester.tapAt(at(2, 3), kind: PointerDeviceKind.mouse);
+    expect(take(), '\x1b[<0;4;3M\x1b[<0;4;3m');
+  });
+
+  test('differences', () {
+    expect(difference('ab', 'ab'), '');
+    expect(difference('ab한', 'ab하나'), '\x7f하나');
+    expect(difference('', 'a\nb'), 'a\rb');
+  });
+
+  testWidgets('speed', (tester) async {
+    await show(tester, size: const Size(800, 600));
+    final info = terminal.info();
+    final times = <int>[];
+    for (var step = 0; step < 200; step++) {
+      final frame = StringBuffer('\x1b[H');
+      for (var row = 0; row < info.rows; row++) {
+        final text = 'row ${row * 7919 + step * 104729} 한글과 ascii text 여울 $step';
+        frame.write('\x1b[38;5;${16 + (row + step) % 216}m$text${row + 1 < info.rows ? '\r\n' : ''}');
+      }
+      final data = utf8.encode(frame.toString());
+      final watch = Stopwatch()..start();
+      terminal.write(data);
+      await tester.pump();
+      times.add(watch.elapsedMicroseconds);
+    }
+    times.sort();
+    // ignore: avoid_print
+    print('${info.cols} x ${info.rows}, every row changes: ${times[100] / 1000} ms a frame in a debug build, without the raster thread');
+  }, skip: Platform.environment['YEOUL_BENCH'] == null);
+}
