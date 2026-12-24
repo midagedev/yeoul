@@ -6,9 +6,14 @@ set -euo pipefail
 version=v${1#v} libs=$(cd "$2" && pwd) to=${3:-origin}
 cd "$(dirname "$0")/../.."
 [ -z "$(git status --porcelain)" ] || { echo 'commit first'; exit 1; }
-work=$(mktemp -d)/yeoul
+folder=$(mktemp -d) work=$folder/yeoul
 git worktree add -q --detach "$work" HEAD
-trap 'git worktree remove --force "$work"' EXIT
+end() {
+    git worktree remove --force "$work"
+    [ "$to" = origin ] || git tag -d "go/$version" "go/fyne/$version" "go/gio/$version" "go/charm/$version" > /dev/null
+    rm -rf "${folder:?}"
+}
+trap end EXIT
 for name in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64 windows_amd64; do
     found=$(find "$libs" -name "libyeoul_$name.a")
     [ "$(echo "$found" | wc -l)" -eq 1 ] && [ -s "$found" ] || { echo "no libyeoul_$name.a"; exit 1; }
@@ -21,7 +26,9 @@ git commit -qm "Go $version, with the libraries"
 git tag "go/$version"
 git push -q "$to" "go/$version"
 # The others need the first one's checksum, and so its tag.
-export GOPRIVATE=$module GOFLAGS=-mod=mod GOWORK=off
+# A cache of its own: a try would leave its version in the user's, and the next one would take the checksum from there.
+proxy="file://$(go env GOMODCACHE)/cache/download,$(go env GOPROXY)"
+export GOPRIVATE=$module GOFLAGS='-mod=mod -modcacherw' GOWORK=off GOMODCACHE=$folder/cache GOPROXY=$proxy
 [ "$to" = origin ] || export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$to.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/midagedev/yeoul
 for name in fyne gio charm; do
     (cd "go/$name" && go mod edit -dropreplace "$module" -require "$module@$version" && go mod tidy && go vet ./...)
