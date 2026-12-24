@@ -1,8 +1,9 @@
 // node build.mjs: puts the demo, the benchmark and the npm package into web/out. The module has to be there already, see build-wasm.sh. If
 // yeoul-rustc.wasm is there too, the demo takes yeoul.wasm for Rattle's and offers both.
 import { build } from 'esbuild'
-import { cpSync, existsSync, mkdirSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { compile } from 'svelte/compiler'
 
 const web = resolve(import.meta.dirname, '..')
 const out = resolve(web, 'out')
@@ -17,6 +18,25 @@ cpSync(`${web}/demo/index.html`, `${out}/index.html`)
 // The npm package, and a page for its tests.
 await import('./pack.mjs')
 cpSync(`${web}/demo/package.html`, `${out}/package.html`)
+await build({
+  ...common,
+  entryPoints: [`${web}/demo/frameworks.ts`],
+  outfile: `${out}/frameworks.js`,
+  // As an app would have it: from the package that was just made.
+  alias: { 'yeoul/react': `${out}/npm/react.js`, 'yeoul/svelte': `${out}/npm/svelte.js` },
+  define: { 'process.env.NODE_ENV': '"development"' },
+  conditions: ['browser'],
+  plugins: [
+    {
+      name: 'svelte',
+      setup: ({ onLoad }) =>
+        onLoad({ filter: /\.svelte$/ }, ({ path }) => ({
+          contents: compile(readFileSync(path, 'utf8'), { filename: path, generate: 'client' }).js.code,
+        })),
+    },
+  ],
+})
+cpSync(`${web}/demo/frameworks.html`, `${out}/frameworks.html`)
 cpSync(`${web}/../docs/card.png`, `${out}/card.png`)
 if (existsSync(`${web}/bench/compare.ts`)) {
   await build({ ...common, entryPoints: [`${web}/bench/compare.ts`], outfile: `${out}/compare.js` })

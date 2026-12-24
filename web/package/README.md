@@ -20,6 +20,36 @@ terminal.focus()
 The element needs a size. The terminal fills it and follows it, unless `autoFit` is false. The engine is inside the JavaScript, so
 there is no file to serve and nothing to set up in a bundler.
 
+## React
+
+```tsx
+import { Terminal } from 'yeoul/react'
+
+<Terminal
+  options={{ fontSize: 13, theme }}
+  onData={(text) => sendToProgram(text)}
+  onReady={(terminal) => {
+    const link = terminal.connect(host)
+    return () => link.dispose()
+  }}
+/>
+```
+
+It is as large as its parent. `ref` gives the terminal, or null until the engine is there. The theme, the font, the cursor and the
+scrollback follow `options`; the rest of them is for when the terminal is made. React 18 or later.
+
+## Svelte
+
+```svelte
+<script>
+  import { terminal } from 'yeoul/svelte'
+</script>
+
+<div style="height: 100%" use:terminal={{ options: { fontSize }, onData, onReady }}></div>
+```
+
+An action, with the same properties, for Svelte 4 and 5. It has been tried with 5.
+
 ## Electron, Tauri, Wails
 
 There the program runs on the other side, and its output comes in messages. `connect` joins the two:

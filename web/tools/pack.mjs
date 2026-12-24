@@ -12,7 +12,13 @@ if (!existsSync(wasm)) throw new Error('run web/tools/build-wasm.sh web/out/yeou
 rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
 await build({
-  entryPoints: { index: `${web}/package/index.ts`, view: `${web}/view/src/index.ts` },
+  entryPoints: {
+    index: `${web}/package/index.ts`,
+    react: `${web}/package/react.ts`,
+    svelte: `${web}/package/svelte.ts`,
+    view: `${web}/view/src/index.ts`,
+  },
+  external: ['react'],
   outdir: out,
   bundle: true,
   splitting: true,
@@ -22,6 +28,12 @@ await build({
   loader: { '.wasm': 'binary' },
   logLevel: 'warning',
 })
+// Imports of nothing, which esbuild leaves where a chunk needs another one. As the package says that it has no side effects, bundlers
+// would warn of each.
+for (const name of ['index', 'react', 'svelte', 'view']) {
+  const path = `${out}/${name}.js`
+  writeFileSync(path, readFileSync(path, 'utf8').replace(/import"\.\/chunk-\w+\.js";/g, ''))
+}
 execFileSync(process.execPath, [`${web}/node_modules/typescript/bin/tsc`, '-p', `${web}/package`], { stdio: 'inherit' })
 // With their endings, which Node's way to look for a module insists on.
 for (const file of readdirSync(`${out}/types`, { recursive: true })) {

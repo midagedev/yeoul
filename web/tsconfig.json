@@ -10,7 +10,8 @@
     "noUnusedParameters": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": []
+    "types": [],
+    "paths": { "yeoul/react": ["./package/react.ts"], "yeoul/svelte": ["./package/svelte.ts"] }
   },
   "include": ["view/src", "package", "demo", "tests", "bench"]
 }

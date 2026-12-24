@@ -1,19 +1,58 @@
 {
   "name": "yeoul",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "A terminal for web views and pages: a Rust engine in WebAssembly with a canvas, input methods and links. For Electron, Tauri and Wails. An alternative to xterm.js.",
-  "keywords": ["terminal", "terminal-emulator", "xterm", "xterm-js", "wasm", "electron", "tauri", "wails", "pty", "vt100"],
+  "keywords": [
+    "terminal",
+    "terminal-emulator",
+    "xterm",
+    "xterm-js",
+    "wasm",
+    "electron",
+    "tauri",
+    "wails",
+    "pty",
+    "vt100",
+    "react",
+    "svelte"
+  ],
   "homepage": "https://midagedev.github.io/yeoul/",
-  "repository": { "type": "git", "url": "git+https://github.com/midagedev/yeoul.git", "directory": "web/package" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/midagedev/yeoul.git",
+    "directory": "web/package"
+  },
   "bugs": "https://github.com/midagedev/yeoul/issues",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "types": "./types/package/index.d.ts",
   "exports": {
-    ".": { "types": "./types/package/index.d.ts", "default": "./index.js" },
-    "./view": { "types": "./types/view/src/index.d.ts", "default": "./view.js" },
+    ".": {
+      "types": "./types/package/index.d.ts",
+      "default": "./index.js"
+    },
+    "./react": {
+      "types": "./types/package/react.d.ts",
+      "default": "./react.js"
+    },
+    "./svelte": {
+      "types": "./types/package/svelte.d.ts",
+      "default": "./svelte.js"
+    },
+    "./view": {
+      "types": "./types/view/src/index.d.ts",
+      "default": "./view.js"
+    },
     "./yeoul.wasm": "./yeoul.wasm",
     "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   }
 }
