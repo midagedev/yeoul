@@ -29,7 +29,7 @@ function ground(x: number, z: number): number {
   return most + (most > -0.2 ? (noise(x * 5, z * 5) - 0.5) * 0.17 : 0)
 }
 
-export function island(): World {
+export function island(fly: number): World {
   const scene = new Scene()
   scene.background = new Color(0x030a1c)
   const camera = new PerspectiveCamera(33, 1, 0.1, 60)
@@ -134,7 +134,7 @@ export function island(): World {
     turn: 0,
     tilt: 0.3,
     lean: [0.12, 1.2],
-    spin: 0.12,
+    spin: 0.12 + fly * 0.14,
     size(aspect) {
       camera.aspect = aspect
       // On a wide screen it stands to the right of the words, on a narrow one above them.
@@ -189,7 +189,12 @@ export function island(): World {
       day.position.copy(sun.position).setZ(sun.position.z + 3.2)
       night.position.copy(moon.position).setZ(moon.position.z + 3)
       const far = camera.aspect > 1.15 ? Math.max(12.2, 19.5 / camera.aspect) : 13.6 / camera.aspect
-      camera.position.set(0, Math.sin(it.tilt) * far + 0.6, Math.cos(it.tilt) * far)
+      // Down to the water and close, then up and back.
+      const near = far * (1 - fly * (0.12 - 0.17 * Math.sin(seconds * 0.55)))
+      const tilt = Math.max(0.05, it.tilt + fly * 0.27 * Math.sin(seconds * 0.55 + 0.5))
+      const aside = fly * 0.22 * Math.sin(seconds * 0.37)
+      camera.position.set(Math.sin(aside) * near, Math.sin(tilt) * near + 0.6, Math.cos(tilt) * Math.cos(aside) * near)
+      camera.up.set(fly * 0.12 * Math.sin(seconds * 0.43), 1, 0)
       camera.lookAt(0, 1.05, 0)
     },
   }

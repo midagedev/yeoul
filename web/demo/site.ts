@@ -8,14 +8,16 @@ import { finger } from './finger'
 import { korean, tea, wall } from './live'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-/** Who wants less motion gets pictures that stand still, until the button is pressed. */
-let moves = !matchMedia('(prefers-reduced-motion: reduce)').matches
+/** Until the button is pressed. */
+let moves = true
+/** For who wants less motion the camera stays calm. */
+const fly = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1
 const host = $('stream')
 
 const font = 'Menlo, "DejaVu Sans Mono", Consolas, monospace'
 const module = await loadEngine(new URL('yeoul.wasm', import.meta.url))
 const report = $('report')
-let shows = stage(() => {
+let shows = stage(fly, () => {
   shows = null
   for (const button of chosen) button.hidden = true
   fit()
@@ -67,7 +69,9 @@ host.addEventListener('wheel', (event) => event.stopPropagation(), { capture: tr
 const table = matcher(font)
 let print = printer(2, 1, table)
 function fit(): void {
-  view.setFont({ fontSize: Math.max(9, Math.min(24, host.clientWidth / 88)) })
+  // On a phone about 100 columns, as a cell is a whole number of pixels: with fewer it is no picture.
+  const wide = host.clientWidth
+  view.setFont({ fontSize: Math.min(24, Math.max(wide / 88, Math.min(9, wide / 62.5))) })
   view.fit()
   print = printer(view.cols, view.rows, table)
   if (!shows) flat = peaks(view.cols, view.rows)
@@ -131,7 +135,7 @@ function next(now: number): void {
   requestAnimationFrame(next)
   const passed = Math.min(0.1, (now - before) / 1000)
   before = now
-  // Without motion it still follows a drag, and ends a change of scene.
+  // Paused, it still follows a drag, and ends a change of scene.
   if (!seen || document.hidden || (!moves && !grabbed && !coming)) return
   seconds += passed
   const world = shows?.worlds[scene]

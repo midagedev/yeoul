@@ -18,7 +18,7 @@ float fbm(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a *
 
 /** A black hole. Each ray is bent step by step as light is near one, so the far side of the disc shows above and below the shadow. */
 const HOLE = `${HASH}
-uniform float time, aspect; uniform vec2 look; uniform vec4 touch[4]; varying vec2 at;
+uniform float time, aspect, fly; uniform vec2 look; uniform vec4 touch[4]; varying vec2 at;
 vec3 disc(vec2 p, float away, vec3 way) {
   float speed = 2.6 / pow(away, 1.5) * 2.2;
   float angle = atan(p.y, p.x);
@@ -57,10 +57,11 @@ vec3 stars(vec3 d) {
 void main() {
   bool wide = aspect > 1.15;
   vec2 p = (at - (wide ? vec2(.655, .56) : vec2(.5, .68))) * vec2(aspect, 1.) * (wide ? 2.12 : 2.75 / max(aspect, .4) * .62);
-  float far = 15.5;
-  float a = look.x, b = look.y;
+  // It falls towards the hole and away again, through the plane of the disc, and rolls.
+  float far = 15.5 - fly * (1.7 - 2.6 * cos(time * .52));
+  float a = look.x + fly * .5 * sin(time * .23), b = look.y + fly * .34 * sin(time * .41);
   vec3 eye = far * vec3(sin(a) * cos(b), sin(b), cos(a) * cos(b));
-  vec3 f = -normalize(eye), r = normalize(cross(f, vec3(.26, 1., 0.))), u = cross(r, f);
+  vec3 f = -normalize(eye), r = normalize(cross(f, normalize(vec3(.26 * cos(a) + fly * .42 * sin(time * .33) * cos(a), 1., -(.26 + fly * .42 * sin(time * .33)) * sin(a)) + vec3(0., 0., 1e-4)))), u = cross(r, f);
   vec3 way = normalize(f * 1.95 + r * p.x + u * p.y), v = way, x = eye;
   vec3 h = cross(x, v); float h2 = dot(h, h);
   vec3 colour = vec3(0.); float left = 1.; bool lost = false;
@@ -87,7 +88,7 @@ void main() {
 
 /** A flight up a river between the walls of a gorge, low over the rapids, towards the sun. */
 const GORGE = `${HASH}
-uniform float time, aspect; uniform vec2 look; uniform vec4 touch[4]; varying vec2 at;
+uniform float time, aspect, fly; uniform vec2 look; uniform vec4 touch[4]; varying vec2 at;
 float path(float z) { return sin(z * .085) * 3.4 + sin(z * .19 + 1.3) * 1.3; }
 float wall(vec3 p) {
   float x = abs(p.x - path(p.z)), rough = fbm(p.xz * .34 + 3.) ;
@@ -112,10 +113,11 @@ vec3 sky(vec3 d) {
 void main() {
   bool wide = aspect > 1.15;
   vec2 p = (at - (wide ? vec2(.63, .5) : vec2(.5, .64))) * vec2(aspect, 1.) * 2.;
-  float z = time * 7.5;
-  vec3 eye = vec3(path(z) + .3 * sin(time * .9), 1.05 + .22 * sin(time * 1.3) + look.y * 2.2, z);
-  vec3 to = vec3(mix(path(z + 9.), eye.x, .25), 1.25 + look.y * .5, z + 9.);
-  vec3 f = normalize(to - eye); float bank = (path(z + 6.) - path(z)) * -.09 + look.x * .25;
+  // Faster and slower, now just over the water, now up between the ledges.
+  float z = time * (7.5 + fly * 3.) + fly * 6. * sin(time * .5), soar = fly * pow(.5 + .5 * sin(time * .47 - 1.), 2.);
+  vec3 eye = vec3(path(z) + .3 * sin(time * .9), 1.05 - fly * .2 + .22 * sin(time * 1.3) + soar * 2.3 + look.y * 2.2, z);
+  vec3 to = vec3(mix(path(z + 9.), eye.x, .25), 1.25 + soar * .5 + look.y * .5, z + 9.);
+  vec3 f = normalize(to - eye); float bank = (path(z + 6.) - path(z)) * -(.09 + fly * .1) + look.x * .25;
   vec3 r = normalize(cross(vec3(sin(bank), cos(bank), 0.), f)), u = cross(f, r);
   vec3 d = normalize(f * 1.35 + r * (p.x + look.x * .9) + u * p.y);
   vec3 sun = normalize(vec3(.05, .22, 1.));
@@ -162,9 +164,9 @@ void main() {
   gl_FragColor = vec4(1. - exp(-colour * 1.35), 1.);
 }`
 
-function shader(code: string, first: { tilt: number; lean: [number, number]; spin: number }, place: (x: number, y: number, aspect: number) => [number, number]): World {
+function shader(code: string, fly: number, first: { tilt: number; lean: [number, number]; spin: number }, place: (x: number, y: number, aspect: number) => [number, number]): World {
   const scene = new Scene()
-  const uniforms = { time: { value: 0 }, aspect: { value: 1 }, look: { value: new Vector2() }, touch: { value: Array.from({ length: 4 }, () => new Vector4(0, 0, -99, 0)) } }
+  const uniforms = { time: { value: 0 }, aspect: { value: 1 }, fly: { value: fly }, look: { value: new Vector2() }, touch: { value: Array.from({ length: 4 }, () => new Vector4(0, 0, -99, 0)) } }
   const vertexShader = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }'
   const all = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ uniforms, vertexShader, fragmentShader: code, depthTest: false }))
   all.frustumCulled = false
@@ -187,8 +189,8 @@ function shader(code: string, first: { tilt: number; lean: [number, number]; spi
 export type Stage = { coarse: boolean;  worlds: Record<string, World>; size(cols: number, rows: number, aspect: number): void; paint(name: string, seconds: number): Uint8Array }
 
 /** Null if there is no WebGL. */
-/** `lost`: the browser took WebGL back, as phones do that are short of memory. */
-export function stage(lost: () => void): Stage | null {
+/** `fly`: how much the camera moves by itself, up to 1. `lost`: the browser took WebGL back, as phones do that are short of memory. */
+export function stage(fly: number, lost: () => void): Stage | null {
   let renderer: WebGLRenderer
   try {
     renderer = new WebGLRenderer({ antialias: false })
@@ -197,12 +199,12 @@ export function stage(lost: () => void): Stage | null {
   }
   renderer.domElement.addEventListener('webglcontextlost', lost)
   const worlds: Record<string, World> = {
-    hole: shader(HOLE, { tilt: 0.14, lean: [-0.6, 1.2], spin: 0.05 }, (x, y, aspect) => {
+    hole: shader(HOLE, fly, { tilt: 0.14, lean: [-0.6, 1.2], spin: 0.05 }, (x, y, aspect) => {
       const wide = aspect > 1.15
       return [(x - (wide ? 0.655 : 0.5)) * aspect * 15, (y - (wide ? 0.44 : 0.32)) * 24]
     }),
-    gorge: shader(GORGE, { tilt: 0, lean: [-0.25, 1.6], spin: 0 }, (x, y) => [x, 1 - y]),
-    peaks: island(),
+    gorge: shader(GORGE, fly, { tilt: 0, lean: [-0.25, 1.6], spin: 0 }, (x, y) => [x, 1 - y]),
+    peaks: island(fly),
   }
   // Browsers say so if they draw WebGL with the processor.
   const probe = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true })
