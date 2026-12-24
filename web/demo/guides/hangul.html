@@ -30,11 +30,6 @@ sent = field.value</pre>
 <p>이대로면 조합 중인 글자를 보냈다가 지우는 일이 되풀이됩니다. 그래서 마지막 글자는 바로 보내지 않고 커서 자리에 보여 주기만 하다가, 다음 키가 오면 보내는 편이 좋습니다.
   <a href="https://github.com/midagedev/yeoul/blob/main/web/view/src/input.ts">여울의 입력 코드</a>가 이렇게 합니다(MIT).</p>
 
-<h2 id="xterm-fix">xterm.js를 계속 쓴다면</h2>
-<p>xterm.js 6.0.0에는 이 문제를 고치는 설정이 없습니다. 수정은 <a href="https://github.com/xtermjs/xterm.js/pull/5704">#5704</a>와 <a href="https://github.com/xtermjs/xterm.js/pull/6285">#6285</a>로 제안되어 있습니다. 그때까지는 <code>term.open()</code> 다음에 이 함수를 한 번 부르면 됩니다. xterm.js를 고칠 필요는 없습니다.</p>
-<pre><!-- xterm-korean.js --></pre>
-<p>기록된 Safari 이벤트로 시험했습니다. <a href="hangul-play.html?fix=">켠 상태로 보기</a>. 조합 중인 글자도 바로 보내므로, 프로그램은 글자가 바뀔 때마다 DEL과 새 글자를 받습니다.</p>
-
 <h2>고쳐진 터미널 쓰기</h2>
 <div class="line"><code id="i-hangul">npm install yeoul</code><button data-copy="i-hangul">복사</button></div>
 <pre>import { createTerminal } from 'yeoul'
@@ -43,7 +38,7 @@ const terminal = await createTerminal(element, { fontSize: 13 })
 terminal.onData((text) =&gt; program.write(text))
 program.onOutput((bytes) =&gt; terminal.write(bytes))</pre>
 <p>앱에 넣는 방법은 <a href="tauri-terminal.html">Tauri</a>, <a href="electron-terminal.html">Electron</a> 안내(영문)에 있습니다. 지금 xterm.js를 쓰고 있다면 <a href="xterm-alternative.html">차이와 옮기는 방법(영문)</a>을 먼저 보세요.
-  이 페이지의 xterm.js는 출시된 6.0.0입니다.</p>
+  xterm.js에는 <a href="https://github.com/xtermjs/xterm.js/pull/5704">#5704</a>로 수정이 제안되어 있고, 이 페이지의 xterm.js는 출시된 6.0.0입니다.</p>
 
 <h2>여울에서 확인한 범위</h2>
 <table>

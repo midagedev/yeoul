@@ -31,12 +31,6 @@ sent = field.value</pre>
 <p>That is what <a href="https://github.com/midagedev/yeoul/blob/main/web/view/src/input.ts">yeoul's input</a> does (MIT). To use it:
   <code>npm install yeoul</code>. There are guides for <a href="tauri-terminal.html">Tauri</a> and <a href="electron-terminal.html">Electron</a>, and <a href="https://github.com/midagedev/yeoul/tree/main/web/package#readme">wrappers for React and Svelte</a>.</p>
 
-<h2 id="xterm-fix">If you stay with xterm.js</h2>
-<p>xterm.js 6.0.0 has no option for it. The fix is proposed in <a href="https://github.com/xtermjs/xterm.js/pull/5704">#5704</a> and <a href="https://github.com/xtermjs/xterm.js/pull/6285">#6285</a>. Until then, call this once after
-  <code>term.open()</code>, with xterm.js as it is:</p>
-<pre><!-- xterm-korean.js --></pre>
-<p>It was tested with the events recorded in Safari. It sends a syllable while it still grows, so the program gets a DEL and the new one at each change.</p>
-
 <h2>What was tried in yeoul</h2>
 <table>
   <tr><th>Where</th><th>Input method</th><th>How</th></tr>
@@ -45,4 +39,4 @@ sent = field.value</pre>
   <tr><td>Chromium, Firefox, WebKit</td><td>events as recorded</td><td>tests on each change</td></tr>
   <tr><td>Windows, iOS, Firefox's own</td><td></td><td>not yet</td></tr>
 </table>
-<p>This page has the released version of xterm.js, 6.0.0, without the code above.</p>
+<p>In xterm.js the fix is proposed in <a href="https://github.com/xtermjs/xterm.js/pull/5704">#5704</a>. This page has the released version, 6.0.0.</p>

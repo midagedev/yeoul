@@ -3,7 +3,6 @@ import { Terminal } from '@xterm/xterm'
 import { createTerminal } from 'yeoul'
 import { version } from '../package/package.json'
 import { EVENTS, fire } from './safari'
-import { fixKorean } from './xterm-korean.js'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const small = innerWidth < 600
@@ -159,17 +158,6 @@ class Pane {
 const theirHost = $('xterm-pane')
 const theirs = new Terminal({ ...look, theme: colors, cols: 10, rows: 3, scrollback: 0 })
 theirs.open(theirHost.querySelector('.terminal')!)
-const query = new URLSearchParams(location.search)
-const fixed = query.has('fix')
-if (fixed) fixKorean(theirs)
-$('fix').setAttribute('aria-pressed', String(fixed))
-$('fixed').hidden = !fixed
-// By a new page, as what was added to xterm.js stays.
-$('fix').addEventListener('click', () => {
-  if (fixed) query.delete('fix')
-  else query.set('fix', '')
-  location.search = query.toString()
-})
 const ourHost = $('yeoul-pane')
 const ours = await createTerminal(ourHost.querySelector('.terminal')!, { ...look, theme: colors, scrollback: 0, view: { label: '여울: 한글을 쳐 보는 터미널' } })
 // As many cells as the other, without its addon for that.
@@ -304,6 +292,6 @@ const take = (event: Event) => event.isTrusted && document.querySelector('[data-
 for (const { side } of panes) for (const name of ['keydown', 'pointerdown']) side.host.addEventListener(name, take, { capture: true })
 
 // An address such as hangul-play.html?play=middle answers a question by itself; ?play=none waits for whoever types.
-const wanted = query.get('play') ?? 'safari'
+const wanted = new URLSearchParams(location.search).get('play') ?? 'safari'
 if (wanted in PLAYS) void play(wanted)
 document.documentElement.dataset.ready = ''
