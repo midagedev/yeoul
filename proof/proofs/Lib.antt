@@ -21,6 +21,7 @@ pub mod Sixel
 pub mod Spelling
 pub mod Utf8
 pub mod Wide
+pub mod Widths
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.yeoul.crate.needs use grid-impl-Clone-for-Grid-clone-returns-goal, grid-impl-Grid-place-returns-goal

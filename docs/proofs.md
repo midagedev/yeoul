@@ -17,7 +17,7 @@ one here.
 | `cell`, `event`, `modes` | |
 | `term` | Between any two calls both screens have the terminal's number of rows and columns, the cursors are on them, the scroll region has at least one row and two columns and is on the screen, there is a tab stop or none for each column, and the character set in use is one of the four. |
 | `utf8` | `decode` and `fit` never go past the end of the bytes, and `fit` not past the columns that there are. What `decode` gives is spelled by exactly the bytes that it says it read, by the definition of UTF-8 in Rattle's library, and is no C0 control. `append` adds exactly the bytes that it is given, `push` those of its character, and `without_spaces` leaves away nothing but spaces at the end. |
-| `width` | Every character looks up its width inside the table. |
+| `width` | Every character looks up its width inside the table. `char_width` gives what `width` in `proof/specs/Lib.antt` says: no column for a control, one for all others below U+0300, what the table of the code has below U+20000, and behind that two for the ideographs of the planes 2 and 3 and none for the ignorable characters of plane 14. `contains` finds a number exactly if one of the ranges has it, as long as they are in order. |
 | `placeholder` | |
 | `cluster` | `apart`: not past the end of the text. |
 | `packed` | The rows of a block lie one after the other within its text and its runs, whatever comes and goes at both ends of the scrollback. `History::get` has a row for each index below `len`, and none beyond. The scrollback is a list of rows, each of them its bytes of text, its runs of styles and its marks for wrapping: `push` adds one at the end and leaves the others as they are, `drop_first` and `take_first` take away the first one and `take_last` the last one, and `get` gives the one at its index. What `push` adds of a row in its text form is its text without the spaces at the end, byte for byte, and its runs without a last one in the default style. What it adds of a row that is spread out, if no cell of it came from mode 2027, is the character of each cell with its marks, in UTF-8 and in order, up to a column after which there are only spaces. The styles of its runs are those of the cells that are used, and behind the last run the default one. That is up to the 4 GiB that a block has room for, and up to 4 billion rows. `first_cell`: what is left of a row's text is shorter each time. |
@@ -50,7 +50,8 @@ A proof is made on a Mac with an [unofficial port](https://github.com/punnerud/r
 
 - That the results are right. Tests stand in for that, and only some of them are exhaustive: `utf8::decode` is compared with the
   standard library for every character, and the width of every character from U+0300 on with the ranges that it comes from. The
-  latter also shows that no width is 3, which the proof allows. The other modules have tests with examples.
+  latter also shows that no width is 3, which the proof allows, as the proof takes the table as it is. That Unicode's data say the
+  same isn't proved either. The other modules have tests with examples.
 - What the text of a row means: that the first half of a wide character always has the second one behind it, as only the other
   way round is proved, that a row with cells of mode 2027 that is spread out gives their text and styles when it goes to the
   scrollback, that a row that comes back or is read has the cells of its text, and that wrapping loses no character. For these

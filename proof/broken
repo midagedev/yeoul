@@ -149,3 +149,7 @@ image@@self.set_places(parts);@@self.places = parts;
 packed@@styles[end].is(style)@@!styles[end].is(style)
 packed@@Run::new(end, style)@@Run::new(start, style)
 cell@@self.colors == other.colors && self.rest == other.rest@@self.colors == other.colors
+# These give another width than the character has.
+width@@if table[at + half].0 <= point {@@if table[at + half].0 < point {
+width@@point <= table[at].1@@point < table[at].1
+width@@(point % 32 * 2) & 3@@(point % 32) & 3

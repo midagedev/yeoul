@@ -1,0 +1,226 @@
+-- The columns of a character: that looking into ranges finds what they have, and what the ranges have from U+20000 on.
+from RattleGenerated.Prelude use ThisTarget
+mod Widths {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleLanguage.Target use address_space
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.specs use Before, Behind, Started, from_table, in_order, width, within
+from Rattle.yeoul.types use width-WIDTHS
+from native.Bits use bit_and-two-pow-sub-one
+from native.Bool use leb, ltb
+from native.List use drop, get_elem?, get_elem?-eq-none, get_or, length, lengths, take, take-append-drop
+from native.Nat use mod-eq_of_lt, mod-lt
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+use Rattle.yeoul.crate.needs {𝓁} as needs
+use Rattle.yeoul.crate.contracts {𝓁} as contracts
+
+cases : (a b : ℕ) → (a < b) ⊎ (b ≤ a)
+cases a b = grind
+
+-- What a range in order is, from what is before it.
+ordered : (least at : ℕ) (table : List (ℕ × ℕ)) (range : ℕ × ℕ) → in_order least table ≡ true → get_elem? table at ≡ some range
+    → (least ≤ range.0) × (range.0 ≤ range.1)
+unfolding in_order
+ordered least at [] range is there = grind
+ordered least zero ((first , last) ∷ table) range is there = grind (is, there)
+ordered least (suc at) ((first , last) ∷ table) range is there =
+    let more = ordered (suc last) at table range (grind is) (grind there) in grind (is, more)
+
+apart : (least at at' : ℕ) (table : List (ℕ × ℕ)) (one other : ℕ × ℕ) → in_order least table ≡ true → at < at'
+    → get_elem? table at ≡ some one → get_elem? table at' ≡ some other → one.1 < other.0
+unfolding in_order
+apart least at at' [] one other is less there there' = grind
+apart least at zero (_ ∷ _) one other is less there there' = grind
+apart least zero (suc at') ((first , last) ∷ table) one other is less there there' =
+    let more = ordered (suc last) at' table other (grind is) (grind there') in grind (there, more)
+apart least (suc at) (suc at') ((first , last) ∷ table) one other is less there there' =
+    apart (suc last) at at' table one other (grind is) (grind less) (grind there) (grind there')
+
+pub found : (table : List (ℕ × ℕ)) (at point : ℕ) (range : ℕ × ℕ) → get_elem? table at ≡ some range → range.0 ≤ point → point ≤ range.1
+    → within table point ≡ true
+unfolding within
+found [] at point range there low high = grind
+found ((first , last) ∷ table) zero point range there low high = grind (there, low, high)
+found ((first , last) ∷ table) (suc at) point range there low high = grind (found table at point range (grind there) low high)
+
+-- Not in any of them.
+nowhere : (table : List (ℕ × ℕ)) (point : ℕ) → ((at : ℕ) (range : ℕ × ℕ) → get_elem? table at ≡ some range → (range.1 < point) ⊎ (point < range.0))
+    → within table point ≡ false
+unfolding within
+nowhere [] point none = refl
+nowhere ((first , last) ∷ table) point none =
+    let more = nowhere table point (λ at range there. none (suc at) range (grind there)) in
+    elim (none 0 (first , last) refl) [ inl less ↦ grind (less, more) | inr less ↦ grind (less, more) ]
+
+behind_from : (table : List (ℕ × ℕ)) (start later point : ℕ) → start ≤ later → Behind table start point → Behind table later point
+unfolding Behind
+behind_from table start later point after behind at range from there = behind at range (omega (after, from)) there
+
+neither : (table : List (ℕ × ℕ)) (low high point : ℕ) → high ≤ low → Before table low point → Behind table high point → within table point ≡ false
+unfolding Before Behind
+neither table low high point met before behind = nowhere table point λ at range there.
+    elim (cases at low) [ inl less ↦ inl (before at range less there) | inr more ↦ inr (behind at range (omega (met, more)) there) ]
+
+nothing_before : (table : List (ℕ × ℕ)) (point : ℕ) → Before table 0 point
+unfolding Before
+nothing_before table point at range less there = grind
+
+nothing_behind : (table : List (ℕ × ℕ)) (point : ℕ) → Behind table (length table) point
+unfolding Behind
+nothing_behind table point at range more there = grind (get_elem?-eq-none table more, there)
+
+all_before : (table : List (ℕ × ℕ)) (at point : ℕ) (range : ℕ × ℕ) → in_order 0 table ≡ true → get_elem? table at ≡ some range → range.1 < point
+    → Before table (at + 1) point
+unfolding Before
+all_before table at point range is there less at' other earlier there' = elim (cases at' at) [
+    | inl before ↦ omega (apart 0 at' at table other range is before there' there, ordered 0 at table range is there, less)
+    | inr same ↦ let both : at' ≡ at = omega (earlier, same) in grind (both, there, there', less)
+    ]
+
+all_behind : (table : List (ℕ × ℕ)) (at point : ℕ) (range : ℕ × ℕ) → in_order 0 table ≡ true → get_elem? table at ≡ some range → point < range.0
+    → Behind table at point
+unfolding Behind
+all_behind table at point range is there less at' other later there' = elim (cases at at') [
+    | inl before ↦ omega (apart 0 at at' table range other is before there there', ordered 0 at table range is there, less)
+    | inr same ↦ let both : at' ≡ at = omega (later, same) in grind (both, there, there', less)
+    ]
+
+-- Ranges that are all before some number don't have what comes from there on.
+abbrev all_under : (end : ℕ) → List (ℕ × ℕ) → Bool
+all_under end [] = true
+all_under end ((first , last) ∷ table) = ltb last end && all_under end table
+
+past : (end : ℕ) (low high : List (ℕ × ℕ)) (point : ℕ) → all_under end low ≡ true → end ≤ point → within (low ++ high) point ≡ within high point
+unfolding within
+past end [] high point under from = refl
+past end ((first , last) ∷ low) high point under from =
+    let more = past end low high point (grind under) from in
+    let less : last < end = grind under in
+    grind (more, less, from)
+
+wide_in_order : in_order 0 contracts.width_table-WIDE-value ≡ true
+unfolding in_order
+wide_in_order = refl
+
+empty_in_order : in_order 0 contracts.width_table-ZERO-value ≡ true
+unfolding in_order
+empty_in_order = refl
+
+pub wide_ones : (point : ℕ) → 131072 ≤ point
+    → within contracts.width_table-WIDE-value point ≡ within ((131072 , 196605) ∷ (196608 , 262141) ∷ []) point
+wide_ones point from = past 131072 (take 126 contracts.width_table-WIDE-value) ((131072 , 196605) ∷ (196608 , 262141) ∷ []) point refl from
+
+pub empty_ones : (point : ℕ) → 131072 ≤ point
+    → within contracts.width_table-ZERO-value point ≡ within ((917504 , 921599) ∷ []) point
+empty_ones point from = past 131072 (take 396 contracts.width_table-ZERO-value) ((917504 , 921599) ∷ []) point refl from
+
+first_started : (table : List (ℕ × ℕ)) (point : ℕ) → Started table 0 point
+unfolding Started
+first_started table point = inl refl
+
+started : (table : List (ℕ × ℕ)) (at point : ℕ) (range : ℕ × ℕ) → get_elem? table at ≡ some range → range.0 ≤ point → Started table at point
+unfolding Started
+started table at point range there low = inr λ other there'. grind (there, there', low)
+
+-- Once one range is left, it alone tells.
+decided : (table : List (ℕ × ℕ)) (at left point : ℕ) (range : ℕ × ℕ) → in_order 0 table ≡ true → left ≤ 1 → get_elem? table at ≡ some range
+    → Started table at point → Behind table (at + left) point → within table point ≡ (leb range.0 point && leb point range.1)
+unfolding Started
+decided table at left point range is one there started' behind = elim (cases point range.0) [
+    | inl less ↦
+      let first : at ≡ 0 = elim started' [ inl first ↦ first | inr low ↦ grind (low range there, less) ] in
+      grind (neither table at at point omega (rw (first) (nothing_before table point)) (all_behind table at point range is there less), less)
+    | inr low ↦ elim (cases range.1 point) [
+      | inl past' ↦ grind (neither table (at + 1) (at + left) point (omega one) (all_before table at point range is there past') behind, past')
+      | inr high ↦ grind (found table at point range there low high, low, high)
+      ]
+    ]
+
+none_there : (table : List (ℕ × ℕ)) (point : ℕ) → length table ≡ 0 → within table point ≡ false
+unfolding within
+none_there [] point none = refl
+none_there (_ ∷ _) point none = grind none
+
+pub width-contains-loop-left-init : needs.width-contains-loop-left-init-goal
+width-contains-loop-left-init known =
+    let whole : known.len-left.result ≡ length known.args.table.now = known.len-left.ensures.value in
+    (omega whole , λ some'. omega (whole, some') , λ is.
+      (first_started known.args.table.now known.args.point , behind_from known.args.table.now (length known.args.table.now) (0 + known.len-left.result) known.args.point (omega whole)
+        (nothing_behind known.args.table.now known.args.point)))
+
+pub width-contains-loop-left-preserved : needs.width-contains-loop-left-preserved-goal
+width-contains-loop-left-preserved known =
+    let table = known.args.table.now in
+    let inside = known.loop-left.invariant in
+    let half = known.half.is in
+    let left = known.left.is in
+    let test = known.loop-left-test.is in
+    elim known.if-table-point.branch [
+    | inl way ↦
+      let at = way.at-is ∙ way.at.is in
+      let end : known.loop-left.at + known.loop-left.left ≤ known.if-table-point.at + known.left.result = omega (at, half, left, test) in
+      (omega (at, half, left, test, inside.0) , λ _. omega (half, left, test) , λ is.
+        (rw (at) (started table (known.loop-left.at + known.half.result) known.args.point known.element-table.value known.element-table.is
+          way.if-table-point.is) , behind_from table _ _ known.args.point end (inside.2 is).1))
+    | inr way ↦
+      let at = way.at-is in
+      let end : known.loop-left.at + known.half.result ≤ known.if-table-point.at + known.left.result = omega (at, half, left, test) in
+      (omega (at, half, left, test, inside.0) , λ _. omega (half, left, test) , λ is.
+        (rw (at) (inside.2 is).0 , behind_from table _ _ known.args.point end (all_behind table (known.loop-left.at + known.half.result)
+          known.args.point known.element-table.value is known.element-table.is way.if-table-point.is)))
+    ]
+
+pub width-contains-returns : needs.width-contains-returns-goal
+width-contains-returns known is =
+    let table = known.args.table.now in
+    let inside = known.loop-left.invariant in
+    let test = known.loop-left-test.is in
+    let len : known.len.result ≡ length table = known.len.ensures.value in
+    let one = λ (range : ℕ × ℕ) (there : get_elem? table known.loop-left.at ≡ some range).
+      decided table known.loop-left.at known.loop-left.left known.args.point range is test there (inside.2 is).0 (inside.2 is).1 in
+    elim known.after-if-at-len.branch [
+    | inl way ↦ grind (way, one way.element-table.value way.element-table.is)
+    | inr way ↦ elim way.not-then-at-len.branch [
+      | inl none ↦
+        let empty : length table ≡ 0 = elim (cases 0 (length table)) [
+          | inl some' ↦ omega (inside.0, inside.1 some', none.if-at-len.is, len)
+          | inr none' ↦ omega none'
+          ] in
+        way.value-is ∙ sym (none_there table known.args.point empty)
+      | inr (inl one') ↦ grind (way.value-is, one'.if-table-point-then-at-len.is, one one'.element-table.value one'.element-table.is)
+      | inr (inr one') ↦ grind (way.value-is, one'.if-point-table.is, one one'.element-table.value one'.element-table.is)
+      ]
+    ]
+
+got : (list : List ℕ) (at it : ℕ) → get_elem? list at ≡ some it → get_or list at 0 ≡ it
+got [] at it there = grind
+got (x ∷ list) zero it there = grind there
+got (x ∷ list) (suc at) it there = got list at it (grind there)
+
+pub width-table_width-returns : needs.width-table_width-returns-goal
+unfolding from_table
+width-table_width-returns known =
+    let there : get_or width-WIDTHS (known.args.point / 32) 0 ≡ known.element-value.value =
+      got width-WIDTHS (known.args.point / 32) known.element-value.value known.element-value.is in
+    let bits = known.element-value.value / 2 ^ (known.args.point % 32 * 2) in
+    let two : bit_and bits 3 ≡ bits % 4 = bit_and-two-pow-sub-one 2 bits in
+    let small : bits % 4 < 4 = mod-lt bits omega in
+    let wide : 4 ≤ address_space known.target = grind (auto, known.target-width) in
+    let same : bit_and bits 3 % address_space known.target ≡ bits % 4 = rw (two) (mod-eq_of_lt (omega (small, wide))) in
+    (rw (same) (omega small) , rw (same, there) refl)
+
+pub width-char_width-returns-clause-is : needs.width-char_width-returns-clause-is-goal
+unfolding width
+width-char_width-returns-clause-is known =
+    let wide : 131072 ≤ known.point.result → within contracts.width_table-WIDE-value known.point.result
+        ≡ within ((131072 , 196605) ∷ (196608 , 262141) ∷ []) known.point.result = wide_ones known.point.result in
+    let empty : 131072 ≤ known.point.result → within contracts.width_table-ZERO-value known.point.result
+        ≡ within ((917504 , 921599) ∷ []) known.point.result = empty_ones known.point.result in
+    let first : in_order 0 contracts.width_table-WIDE-value ≡ true = wide_in_order in
+    let second : in_order 0 contracts.width_table-ZERO-value ≡ true = empty_in_order in
+    grind (auto, first, second, wide, empty)

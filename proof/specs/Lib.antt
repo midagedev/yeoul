@@ -28,6 +28,7 @@ from Rattle.yeoul.types use
     row-Place as Place,
     term-Area as Area,
     term-Screen as Screen,
+    width-WIDTHS,
     sixel-Part as Part
 from RattleGenerated.Prelude use
     ⊤,
@@ -36,10 +37,12 @@ from RattleOwnership.References use
     MutValue
 from native.Bool use
     eqb,
+    leb,
     ltb
 from native.List use
     drop,
     get_elem?,
+    get_or,
     length,
     replicate,
     set,
@@ -49,7 +52,8 @@ from std.Bool use
     cond,
     false,
     true,
-    ◌&&◌
+    ◌&&◌,
+    ◌||◌
 from std.List use
     List,
     [],
@@ -226,6 +230,40 @@ unfoldable pub spelled : (col : ℕ) (chars : List ℕ) (marks : List (ℕ × �
 spelled col [] marks = []
 spelled col (c ∷ rest) marks =
     cond (eqb c 0) (spelled (col + 1) rest marks) (encode c ++ marks_here col marks ++ spelled (col + 1) rest (marks_after col marks))
+
+-- Whether one of the ranges, each with its first and its last number, has this one.
+unfoldable pub within : List (ℕ × ℕ) → (point : ℕ) → Bool
+within [] point = false
+within ((first , last) ∷ ranges) point = cond (leb first point && leb point last) true (within ranges point)
+
+-- Whether each range ends no earlier than it starts, and the next one starts behind it.
+unfoldable pub in_order : (least : ℕ) → List (ℕ × ℕ) → Bool
+in_order least [] = true
+in_order least ((first , last) ∷ ranges) = leb least first && leb first last && in_order (suc last) ranges
+
+-- The ranges up to `end` are before this number, and those from `start` on are behind it.
+unfoldable pub Before : List (ℕ × ℕ) → (end point : ℕ) → Type 0
+Before table end point = (at : ℕ) (range : ℕ × ℕ) → at < end → get_elem? table at ≡ some range → range.1 < point
+
+unfoldable pub Behind : List (ℕ × ℕ) → (start point : ℕ) → Type 0
+Behind table start point = (at : ℕ) (range : ℕ × ℕ) → start ≤ at → get_elem? table at ≡ some range → point < range.0
+
+-- The range at `at` starts no later than this number, unless it is the first one.
+unfoldable pub Started : List (ℕ × ℕ) → (at point : ℕ) → Type 0
+Started table at point = (at ≡ 0) ⊎ ((range : ℕ × ℕ) → get_elem? table at ≡ some range → range.0 ≤ point)
+
+-- The two bits that the table of the code has for a character before U+20000.
+unfoldable pub from_table : (point : ℕ) → ℕ
+from_table point = get_or width-WIDTHS (point / 32) 0 / 2 ^ (point % 32 * 2) % 4
+
+-- The columns that a character takes: none for a control, what the table has before U+20000, 2 for the ideographs of the planes
+-- 2 and 3, and none for the default ignorables of plane 14.
+unfoldable pub width : (ch : ℕ) → ℕ
+width ch =
+    cond (ltb ch 32 || leb 127 ch && ltb ch 160) 0
+      (cond (ltb ch 768) 1
+        (cond (ltb ch 131072) (from_table ch)
+          (cond (within ((131072 , 196605) ∷ (196608 , 262141) ∷ []) ch) 2 (cond (within ((917504 , 921599) ∷ []) ch) 0 1))))
 
 -- A style as a run keeps it, in four parts of 32 bits.
 abbrev pub parts : Style → List ℕ

@@ -1,7 +1,6 @@
 //! How many columns a character takes.
 
 use crate::width_table::{WIDE, ZERO};
-use std::cmp::Ordering;
 
 /// The version of the Unicode data behind [`char_width`].
 pub const UNICODE_VERSION: &str = crate::width_table::UNICODE_VERSION;
@@ -36,18 +35,18 @@ const fn set(widths: &mut [u64; COMMON / 32], table: &[(u32, u32)], width: u64) 
     }
 }
 
+/// Whether one of the ranges, which come in order, has the code point.
 fn contains(table: &[(u32, u32)], point: u32) -> bool {
-    table
-        .binary_search_by(|&(first, last)| {
-            if last < point {
-                Ordering::Less
-            } else if first > point {
-                Ordering::Greater
-            } else {
-                Ordering::Equal
-            }
-        })
-        .is_ok()
+    let mut at = 0;
+    let mut left = table.len();
+    while left > 1 {
+        let half = left / 2;
+        if table[at + half].0 <= point {
+            at += half;
+        }
+        left -= half;
+    }
+    at < table.len() && table[at].0 <= point && point <= table[at].1
 }
 
 /// The columns of a code point from U+0300 to below [`COMMON`]. A surrogate has none.

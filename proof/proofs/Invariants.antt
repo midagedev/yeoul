@@ -2,6 +2,7 @@ from RattleGenerated.Prelude use ThisTarget, drop
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.yeoul.specs use
+    Behind,
     Blank,
     Extends,
     Clear,
@@ -14,10 +15,12 @@ from Rattle.yeoul.specs use
     SameStyle,
     Shaped,
     Solid,
+    Started,
     Tight,
     Whole,
     Wide,
     before,
+    in_order,
     count,
     largest,
     left,
@@ -121,6 +124,7 @@ from Rattle.yeoul.crate.given use
     utf8-fit_any-given,
     utf8-last_of_any-given,
     utf8-without_spaces-given,
+    width-contains-given,
     width-set-given
 from RattleGenerated.Prelude use
     Bool,
@@ -167,6 +171,13 @@ abbrev pub utf8-fit_any {𝓁} : utf8-fit_any-given {𝓁, _}
 utf8-fit_any = record {
   loop-rest = λ now. (length now.rest.now ≤ length now.bytes.now) × (now.left ≤ now.room);
   loop-rest-measure = λ now. length now.rest;
+}
+
+abbrev pub width-contains {𝓁} : width-contains-given {𝓁, _}
+width-contains = record {
+  loop-left = λ now. (now.at + now.left ≤ length now.table.now) × (0 < length now.table.now → 0 < now.left)
+      × (in_order 0 now.table.now ≡ true → Started now.table.now now.at now.point × Behind now.table.now (now.at + now.left) now.point);
+  loop-left-measure = λ now. now.left;
 }
 
 abbrev pub width-set {𝓁} : width-set-given {𝓁, _}
