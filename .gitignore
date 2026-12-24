@@ -3,3 +3,8 @@
 /web/out*
 node_modules
 test-results
+/native/target
+/native/out
+/.build
+/.swiftpm
+/Package.resolved

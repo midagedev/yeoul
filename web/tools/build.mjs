@@ -40,8 +40,10 @@ cpSync(`${web}/demo/frameworks.html`, `${out}/frameworks.html`)
 cpSync(`${web}/../docs/card.png`, `${out}/card.png`)
 if (existsSync(`${web}/bench/compare.ts`)) {
   await build({ ...common, entryPoints: [`${web}/bench/compare.ts`], outfile: `${out}/compare.js` })
+  await build({ ...common, entryPoints: [`${web}/bench/many.ts`], outfile: `${out}/many.js` })
   // By itself too.
   await build({ ...common, entryPoints: [`${web}/node_modules/@xterm/xterm/lib/xterm.mjs`], outfile: `${out}/xterm.js` })
   cpSync(`${web}/bench/compare.html`, `${out}/compare.html`)
+  cpSync(`${web}/bench/many.html`, `${out}/many.html`)
   cpSync(`${web}/node_modules/@xterm/xterm/css/xterm.css`, `${out}/xterm.css`)
 }

@@ -259,6 +259,13 @@ impl Host {
         }
     }
 
+    /// The picture with a number from `places`, while the terminal still has it.
+    #[must_use]
+    pub fn picture(&self, key: u32) -> Option<&Image> {
+        let known = self.known.iter().find(|(_, it)| *it == key);
+        known.map(|(image, _)| &**image)
+    }
+
     /// The name for XTVERSION.
     pub fn set_name(&mut self, name: &str) {
         self.name = name.to_owned();

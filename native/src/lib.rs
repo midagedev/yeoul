@@ -1,0 +1,9 @@
+//! yeoul, the terminal engine of this repository, for apps in other languages: `include/yeoul.h` is the interface.
+//!
+//! [`host`] is the same as for a browser. It knows which rows changed since they were drawn. [`keys`] is what keys and the
+//! mouse send. [`abi`] is the thin layer that C calls.
+
+pub mod abi;
+#[path = "../../web/binding/src/host.rs"]
+pub mod host;
+pub mod keys;

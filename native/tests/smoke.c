@@ -1,0 +1,73 @@
+/* What a C program sees: the header fits the library, and its structs have the sizes that the library writes. */
+#include "yeoul.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(it) \
+    if (!(it)) { \
+        fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #it); \
+        return 1; \
+    }
+#define IS(text, expected) ((text).length == strlen(expected) && memcmp((text).bytes, expected, (text).length) == 0)
+
+int main(void) {
+    CHECK(yeoul_abi_version() == 1);
+    CHECK(sizeof(yeoul_run) == 20 && sizeof(yeoul_place) == 76 && sizeof(yeoul_information) == 72);
+    yeoul_terminal *terminal = yeoul_new(20, 3, 100);
+    const char *hello = "\x1b[1;31mhi\x1b[0m \xec\x97\xac e\xcc\x81\x1b[c\x1b]2;name\x07\a";
+    yeoul_feed(terminal, (const uint8_t *)hello, strlen(hello));
+
+    yeoul_text text;
+    yeoul_take_replies(terminal, &text);
+    CHECK(text.length > 3 && text.bytes[0] == 0x1b);
+    CHECK(yeoul_take_title(terminal, &text) == 1 && IS(text, "name"));
+    CHECK(yeoul_take_title(terminal, &text) == 0);
+    CHECK(yeoul_take_copy(terminal, &text) == 0);
+
+    CHECK(yeoul_look(terminal, 0) == 1);
+    yeoul_information info;
+    yeoul_info(terminal, &info);
+    CHECK(info.cols == 20 && info.rows == 3 && info.history == 0 && info.bells == 1 && info.first_row == 0);
+    CHECK(info.cursor_row == 0 && info.cursor_col == 7 && info.cursor_visible == 1 && info.palette_changed == 1);
+
+    yeoul_row_t row;
+    CHECK(yeoul_row(terminal, 0, &row) == 1 && row.cell_count == 20 && row.changed == 1);
+    CHECK(row.cells[0] == 'h' && row.runs[0].end == 2);
+    CHECK(row.runs[0].foreground == (1u << 24 | 1) && row.runs[0].attributes == YEOUL_BOLD);
+    CHECK(row.cells[3] == (0xc5ec | YEOUL_WIDE) && (row.cells[4] & YEOUL_CONTINUATION));
+    CHECK(row.cells[6] & YEOUL_CLUSTER);
+    const uint8_t *cluster = row.clusters + (row.cells[6] & YEOUL_CHARACTER);
+    CHECK(cluster[0] == 3 && memcmp(cluster + 1, "e\xcc\x81", 3) == 0);
+    CHECK(yeoul_row(terminal, 3, &row) == 0);
+    yeoul_drawn(terminal);
+    yeoul_look(terminal, 0);
+    CHECK(yeoul_row(terminal, 0, &row) == 1 && row.changed == 0);
+
+    yeoul_copy(terminal, 0, 0, 0, 19, 0, &text);
+    CHECK(IS(text, "hi \xec\x97\xac e\xcc\x81"));
+    CHECK(yeoul_key(terminal, "ArrowUp", "ArrowUp", YEOUL_CTRL, YEOUL_DOWN, 0, &text) == YEOUL_KEY_SENDS && IS(text, "\x1b[1;5A"));
+    CHECK(yeoul_key(terminal, "a", "KeyA", 0, YEOUL_DOWN, 0, &text) == YEOUL_KEY_TYPES && text.length == 0);
+
+    /* A picture of one pixel, by kitty's protocol. */
+    yeoul_set_pictures(terminal, 1 << 20, 8, 16);
+    const char *picture = "\x1b_Ga=T,f=24,s=1,v=1;/wAA\x1b\\";
+    yeoul_feed(terminal, (const uint8_t *)picture, strlen(picture));
+    const yeoul_place *places;
+    CHECK(yeoul_pictures(terminal, &places) == 1);
+    CHECK(places[0].width == 1 && places[0].height == 1 && places[0].length == 3 && places[0].source_width == 1);
+    uint32_t number = places[0].picture;
+    CHECK(yeoul_picture(terminal, number, &text) == 1 && text.length == 3 && text.bytes[0] == 255 && text.bytes[1] == 0);
+    CHECK(yeoul_picture(terminal, number + 1, &text) == 0);
+
+    /* Nothing, and sizes out of reason. */
+    yeoul_feed(terminal, NULL, 0);
+    yeoul_resize(terminal, 0, 0);
+    yeoul_resize(terminal, 0xffffffff, 0xffffffff);
+    yeoul_info(terminal, &info);
+    CHECK(info.cols > 0 && info.rows > 0 && info.cols <= 0xffff);
+    yeoul_free(terminal);
+    yeoul_free(NULL);
+    puts("ok");
+    return 0;
+}

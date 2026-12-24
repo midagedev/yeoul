@@ -1,0 +1,21 @@
+# Not in the workspace: like web/binding it has `unsafe`, as it is called from C.
+[workspace]
+
+[package]
+name = "yeoul-native"
+version = "0.1.0"
+edition = "2024"
+description = "The yeoul terminal engine for apps in other languages: a C interface."
+publish = false
+
+[lib]
+name = "yeoul_native"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+yeoul = { path = ".." }
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
