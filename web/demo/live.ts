@@ -83,7 +83,7 @@ export function wall(module: Engine, moves: () => boolean): void {
     for (let i = 0; i < count; i++) {
       const box = document.createElement('div')
       host.append(box)
-      const view = new TerminalView(module, { fontFamily: font, fontSize: 7, scrollback: 200, theme: { background: '#081733' }, label: `Terminal ${i + 1}`, interactive: false }, {})
+      const view = new TerminalView(module, { fontFamily: font, fontSize: 7, scrollback: 200, theme: { background: '#0b0c10' }, label: `Terminal ${i + 1}`, interactive: false }, {})
       box.append(view.element)
       view.fit()
       const kind = i % 4

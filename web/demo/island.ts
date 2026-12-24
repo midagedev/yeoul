@@ -31,7 +31,7 @@ function ground(x: number, z: number): number {
 
 export function island(fly: number): World {
   const scene = new Scene()
-  scene.background = new Color(0x030a1c)
+  scene.background = new Color(0x06070b)
   const camera = new PerspectiveCamera(33, 1, 0.1, 60)
   const world = new Group()
   scene.add(world)

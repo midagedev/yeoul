@@ -17,7 +17,7 @@ async function card(name, path, title, says, height, width) {
   await page.addStyleTag({
     content: `.scenes,header,.over p.small,.over #live,.over .line{display:none!important}.hero{min-height:0!important;height:${height}px!important}
 .over h1{font-size:76px!important}.over{width:480px!important;bottom:56px!important}.over p{font-size:22px!important;line-height:1.45!important}
-.name{font-size:34px;font-weight:700;color:#ff5c39;margin-bottom:18px}`,
+.name{font-size:34px;font-weight:700;color:#ff8a55;margin-bottom:18px}`,
   })
   await page.evaluate(([title, says]) => {
     const head = document.querySelector('.over h1')
@@ -31,9 +31,9 @@ async function card(name, path, title, says, height, width) {
 const english = 'One engine in Rust, with views for the web, Swift, Flutter, Android and Go'
 async function korean() {
   const page = await open(1200, 630, '/robots.txt')
-  await page.setContent(`<style>body{margin:0;box-sizing:border-box;height:630px;padding:60px 70px;background:#9fd8c0;color:#0a1836;font-family:"Avenir Next","Apple SD Gothic Neo",sans-serif}
+  await page.setContent(`<style>body{margin:0;box-sizing:border-box;height:630px;padding:60px 70px;background:#08090c;color:#f3f0ea;font-family:"Avenir Next","Apple SD Gothic Neo",sans-serif}
 b{font-size:34px}h1{font-size:64px;line-height:1.1;letter-spacing:-.02em;margin:14px 0 44px}div{display:flex;gap:28px}p{flex:1;margin:0;font-size:26px;font-weight:600}
-code{display:block;margin-top:14px;padding:44px 34px;border-radius:14px;background:#0b0d14;color:#fff;font:700 62px "Apple SD Gothic Neo",monospace}p:first-child code{color:#ff7a5c}</style>
+code{display:block;margin-top:14px;padding:44px 34px;border-radius:14px;background:#101216;border:1px solid #ffffff22;color:#fff;font:700 62px "Apple SD Gothic Neo",monospace}p:first-child code{color:#ff8a55}</style>
 <b>yeoul 여울</b><h1>Korean input in web terminals:<br>what Safari and Tauri lose</h1><div><p>xterm.js gets, in Safari<code>ㅇㄴㅎ세요</code></p><p>yeoul gets, in Safari<code>안녕하세요</code></p></div>`)
   await page.screenshot({ path: `${web}/../docs/card-korean.png` })
 }

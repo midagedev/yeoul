@@ -22,52 +22,13 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.png">
-<meta name="theme-color" content="#0a1836">
-<style>
-:root{color-scheme:dark;--deep:#040a18;--bed:#0a1c3e;--shoal:#24508f;--mist:#9fd8c0;--foam:#fbfaf0;--coral:#ff5a3c;--body:#c2cde0}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--deep);color:var(--body);word-break:keep-all;overflow-wrap:break-word;font:17px/1.6 "Avenir Next","Segoe UI",system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
-a{color:var(--foam);text-decoration-color:var(--shoal);text-underline-offset:4px}a:hover{text-decoration-color:var(--coral)}
-:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
-h1,h2{color:var(--foam);line-height:1.08;letter-spacing:-.02em;font-weight:650;margin:0;text-wrap:balance}
-h1{font-size:clamp(34px,5.4vw,60px)}h2{font-size:clamp(28px,3.6vw,42px)}
-p{margin:0 0 16px;max-width:66ch}img{max-width:100%;height:auto;display:block;border-radius:10px}
-code,pre{font:14px/1.6 Menlo,"DejaVu Sans Mono",Consolas,monospace}pre{margin:0 0 16px;overflow-x:auto;color:var(--mist)}
-.band{padding:clamp(44px,7vw,96px) max(5vw,18px)}.in{max-width:1200px;margin:auto}
-header{position:absolute;inset:0 0 auto;z-index:2;display:flex;gap:6px 22px;flex-wrap:wrap;padding:16px max(5vw,18px);pointer-events:none}
-header a{pointer-events:auto;text-decoration:none;color:var(--foam);font-size:15px;padding:6px 0;text-shadow:0 0 10px var(--deep),0 0 3px var(--deep)}header a:first-child{margin-right:auto;font-weight:700}
-.hero::before{content:"";position:absolute;z-index:1;inset:0 0 auto;height:110px;background:linear-gradient(#040a18e6,#040a18a0 45%,#040a1800);pointer-events:none}.hero{position:relative;overflow:hidden;height:min(100svh,1000px);min-height:600px;background:var(--deep)}#stream{position:absolute;inset:0;overflow:hidden;cursor:grab}#stream:active{cursor:grabbing}
-.over{position:absolute;left:max(5vw,18px);bottom:clamp(28px,7vh,80px);width:min(400px,88vw);pointer-events:none}.over h1{margin-bottom:18px;font-size:clamp(40px,5vw,68px)}.over p{text-shadow:0 0 12px var(--deep),0 0 4px var(--deep)}.over .line{background:#0b1c3cf2;pointer-events:auto;max-width:380px}.over p.small{margin:0}.over #live{margin:0 0 14px;font-size:14px;line-height:1.5;color:var(--mist);font-variant-numeric:tabular-nums}#live b{color:var(--foam)}#live b::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#ff5c39}#live span{display:block}
-p.small{font-size:14px;color:#8ea3c6;margin-top:14px}#report{color:var(--mist);white-space:nowrap}
-.tabs{display:flex;gap:4px;overflow-x:auto;margin:26px 0 24px;border-bottom:1px solid var(--shoal)}
-[role=tab]{font:inherit;color:var(--mist);background:none;border:0;border-bottom:3px solid transparent;padding:10px 16px;min-height:46px;cursor:pointer;flex:none}
-[role=tab][aria-selected=true]{color:var(--foam);border-color:var(--coral)}
-.panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,3.5vw,52px);align-items:start}.panel.alone{grid-template-columns:minmax(0,1fr)}[hidden]{display:none!important}
-.line{display:flex;gap:10px;align-items:center;background:var(--deep);border-radius:8px;padding:4px 4px 4px 14px;margin:0 0 18px}.line code{flex:1;overflow-x:auto;white-space:nowrap;color:var(--foam)}.line code.long{white-space:normal;padding:8px 0}
-.line button{font:600 14px/1 inherit;font-family:inherit;background:var(--mist);color:var(--deep);border:0;border-radius:6px;padding:0 16px;height:44px;cursor:pointer;flex:none}.line button:hover{background:var(--foam)}
-.bed{background:var(--bed)}.light{background:var(--mist);color:#10273f}.light h2,.light a{color:var(--deep)}.light a{text-decoration-color:#3f8f78}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:clamp(24px,4vw,64px);align-items:center}.two h2{margin-bottom:18px}
-.wide h2{margin-bottom:14px}.wide img{width:100%;margin-top:26px}
-.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,72px);margin-top:30px}.nums h3{margin:0 0 14px;color:var(--foam);font-size:18px;line-height:1.35}
-.top{display:flex;flex-wrap:wrap;gap:18px 40px;justify-content:space-between;align-items:end;margin-bottom:24px}.top>div:first-child{flex:1 1 420px}.top h2{margin-bottom:14px}.top p{margin:0}
-.picks{display:flex;flex-wrap:wrap;gap:8px}.picks button,.go{font:600 15px/1 inherit;font-family:inherit;color:var(--foam);background:var(--bed);border:0;border-radius:22px;min-height:44px;padding:0 18px;cursor:pointer}.picks button:hover,.go:hover{background:var(--shoal)}.picks button[aria-pressed=true]{background:var(--coral);color:#1a0500}
-.over::before{content:"";position:absolute;z-index:-1;inset:-70px -160px -120px -30vw;background:radial-gradient(closest-side,#040a18e8 35%,#040a1800)}.over{z-index:1}
-.scenes{z-index:2;position:absolute;right:max(5vw,18px);bottom:clamp(28px,7vh,80px)}.scenes button{background:#0b1c3ccc}.picks #motion[data-on]{font-size:11px}
-.frame{background:#0b0d14;border-radius:14px;padding:14px;box-shadow:0 0 0 1px #24305a,0 40px 90px -30px #1c4fae88}#tea{height:clamp(380px,62vh,600px)}
-.teas .small{margin:20px 0 0;max-width:90ch}
-.walls{background:linear-gradient(#040a18,#0a1c3e)}.walls .band{padding-bottom:0}.rate{font-size:15px}.rate b{display:block;color:var(--coral);font-size:clamp(56px,8vw,104px);line-height:.95;font-weight:700;font-variant-numeric:tabular-nums}
-#wall{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:28px 8px 8px}#wall>div{height:clamp(110px,15vw,190px);background:#081733;border-radius:6px;overflow:hidden;padding:5px}
-.sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.side>div{height:124px;background:#0c1018;border-radius:10px;overflow:hidden;padding:10px}.side h3{margin:0 0 8px;font-size:16px;color:#10273f}.side p{margin:10px 0 0}.side output{font-weight:700;white-space:nowrap}.sides .go{justify-self:start}
-.asks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,3vw,40px) clamp(28px,5vw,72px);margin-top:30px}.asks h3{margin:0 0 8px;color:var(--foam);font-size:19px;line-height:1.35}.asks p{margin:0}
-.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr) 6.5em;gap:12px;align-items:center;margin:9px 0;font-size:15px}.bar i{height:20px;background:var(--shoal);border-radius:3px}.bar b{font-weight:500;white-space:nowrap}.own i{background:var(--coral)}.own{color:var(--foam)}.nums .small{margin-top:16px}
-footer{padding:30px max(5vw,18px) 44px;font-size:15px}footer .in{display:flex;flex-wrap:wrap;gap:8px 24px}
-@media(max-width:800px){body{font-size:16px}.first,.panel,.two,.nums,.asks{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:8em minmax(0,1fr) 5.6em;font-size:14px}.over{bottom:22px}.scenes{right:auto;left:18px;top:64px;bottom:auto}.scenes button{padding:0 14px;font-size:14px}#wall{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-inline:4px}#wall>div{height:96px;padding:3px}.frame{padding:8px;border-radius:10px}#tea{height:430px}.over h1{font-size:40px;margin-bottom:12px}header a:nth-child(2),header a:nth-child(4),header a:nth-child(5){display:none}}
-</style>
+<meta name="theme-color" content="#08090c">
+<style>/* site.css */</style>
 <!-- structured data -->
 <header><a href="#top">yeoul</a><a href="#charm">Bubble Tea</a><a href="#install">설치</a><a href="demo.html">데모</a><a href="korean.html">한글 입력</a><a href="./" lang="en" hreflang="en">English</a><a href="https://github.com/midagedev/yeoul">GitHub</a></header>
 <main id="top">
 <section class="hero"><div id="stream"></div>
-<div class="over"><p id="live" data-cells="칸" data-rate="장/초" hidden><b>실제로 돌고 있는 WebAssembly 터미널</b> <span></span></p><h1>앱에 넣는 터미널</h1>
+<div class="over"><p id="live" class="live" data-cells="칸" data-rate="장/초" hidden><b>WebAssembly로 실행 중</b> · <span></span></p><h1>앱에 넣는 터미널</h1>
 <p>Rust 엔진 하나에 웹, Swift, Flutter, Android, Go 화면이 있습니다. 이 화면 전체가 터미널입니다. three.js가 그린 장면을 글자로 찍습니다. 끌어 보세요.</p>
 <div class="line"><code id="i-first">npm install yeoul</code><button data-copy="i-first">복사</button></div>
 <p class="small">프로그램이 받는 것: <code id="report">ESC [ &lt; button ; column ; row M</code></p></div>
@@ -77,7 +38,7 @@ footer{padding:30px max(5vw,18px) 44px;font-size:15px}footer .in{display:flex;fl
 <div class="frame"><div id="tea"></div></div>
 <p class="small">예제 67개를 Go 화면과 Charm의 에뮬레이터에도 똑같이 돌려 봤습니다. 시작했을 때, 클릭한 뒤, 키를 누른 뒤 모두 칸마다 글자와 모양이 같았습니다. <a href="https://github.com/midagedev/yeoul/blob/main/go/README.md#with-charm">확인한 방법 (영문)</a></p>
 </div></section>
-<section class="band bed" id="install"><div class="in">
+<section class="band" id="install"><div class="in">
 <h2>내 앱에 넣기</h2>
 <div class="tabs" role="tablist" aria-label="플랫폼"><button role="tab" id="t-web" aria-controls="p-web" aria-selected="true">웹</button><button role="tab" id="t-swift" aria-controls="p-swift" aria-selected="false" tabindex=-1>Swift</button><button role="tab" id="t-flutter" aria-controls="p-flutter" aria-selected="false" tabindex=-1>Flutter</button><button role="tab" id="t-android" aria-controls="p-android" aria-selected="false" tabindex=-1>Android</button><button role="tab" id="t-go" aria-controls="p-go" aria-selected="false" tabindex=-1>Go</button><button role="tab" id="t-rust" aria-controls="p-rust" aria-selected="false" tabindex=-1>Rust</button></div>
 <div role="tabpanel" id="p-web" aria-labelledby="t-web" class="panel">
@@ -132,15 +93,16 @@ let events = term.feed(b&quot;\x1b[1mhello\x1b[0m\x1b[6n&quot;);
 assert_eq!(term.row(0).unwrap().text(), &quot;hello&quot;);</code></pre>
 <p><a href="https://github.com/midagedev/yeoul/blob/main/README.md">Rust 더 보기</a></p></div></div>
 </div></section>
-<section class="band light"><div class="in two">
+<section class="band"><div class="in two">
 <div><h2>안녕하세요를 치면 안녕하세요가 들어갑니다</h2>
 <p>Safari와 애플 웹뷰는 한글을 터미널이 놓치기 쉬운 방식으로 넣습니다. 그러면 프로그램은 ㅇㄴㅎ세요를 받습니다. Mac의 Tauri 앱도 같은 웹뷰를 씁니다.</p>
 <p>여울은 입력 칸에 실제로 들어 있는 글자를 기준으로 삼아서, 음절마다 온전하게 한 번씩 보냅니다. <a href="korean.html">브라우저의 이벤트를 양쪽에 재생해 보기 (영문)</a></p></div>
 <div class="sides"><div class="side"><h3>xterm.js 6.0.0</h3><div id="xterm"></div><p>프로그램이 받은 것: <output id="xterm-got">아직 없음</output></p></div><div class="side"><h3>yeoul <span id="version"></span></h3><div id="yeoul"></div><p>프로그램이 받은 것: <output id="yeoul-got">아직 없음</output></p></div><button id="play" class="go">이벤트 재생</button></div>
 </div></section>
-<section class="walls" id="many"><div class="band"><div class="in top"><div><h2>터미널 24개가 모두 살아 있습니다</h2><p>로그, 전체 화면 프로그램, 한글 출력을 저마다 다른 터미널에서 지금 이 브라우저가 그리고 있습니다.</p></div><p class="rate"><b id="rate">–</b>초당 프레임 (이 브라우저)</p></div></div>
-<div id="wall" aria-hidden="true"></div></section>
-<section class="band bed"><div class="in">
+<section class="band walls" id="many"><div class="in top"><div><h2>터미널 24개가 모두 살아 있습니다</h2><p>로그, 전체 화면 프로그램, 한글 출력을 저마다 다른 터미널에서 지금 이 브라우저가 그리고 있습니다.</p></div></div>
+<div id="wall" aria-hidden="true"></div>
+<p class="live">24개 모두 WebAssembly로 실행 중 · <span id="rate">–</span> 장/초</p></section>
+<section class="band"><div class="in">
 <h2>여러 개를 띄워도 가볍게</h2>
 <div class="nums">
 <div><h3>보통 글 10,000줄의 메모리</h3><div class="bar own"><span>yeoul</span><i style="width:2.8%"></i><b>0.8 MiB</b></div><div class="bar"><span>Ghostty 압축</span><i style="width:5.0%"></i><b>1.4 MiB</b></div><div class="bar"><span>Ghostty</span><i style="width:34.8%"></i><b>9.8 MiB</b></div><div class="bar"><span>alacritty</span><i style="width:100.0%"></i><b>28.2 MiB</b></div>
@@ -153,7 +115,7 @@ assert_eq!(term.row(0).unwrap().text(), &quot;hello&quot;);</code></pre>
 <div><p>Rattle의 증명기로, 엔진의 모든 함수가 어떤 바이트에도 패닉하지 않고 반드시 끝난다는 것을 증명했습니다. 중간에 창 크기를 어떻게 바꿔도 마찬가지입니다.</p>
 <p>증명기 자체와 표준 라이브러리의 계약 등을 전제로 한 증명이고, 화면 코드나 보이는 모양에 대한 것은 아닙니다. <a href="https://github.com/midagedev/yeoul/blob/main/docs/proofs.md">증명한 것과 전제한 것 (영문)</a>.</p></div>
 </div></section>
-<section class="band bed" id="questions"><div class="in">
+<section class="band" id="questions"><div class="in">
 <h2>자주 묻는 것</h2>
 <div class="asks">
 <div><h3>xterm.js 대신 쓸 만한 것이 있나요?</h3><p>Mac에서 한글을 치거나, 한 페이지에 터미널을 여럿 띄우거나, 출력이 많다면 여울이 맞습니다. xterm.js의 애드온, buffer, parser가 필요하거나 여러 앱에서 오래 검증된 것이 필요하면 xterm.js를 쓰세요. <a href="https://github.com/midagedev/yeoul/blob/main/web/package/README.md#from-xtermjs">xterm.js에서 옮기기 (영문)</a></p></div>
@@ -163,11 +125,11 @@ assert_eq!(term.row(0).unwrap().text(), &quot;hello&quot;);</code></pre>
 <div><h3>libghostty와 무엇이 다른가요?</h3><p>둘 다 창이 없는 엔진입니다. 여울은 다섯 플랫폼의 화면까지 함께 제공하고, 보통 글을 담은 줄은 메모리를 덜 씁니다. Ghostty의 라이브러리는 움직이는 그림처럼 여울에 없는 기능이 있습니다. <a href="https://github.com/midagedev/yeoul/blob/main/README.ko.md#비교">측정값</a></p></div>
 <div><h3>지금 써도 되나요?</h3><p>만든 사람의 앱에서 쓰고 있습니다. 아직 1.0 전이라 인터페이스가 바뀔 수 있고, 다른 사용자는 적습니다. Windows와 iOS의 입력기는 시험하지 못했습니다. MIT 라이선스라 무료입니다.</p></div>
 </div></div></section>
-<section class="band light"><div class="in two">
+<section class="band"><div class="in two">
 <div><h2>에이전트에게 맡기기</h2><p>코딩 에이전트가 읽을 짧은 안내문이 있습니다. 흔한 실수도 적어 두었습니다.</p></div>
 <div><div class="line"><code class="long" id="i-agent">이 앱에 yeoul로 터미널을 넣어 줘. 먼저 https://yeoul.midagedev.com/llms.txt 를 읽어.</code><button data-copy="i-agent">복사</button></div></div>
 </div></section>
 </main>
-<footer><div class="in"><span>여울은 물살이 빠르게 흐르는 얕은 곳입니다. MIT 라이선스.</span><a href="https://github.com/midagedev/yeoul">GitHub</a><a href="./" lang="en" hreflang="en">English</a><a href="demo.html">데모</a><a href="llms.txt">llms.txt</a></div></footer>
+<footer><span>여울은 물살이 빠르게 흐르는 얕은 곳입니다. MIT 라이선스.</span><a href="https://github.com/midagedev/yeoul">GitHub</a><a href="./" lang="en" hreflang="en">English</a><a href="demo.html">데모</a><a href="llms.txt">llms.txt</a></footer>
 <script type="module" src="site.js"></script>
 </html>

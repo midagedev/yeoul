@@ -35,7 +35,7 @@ let grabbed: { col: number; row: number; turn: number; tilt: number } | null = n
 let idle = 0
 const view = new TerminalView(
   module,
-  { fontFamily: font, fontSize: 10, scrollback: 0, theme: { background: '#040a18' }, label: 'A small world of mountains and water, drawn with characters in a terminal' },
+  { fontFamily: font, fontSize: 10, scrollback: 0, theme: { background: '#08090c' }, label: 'A small world of mountains and water, drawn with characters in a terminal' },
   {
     data(text) {
       // What a program gets for the mouse: ESC [ < button ; column ; row, and M, or m for a button that is let go.

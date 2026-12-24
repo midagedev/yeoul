@@ -1,0 +1,64 @@
+/* The style of site.html and ko.html, which build.mjs puts into both. One ground, thin lines, and one colour, that of the black hole's light. */
+:root{color-scheme:dark;--ground:#08090c;--raise:#101216;--line:#ffffff17;--text:#a8acb5;--dim:#7f848f;--ink:#f3f0ea;--ember:#ff8a55;--side:max(20px,5vw,(100% - 1160px)/2);--mono:Menlo,"DejaVu Sans Mono",Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--ground);color:var(--text);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+:lang(ko) body{word-break:keep-all;overflow-wrap:break-word}
+a{color:var(--ink);text-decoration:underline #ffffff40 1px;text-underline-offset:4px}a:hover{text-decoration-color:var(--ink)}
+:focus-visible{outline:2px solid var(--ember);outline-offset:3px}
+h1,h2,h3{color:var(--ink);margin:0;font-weight:600;text-wrap:balance}
+h1{font-size:clamp(42px,5.2vw,72px);line-height:1.04;letter-spacing:-.035em}
+h2{font-size:clamp(28px,3.2vw,42px);line-height:1.14;letter-spacing:-.028em}
+h3{font-size:16px;line-height:1.45;letter-spacing:-.005em}
+:lang(ko) h1,:lang(ko) h2{letter-spacing:-.04em;line-height:1.18}
+p{margin:0 0 16px;max-width:62ch;text-wrap:pretty}img{max-width:100%;height:auto;display:block;border-radius:6px}
+code,pre{font:13px/1.75 var(--mono)}pre{margin:0 0 20px;overflow-x:auto;color:#c9ccd2}
+[hidden]{display:none!important}
+.band{padding:clamp(72px,9.5vw,136px) var(--side);border-top:1px solid var(--line)}
+.small{font-size:13px;line-height:1.6;color:var(--dim)}.small a{color:var(--text)}
+
+header{position:absolute;inset:0 0 auto;z-index:2;display:flex;gap:4px 26px;flex-wrap:wrap;padding:20px var(--side);pointer-events:none}
+header a{pointer-events:auto;text-decoration:none;color:#d5d6da;font-size:14px;padding:6px 0;text-shadow:0 0 8px var(--ground)}header a:hover{color:#fff}
+header a:first-child{margin-right:auto;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+.hero{position:relative;overflow:hidden;height:min(100svh,1000px);min-height:600px}
+.hero::before,.hero::after{content:"";position:absolute;z-index:1;inset:0 0 auto;height:120px;background:linear-gradient(#08090ce0,#08090c00);pointer-events:none}.hero::after{inset:auto 0 0;height:90px;background:linear-gradient(#08090c00,var(--ground))}
+#stream{position:absolute;inset:0;overflow:hidden;cursor:grab}#stream:active{cursor:grabbing}
+.over{position:absolute;z-index:2;left:var(--side);bottom:clamp(32px,8vh,88px);width:min(410px,calc(100% - 40px));pointer-events:none}
+.over::before{content:"";position:absolute;z-index:-1;inset:-90px -170px -130px -30vw;background:radial-gradient(closest-side,#08090ceb 35%,#08090c00)}
+.over h1{margin-bottom:20px}.over p{color:#c3c6cd;text-shadow:0 0 10px var(--ground)}.over .line{pointer-events:auto;background:#101216e6}
+.over .small,#live{margin:0;font-size:12px;color:#8f949e}.over #report{font-size:12px;color:var(--text);white-space:nowrap}
+
+/* That it is WebAssembly, said quietly. */
+.live{font:12px/1.6 var(--mono);color:#8f949e;font-variant-numeric:tabular-nums;max-width:none}.live b{font-weight:400}.live::before{content:"";display:inline-block;width:5px;height:5px;margin:0 9px 2px 0;border-radius:50%;background:var(--ember)}
+.over #live{font:12px/1.6 var(--mono);margin-bottom:18px}
+
+.picks{display:flex;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:#0c0d11d9;width:fit-content}
+.picks button,.go{font:500 13px/1 inherit;font-family:inherit;color:var(--text);background:none;border:0;border-radius:6px;min-height:36px;padding:0 13px;cursor:pointer}
+.picks button:hover{color:var(--ink)}.picks button[aria-pressed=true]{background:#ffffff1a;color:var(--ink)}.picks #motion[data-on]{font-size:9px}
+.go{color:var(--ink);border:1px solid #ffffff30;padding:0 16px;min-height:40px;justify-self:start}.go:hover{border-color:#ffffff70}.go:disabled{color:var(--dim)}
+.scenes{z-index:2;position:absolute;right:var(--side);bottom:clamp(32px,8vh,88px)}
+.line{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--raise);border-radius:8px;padding:3px 3px 3px 15px;margin:0 0 20px}.line code{flex:1;overflow-x:auto;white-space:nowrap;color:var(--ink)}.line code.long{white-space:normal;padding:9px 0}
+.line button{font:500 13px/1 inherit;font-family:inherit;color:var(--text);background:none;border:0;border-radius:6px;padding:0 14px;height:40px;cursor:pointer;flex:none}.line button:hover{color:var(--ink);background:#ffffff12}
+
+.top{display:flex;flex-wrap:wrap;gap:22px 40px;justify-content:space-between;align-items:end;margin-bottom:32px}.top>div:first-child{flex:1 1 420px}.top h2{margin-bottom:16px}.top p{margin:0}
+.frame{background:#0b0d14;border:1px solid var(--line);border-radius:10px;padding:14px}#tea{height:clamp(380px,62vh,600px)}.teas .small{margin:18px 0 0;max-width:88ch}
+.tabs{display:flex;gap:28px;overflow-x:auto;scrollbar-width:none;margin:32px 0 36px;border-bottom:1px solid var(--line)}
+[role=tab]{font:500 15px/1 inherit;font-family:inherit;color:var(--dim);background:none;border:0;border-bottom:1px solid transparent;padding:0;min-height:46px;cursor:pointer;flex:none}[role=tab]:hover{color:var(--text)}
+[role=tab][aria-selected=true]{color:var(--ink);border-color:var(--ink)}[role=tab]:focus-visible{outline-offset:-3px}
+.panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(24px,5vw,72px);align-items:start}.panel.alone{grid-template-columns:minmax(0,1fr)}.panel img{border:1px solid var(--line)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:clamp(28px,6vw,88px);align-items:start}.two h2{margin-bottom:20px}.two>:last-child>:last-child{margin-bottom:0}
+.sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 16px}.side>div{height:132px;background:#101214;border:1px solid var(--line);border-radius:8px;overflow:hidden;padding:12px}.side h3{margin:0 0 10px;font-size:13px;font-weight:500;color:var(--text)}.side p{margin:12px 0 0;font-size:13px}.side output{display:block;color:var(--ink);font-size:17px;white-space:nowrap}
+
+.walls{padding-inline:0;padding-bottom:0}.walls .in{padding:0 var(--side)}
+#wall{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;background:#1b1d22;border-block:1px solid #1b1d22}#wall>div{height:clamp(110px,14vw,190px);background:#0b0c10;overflow:hidden;padding:8px}
+.walls .live{margin:0;padding:16px var(--side) clamp(56px,7vw,96px)}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(36px,6vw,88px);margin-top:40px}.nums h3{margin:0 0 18px;font-weight:500;color:var(--text);font-size:15px}.nums .small{margin:20px 0 0}
+.bar{display:grid;grid-template-columns:9em minmax(0,1fr) 5.4em;gap:14px;align-items:center;margin:12px 0;font-size:14px;color:var(--dim)}.bar i{height:6px;background:#3a3e48;border-radius:1px}.bar b{font-weight:400;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.own{color:var(--ink)}.own i{background:var(--ember)}
+.asks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(36px,6vw,88px);margin-top:36px}.asks>div{padding:24px 0 28px;border-top:1px solid var(--line)}.asks h3{margin:0 0 8px}.asks p{margin:0;font-size:15px}
+footer{padding:28px var(--side) 48px;border-top:1px solid var(--line);font-size:13px;color:var(--dim);display:flex;flex-wrap:wrap;gap:8px 24px}footer span{margin-right:auto}footer a{color:var(--text);text-decoration:none}footer a:hover{color:var(--ink)}
+
+@media(max-width:800px){
+.panel,.two,.nums,.asks{grid-template-columns:minmax(0,1fr)}.two{gap:28px}.bar{grid-template-columns:8em minmax(0,1fr) 5em}
+header{padding-top:14px}header{column-gap:20px}header a:nth-child(2),header a:nth-child(4),header a:nth-child(5){display:none}
+.over{bottom:26px}.over h1{margin-bottom:14px}.over #live{margin-bottom:12px}.scenes{right:auto;left:var(--side);top:60px;bottom:auto}.scenes button{padding:0 11px}
+.tabs{gap:24px}#wall{grid-template-columns:repeat(4,minmax(0,1fr))}#wall>div{height:96px;padding:4px}.frame{padding:8px}#tea{height:430px}.sides{gap:20px 10px}.side>div{padding:8px}
+}
