@@ -128,6 +128,8 @@ for (const button of chosen) {
 new IntersectionObserver((all) => (seen = all.at(-1)!.isIntersecting)).observe(host)
 /** What a picture takes, in milliseconds, and the scene that was drawn last. */
 let cost = 0, last = '' // prettier-ignore
+/** The first pictures take long on any phone, as nothing is compiled well yet. They say nothing about the machine. */
+let early = 12
 let before = performance.now(), drawn = 0 // prettier-ignore
 function next(now: number): void {
   requestAnimationFrame(next)
@@ -149,7 +151,8 @@ function next(now: number): void {
   if (last === scene) cost += (took - cost) * 0.2
   else last = scene
   if (cost > 12) drawn = performance.now()
-  if (!shows || cost < 45) return
+  if (early && !--early) cost = 0
+  if (!shows || early || cost < 45) return
   // Still too slow: a picture that stands still, but for the changes of scene and a drag.
   if (shows.coarse) {
     if (weak && !asked) move(false)

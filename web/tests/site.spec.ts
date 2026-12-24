@@ -114,3 +114,19 @@ test('where the browser takes WebGL back, the picture goes on without', async ({
   const first = await picture()
   await expect.poll(async () => (await picture()) !== first).toBe(true)
 })
+
+test('first pictures that take long do not stop the motion', async ({ page }) => {
+  await page.addInitScript(() => {
+    const read = WebGL2RenderingContext.prototype.readPixels as (...all: unknown[]) => void
+    let first = 8
+    WebGL2RenderingContext.prototype.readPixels = function (this: WebGL2RenderingContext, ...all: unknown[]) {
+      const start = performance.now()
+      if (first && first--) while (performance.now() - start < 180);
+      read.apply(this, all)
+    }
+  })
+  await page.goto('/site.html')
+  // After those it is as quick as ever.
+  await expect(page.locator('#live')).toHaveText(/ [1-9]\d a second/, { timeout: 15000 })
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+})
