@@ -14,7 +14,7 @@ homepage = "https://midagedev.github.io/yeoul/"
 readme = "README.md"
 keywords = ["terminal", "terminal-emulator", "vt100", "ansi", "parser"]
 categories = ["command-line-interface", "parser-implementations", "emulators"]
-include = ["/src", "/examples", "/README.md", "/README.ko.md", "/LICENSE", "/LICENSE-UNICODE", "/tests/grapheme_breaks.txt"]
+include = ["/src", "/examples/*.rs", "/README.md", "/README.ko.md", "/LICENSE", "/LICENSE-UNICODE", "/tests/grapheme_breaks.txt"]
 license = "MIT AND Unicode-3.0"
 repository = "https://github.com/midagedev/yeoul"
 

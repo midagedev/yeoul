@@ -1,0 +1,15 @@
+# Not in the workspace: the engine has no dependencies, and this has many.
+[workspace]
+
+[package]
+name = "yeoul-tauri-example"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+portable-pty = "0.9"
+tauri = "2.13"

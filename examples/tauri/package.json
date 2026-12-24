@@ -1,0 +1,16 @@
+{
+  "name": "yeoul-tauri-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "page": "esbuild page/main.ts --bundle --format=esm --target=es2022 --minify --outfile=dist/main.js && cp page/index.html dist/",
+    "start": "npm run page && cargo run --release --manifest-path src-tauri/Cargo.toml"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "yeoul": "file:../../web/out/npm"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "productName": "yeoul-example",
+  "identifier": "io.github.midagedev.yeoul.example",
+  "build": { "frontendDist": "../dist" },
+  "app": {
+    "windows": [{ "title": "yeoul", "width": 900, "height": 560 }],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": { "active": false }
+}
