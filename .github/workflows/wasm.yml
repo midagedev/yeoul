@@ -90,8 +90,16 @@ jobs:
           node tools/build.mjs
           npx playwright install --with-deps chromium firefox webkit
           npm test
-          mkdir ../site && cp package/llms.txt out/korean.html out/korean.js out/xterm.css out/card.png out/ko.html out/robots.txt out/sitemap.xml out/site.js out/tea.worker.js out/main.js out/yeoul.wasm out/yeoul-rustc.wasm ../site/
+          mkdir ../site && cp package/llms.txt out/korean.html out/korean.js out/xterm.css out/card.png out/ko.html out/robots.txt out/sitemap.xml out/indexnow.txt out/site.js out/tea.worker.js out/main.js out/yeoul.wasm out/yeoul-rustc.wasm ../site/
           cp out/site.html ../site/index.html && cp out/index.html ../site/demo.html && cp -R out/tea ../site/tea
+      # Cloudflare counts the visits, without cookies: only of the site itself, not of the tests or a fork. The number is public, as in any page.
+      - if: vars.CLOUDFLARE_BEACON
+        env:
+          BEACON: ${{ vars.CLOUDFLARE_BEACON }}
+        run: |
+          for page in site/*.html; do
+            printf '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='"'"'{"token": "%s"}'"'"'></script>\n' "$BEACON" >> "$page"
+          done
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:

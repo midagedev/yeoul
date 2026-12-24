@@ -103,6 +103,8 @@ for (const button of chosen) {
 
 let seen = true
 new IntersectionObserver(([entry]) => (seen = entry!.isIntersecting)).observe(host)
+/** What a picture takes, in milliseconds, and the scene that was drawn last. */
+let cost = 0, last = '' // prettier-ignore
 let before = performance.now(), drawn = 0 // prettier-ignore
 function next(now: number): void {
   requestAnimationFrame(next)
@@ -113,9 +115,21 @@ function next(now: number): void {
   const world = shows?.worlds[scene]
   if (world && !grabbed && seconds - idle > 1.5) world.turn += passed * world.spin
   if (shows && !grabbed && !coming && seconds - since > 14) show(names[(names.indexOf(scene) + 1) % names.length]!)
-  if (now - drawn < 30) return
+  // Where that is slow, most of the time is left for the reader.
+  if (now - drawn < Math.max(30, cost * 4)) return
   drawn = now
+  const start = performance.now()
   draw()
+  const took = performance.now() - start
+  // The first picture of a scene also compiles its shader.
+  if (last === scene) cost += (took - cost) * 0.2
+  else last = scene
+  if (cost > 12) drawn = performance.now()
+  if (shows && !shows.coarse && cost > 45) {
+    shows.coarse = true
+    cost = 0
+    fit()
+  }
 }
 if (!still) requestAnimationFrame(next)
 

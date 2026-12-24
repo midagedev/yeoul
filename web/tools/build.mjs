@@ -45,6 +45,8 @@ for (const name of ['site', 'ko']) {
   writeFileSync(`${out}/${name}.html`, html.replace('<!-- structured data -->', () => `<script type="application/ld+json">${json}</script>`))
 }
 cpSync(`${web}/demo/robots.txt`, `${out}/robots.txt`)
+// A public key, by which https://www.indexnow.org knows that who tells of a change has the site.
+cpSync(`${web}/demo/indexnow.txt`, `${out}/indexnow.txt`)
 cpSync(`${web}/demo/sitemap.xml`, `${out}/sitemap.xml`)
 // The npm package, and a page for its tests.
 await import('./pack.mjs')

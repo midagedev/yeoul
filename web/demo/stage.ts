@@ -183,7 +183,8 @@ function shader(code: string, first: { tilt: number; lean: [number, number]; spi
   } // prettier-ignore
 }
 
-export type Stage = { worlds: Record<string, World>; size(cols: number, rows: number, aspect: number): void; paint(name: string, seconds: number): Uint8Array }
+/** `coarse`: a quarter of the pixels, for machines without a GPU. */
+export type Stage = { coarse: boolean;  worlds: Record<string, World>; size(cols: number, rows: number, aspect: number): void; paint(name: string, seconds: number): Uint8Array }
 
 /** Null if there is no WebGL. */
 export function stage(): Stage | null {
@@ -201,13 +202,20 @@ export function stage(): Stage | null {
     gorge: shader(GORGE, { tilt: 0, lean: [-0.25, 1.6], spin: 0 }, (x, y) => [x, 1 - y]),
     peaks: island(),
   }
+  // Browsers say so if they draw WebGL with the processor.
+  const probe = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true })
+  probe?.getExtension('WEBGL_lose_context')?.loseContext()
   let target = new WebGLRenderTarget(2, 2)
   let pixels = new Uint8Array(16)
+  let few = pixels
   return {
     worlds,
+    coarse: !probe,
     size(cols, rows, aspect) {
       target.dispose()
-      target = new WebGLRenderTarget(cols * 2, rows * 4)
+      const less = this.coarse ? 2 : 1
+      target = new WebGLRenderTarget((cols * 2) / less, (rows * 4) / less)
+      few = new Uint8Array(this.coarse ? cols * rows * 8 : 0)
       pixels = new Uint8Array(cols * rows * 32)
       for (const world of Object.values(worlds)) world.size(aspect)
     },
@@ -216,7 +224,12 @@ export function stage(): Stage | null {
       world.step(seconds)
       renderer.setRenderTarget(target)
       renderer.render(world.scene, world.camera)
-      renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, pixels)
+      renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, few.length ? few : pixels)
+      if (few.length) {
+        const [from, to] = [new Uint32Array(few.buffer), new Uint32Array(pixels.buffer)]
+        const across = target.width * 2
+        for (let at = 0; at < to.length; at++) to[at] = from[((at / across) >> 1) * target.width + ((at % across) >> 1)]!
+      }
       return pixels
     },
   }
