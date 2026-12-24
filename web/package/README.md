@@ -80,7 +80,7 @@ pty.onOutput((bytes) => link.output(bytes))
 - Stop reading from the program when too much hasn't been acknowledged, such as 1 MiB, and go on when it was. Otherwise `yes` fills
   the memory with messages.
 
-[A whole example for Tauri](https://github.com/midagedev/yeoul/tree/main/examples/tauri) does all three.
+Whole examples do all three: [for Electron](https://github.com/midagedev/yeoul/tree/main/examples/electron), [for Tauri](https://github.com/midagedev/yeoul/tree/main/examples/tauri).
 
 A content security policy has to allow WebAssembly: `script-src 'self' 'wasm-unsafe-eval'`.
 

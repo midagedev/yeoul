@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- 'wasm-unsafe-eval' is for WebAssembly only. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:">
+<title>yeoul</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #101214 }
+  #terminal { position: fixed; inset: 6px }
+</style>
+<div id="terminal"></div>
+<script type="module" src="page.js"></script>

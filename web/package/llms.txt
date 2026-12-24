@@ -35,6 +35,7 @@ React: `import { Terminal } from 'yeoul/react'`. Svelte: `import { terminal } fr
 - [Korean input in Safari, WKWebView and Tauri](https://midagedev.github.io/yeoul/korean.html): why web terminals lose letters, a replay in
   xterm.js and yeoul, and how to handle it
 - [README](https://github.com/midagedev/yeoul/blob/main/web/package/README.md): options, wrappers, moving from xterm.js, measurements
+- [A whole Electron app](https://github.com/midagedev/yeoul/tree/main/examples/electron)
 - [A whole Tauri app](https://github.com/midagedev/yeoul/tree/main/examples/tauri)
 - [How the engine compares](https://github.com/midagedev/yeoul#how-it-compares) with alacritty_terminal and libghostty-vt
 - [What is proved about it, and under which assumptions](https://github.com/midagedev/yeoul/blob/main/docs/proofs.md)
