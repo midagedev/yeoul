@@ -1,0 +1,40 @@
+# yeoul for Android
+
+A terminal view in Kotlin over a Rust engine, for SSH clients and what else shows a terminal. From Android 7 on, for arm64, arm and x86-64.
+
+```kotlin
+val terminal = Terminal()
+terminal.onData = { bytes -> session.write(bytes) }              // keys, pastes, and answers to the program
+terminal.onResize = { cols, rows -> session.resize(cols, rows) }
+terminalView.terminal = terminal
+// On the main thread, with bytes and not text:
+terminal.write(bytes)
+```
+
+With Compose:
+
+```kotlin
+AndroidView(factory = { TerminalView(it).apply { this.terminal = terminal } }, modifier = Modifier.fillMaxSize())
+```
+
+`terminal.close()` when it isn't needed any more.
+
+## Getting it
+
+It isn't on Maven Central yet. It is built with the NDK, Gradle 9.5 and [Rust](https://rustup.rs) with Android's targets:
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cd android && gradle :yeoul:assembleRelease    # yeoul/build/outputs/aar/yeoul-release.aar
+```
+
+## What works
+
+- Korean and other input methods: what is composed is shown at the cursor and sent once.
+- A finger scrolls, a long press selects, a tap brings the keyboard or opens a link. Keyboards and mice, also for programs that ask.
+- True colour, all underlines, wide characters, emoji.
+
+## What doesn't yet
+
+- Pictures, handles at the ends of a selection, and a shell on the device.
+- It is tested on an emulator with calls as keyboards make them, not by hand on a phone.

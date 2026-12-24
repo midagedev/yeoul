@@ -1,0 +1,45 @@
+# The library for Android: built, and tested on an emulator.
+name: android
+on:
+  push:
+    branches: [main]
+    paths: [android/**, native/**, src/**, web/binding/**, .github/workflows/android.yml]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 9.5.0 }
+      - run: gradle -q :yeoul:assembleRelease :yeoul:assembleDebugAndroidTest && unzip -l yeoul/build/outputs/aar/yeoul-release.aar
+        working-directory: android
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          working-directory: android
+          disable-animations: true
+          script: gradle :yeoul:connectedDebugAndroidTest
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: |
+            android/yeoul/build/outputs/aar/*.aar
+            android/yeoul/build/outputs/connected_android_test_additional_output
+      - if: failure()
+        run: find android/yeoul/build/outputs/androidTest-results -name '*.txt' -o -name '*.xml' | head -5 | xargs -r tail -c 4000
