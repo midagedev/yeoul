@@ -25,13 +25,16 @@ Call `terminal.dispose()` and `shell.hangUp()` when they aren't shown any more. 
 
 ## Getting it
 
-It isn't on pub.dev yet. In a clone of the repository the engine is built by the way, if [Rust](https://rustup.rs) is installed:
+It isn't on pub.dev yet, but on GitHub:
 
 ```yaml
 dependencies:
   yeoul:
-    path: ../yeoul/flutter
+    git: { url: https://github.com/midagedev/yeoul, path: flutter, ref: 0.2.0 }
 ```
+
+The engine comes built from the release, and its checksum is compared. In a clone of the repository it is built instead, with
+[Rust](https://rustup.rs).
 
 ## What works
 

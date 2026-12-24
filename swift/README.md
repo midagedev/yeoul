@@ -25,12 +25,15 @@ An app in the App Sandbox can't start a shell that sees the user's files, as wit
 
 ## Getting it
 
-There is no release of the package yet, so it is used from a clone, as a local package. The engine needs a Rust toolchain once:
+In Xcode with File > Add Package Dependencies and `https://github.com/midagedev/yeoul`, or in `Package.swift`:
 
-```sh
-bash native/tools/xcframework.sh    # or with `quick`, only for a Mac with Apple silicon
-swift run YeoulExample
+```swift
+dependencies: [.package(url: "https://github.com/midagedev/yeoul", from: "0.2.0")],
+targets: [.executableTarget(name: "App", dependencies: [.product(name: "Yeoul", package: "yeoul")])]
 ```
+
+The engine comes built, for macOS 14 on both processors and iOS 17. `swift run YeoulExample` in a clone opens a shell. To change the engine,
+`bash native/tools/xcframework.sh` builds it with [Rust](https://rustup.rs), and the package then takes that one.
 
 ## What works
 

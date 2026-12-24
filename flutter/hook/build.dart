@@ -1,4 +1,5 @@
-// Gives the engine to the app: built with cargo in a clone of the repository, and else the one of the release.
+// Gives the engine to the app: built with cargo in a clone of the repository, and else the one of the release. What pub clones for a git
+// dependency counts as the latter, so that apps need no Rust.
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
@@ -18,7 +19,8 @@ void main(List<String> arguments) async {
     final name = os.dylibFileName('yeoul_native');
     final native = Directory.fromUri(input.packageRoot.resolve('../native/'));
     final Uri file;
-    if (File.fromUri(native.uri.resolve('Cargo.toml')).existsSync()) {
+    final ofPub = RegExp(r'/git/yeoul-[0-9a-f]{40}/').hasMatch(input.packageRoot.path);
+    if (!ofPub && File.fromUri(native.uri.resolve('Cargo.toml')).existsSync()) {
       file = await _cargo(native, target, name, input.outputDirectoryShared, code);
       final sources = [native.uri.resolve('src/'), native.uri.resolve('../src/'), native.uri.resolve('../web/binding/src/')];
       for (final folder in sources) {

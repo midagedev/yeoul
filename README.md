@@ -36,8 +36,8 @@ It is version 0.1, and its interface will still change.
 | For | |
 |---|---|
 | Electron, Tauri, Wails, web pages, React, Svelte | [`npm install yeoul`](web/package/README.md) |
-| macOS apps in Swift, with a view for AppKit and SwiftUI | [`swift/`](swift/README.md), from a clone for now |
-| Flutter, for desktops and phones | [`flutter/`](flutter/README.md), from a clone for now |
+| macOS apps in Swift, with a view for AppKit and SwiftUI | [`swift/`](swift/README.md), a Swift package |
+| Flutter, for desktops and phones | [`flutter/`](flutter/README.md), from GitHub |
 | C, and all that can call it | [`native/`](native/README.md) |
 
 ## How it compares
