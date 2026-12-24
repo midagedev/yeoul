@@ -20,7 +20,7 @@ function receive(side: keyof typeof got, data: string, write: (text: string) => 
   write(data.replaceAll('\x7f', '\b \b').replaceAll('\r', '\r\n$ '))
 }
 
-const theirs = new Terminal({ ...options, cols: 30, rows: 4, theme: { background: '#101214', foreground: '#d8dbe2' } })
+const theirs = new Terminal({ ...options, cols: innerWidth < 500 ? 24 : 30, rows: 4, theme: { background: '#101214', foreground: '#d8dbe2' } })
 theirs.open(element('xterm'))
 theirs.onData((data) => receive('xterm', data, (text) => theirs.write(text)))
 theirs.write('$ ')

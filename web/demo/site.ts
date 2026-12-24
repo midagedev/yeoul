@@ -1,51 +1,105 @@
 // The first page of the site. Its stream is a program in a terminal: it draws with characters, and learns of the mouse as any program does.
 
 import { TerminalView, loadEngine } from '../view/src/index'
-import { water, type Touch } from './water'
+import { matcher, printer } from './glyphs'
+import { peaks, type Touch } from './peaks'
+import { stage } from './stage'
+import { korean, tea, wall } from './live'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 const host = $('stream')
 
+const font = 'Menlo, "DejaVu Sans Mono", Consolas, monospace'
 const module = await loadEngine(new URL('yeoul.wasm', import.meta.url))
+const report = $('report')
+const shows = stage()
+const names = Object.keys(shows?.worlds ?? {})
+let scene = names[0] ?? ''
+let since = 0
+/** The scene that comes, and when it was asked for. */
+let coming: { name: string; at: number } | null = null
+/** Without WebGL: the same peaks as a flat picture. */
+let flat = peaks(2, 1)
 let touches: Touch[] = []
-let seconds = 0
+let seconds = 6
+let grabbed: { col: number; row: number; turn: number; tilt: number } | null = null
+let idle = 0
 const view = new TerminalView(
   module,
-  { fontFamily: 'Menlo, "DejaVu Sans Mono", Consolas, monospace', fontSize: 11, scrollback: 0, theme: { background: '#091118' }, label: 'A stream drawn in a terminal' },
+  { fontFamily: font, fontSize: 10, scrollback: 0, theme: { background: '#040a18' }, label: 'A small world of mountains and water, drawn with characters in a terminal' },
   {
     data(text) {
-      // What a program gets for the mouse: ESC [ < button ; column ; row M.
-      for (const [, button, col, row] of text.matchAll(/\x1b\[<(\d+);(\d+);(\d+)M/g)) {
-        const last = touches.at(-1)
-        const here = { col: Number(col), row: Number(row), at: seconds }
-        if (Number(button) >= 32 && last && Math.hypot(last.col - here.col, (last.row - here.row) * 2) < 9) continue
-        touches = [...touches.slice(-7), here]
-        report.textContent = `ESC [ < ${button} ; ${col} ; ${row} M`
+      // What a program gets for the mouse: ESC [ < button ; column ; row, and M, or m for a button that is let go.
+      for (const [, button, col, row, end] of text.matchAll(/\x1b\[<(\d+);(\d+);(\d+)([Mm])/g)) {
+        report.textContent = `ESC [ < ${button} ; ${col} ; ${row} ${end}`
+        const here = { col: Number(col), row: Number(row) }
+        if (!shows) {
+          const last = touches.at(-1)
+          if (!last || seconds - last.at > 0.15) touches = [...touches.slice(-7), { ...here, at: seconds }]
+          continue
+        }
+        const world = shows.worlds[scene]!
+        if (end === 'm') grabbed = null
+        else if (Number(button) === 0) {
+          grabbed = { ...here, turn: world.turn, tilt: world.tilt }
+          world.touch(here.col / view.cols, here.row / view.rows)
+        } else if (grabbed) {
+          world.turn = grabbed.turn + ((here.col - grabbed.col) / view.cols) * 5
+          world.tilt = Math.max(world.lean[0], Math.min(world.lean[1], grabbed.tilt + ((here.row - grabbed.row) / view.rows) * 1.6))
+          idle = since = seconds
+        } else if (Math.random() < 0.25) world.touch(here.col / view.cols, here.row / view.rows)
       }
     },
   },
 )
-const report = $('report')
 host.append(view.element)
 // The wheel is the page's.
 host.addEventListener('wheel', (event) => event.stopPropagation(), { capture: true })
 
-let frame = water(2, 1)
+const table = matcher(font)
+let print = printer(2, 1, table)
 function fit(): void {
-  // About as many columns on a phone as fit the name, and pixels large enough to see on a wide screen.
-  view.setFont({ fontSize: Math.max(6, Math.min(15, host.clientWidth / 88)) })
+  view.setFont({ fontSize: Math.max(7, Math.min(13, host.clientWidth / 145)) })
   view.fit()
-  frame = water(view.cols, view.rows)
-  view.write(`\x1b[?25l\x1b[?7l\x1b[?1003h\x1b[?1006h\x1b[2J`)
+  print = printer(view.cols, view.rows, table)
+  if (!shows) flat = peaks(view.cols, view.rows)
+  shows?.size(view.cols, view.rows, host.clientWidth / host.clientHeight)
+  view.write('\x1b[?25l\x1b[?7l\x1b[?1003h\x1b[?1006h\x1b[2J')
   draw()
 }
 function draw(): void {
-  touches = touches.filter((touch) => seconds - touch.at < 2.5)
-  view.write(`\x1b[?2026h\x1b[H${frame(seconds, touches)}\x1b[?2026l`)
+  if (!shows) return view.write(flat(seconds, touches))
+  let scatter = 0
+  if (coming) {
+    const age = (seconds - coming.at) / 0.9
+    if (age >= 0.5 && scene !== coming.name) {
+      scene = coming.name
+      since = seconds
+    }
+    scatter = Math.max(0, 1 - Math.abs(age - 0.5) * 2)
+    if (age >= 1) coming = null
+  }
+  view.write(print(shows.paint(scene, seconds), scatter))
 }
 new ResizeObserver(fit).observe(host)
 fit()
+
+const chosen = [...document.querySelectorAll<HTMLButtonElement>('[data-scene]')]
+function show(name: string): void {
+  if (name === scene && !coming) return
+  coming = { name, at: seconds }
+  for (const button of chosen) button.setAttribute('aria-pressed', String(button.dataset.scene === name))
+  if (still) {
+    scene = name
+    coming = null
+    draw()
+  }
+}
+for (const button of chosen) {
+  button.hidden = !shows
+  button.onclick = () => show(button.dataset.scene!)
+}
 
 let seen = true
 new IntersectionObserver(([entry]) => (seen = entry!.isIntersecting)).observe(host)
@@ -56,11 +110,18 @@ function next(now: number): void {
   before = now
   if (!seen || document.hidden) return
   seconds += passed
+  const world = shows?.worlds[scene]
+  if (world && !grabbed && seconds - idle > 1.5) world.turn += passed * world.spin
+  if (shows && !grabbed && !coming && seconds - since > 14) show(names[(names.indexOf(scene) + 1) % names.length]!)
   if (now - drawn < 30) return
   drawn = now
   draw()
 }
 if (!still) requestAnimationFrame(next)
+
+tea(module)
+wall(module, still)
+korean()
 
 // The platforms.
 const tabs = [...document.querySelectorAll<HTMLButtonElement>('[role=tab]')]

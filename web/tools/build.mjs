@@ -17,6 +17,8 @@ await build({ ...common, entryPoints: [`${web}/view/src/index.ts`], outfile: `${
 cpSync(`${web}/demo/index.html`, `${out}/index.html`)
 // The site's first page. Where it is published it is index.html, and the demo is demo.html.
 await build({ ...common, entryPoints: [`${web}/demo/site.ts`], outfile: `${out}/site.js` })
+// In its own folder, as an old kind of script.
+await build({ ...common, format: 'iife', entryPoints: [`${web}/demo/tea.worker.ts`], outfile: `${out}/tea.worker.js` })
 for (const name of ['site', 'ko']) {
   const html = readFileSync(`${web}/demo/${name}.html`, 'utf8')
   // The questions, for search engines too, from the page's own text. And what this is.
