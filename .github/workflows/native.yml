@@ -39,3 +39,10 @@ jobs:
       - run: swift test
       # The part without a view is for iOS too.
       - run: xcodebuild build -quiet -scheme Yeoul -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios"
+      # What a release has.
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: CYeoul.xcframework
+          path: native/out/CYeoul.xcframework.zip
+          if-no-files-found: error

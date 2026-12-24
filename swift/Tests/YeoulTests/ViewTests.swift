@@ -40,7 +40,8 @@ final class ViewTests: XCTestCase {
                 if zip(parts, [16, 8, 0]).allSatisfy({ abs($0 * 255 - CGFloat((rgb >> $1) & 0xff)) < 40 }) { found += 1 }
             }
         }
-        return found
+        // As on a screen with four pixels for each point.
+        return Int(CGFloat(found) * 4 / (scale * scale))
     }
 
     func testItFitsAndDraws() {
