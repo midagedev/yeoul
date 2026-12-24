@@ -8,10 +8,8 @@ import { finger } from './finger'
 import { korean, tea, wall } from './live'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-/** Who wants less motion gets pictures that stand still, until the button is pressed. So does who has a slow machine. */
+/** Who wants less motion gets pictures that stand still, until the button is pressed. */
 let moves = !matchMedia('(prefers-reduced-motion: reduce)').matches
-/** By the button, so that slowness doesn't change it. */
-let asked = false
 const host = $('stream')
 
 const font = 'Menlo, "DejaVu Sans Mono", Consolas, monospace'
@@ -22,8 +20,6 @@ let shows = stage(() => {
   for (const button of chosen) button.hidden = true
   fit()
 })
-/** A machine that draws WebGL with its processor. Others, and phones, may be slow, but never stand still for that. */
-const weak = !!shows?.coarse && !matchMedia('(pointer: coarse)').matches
 const names = Object.keys(shows?.worlds ?? {})
 let scene = names[0] ?? ''
 let since = 0
@@ -141,8 +137,8 @@ function next(now: number): void {
   const world = shows?.worlds[scene]
   if (world && !grabbed && seconds - idle > 1.5) world.turn += passed * world.spin
   if (shows && !grabbed && !coming && seconds - since > 14) show(names[(names.indexOf(scene) + 1) % names.length]!)
-  // Where that is slow, most of the time is left for the reader.
-  if (now - drawn < Math.max(30, cost * 4)) return
+  // Where that is slow, some of the time is left for the reader.
+  if (now - drawn < Math.max(30, Math.min(cost * 4, 60))) return
   drawn = now
   const start = performance.now()
   draw()
@@ -153,11 +149,8 @@ function next(now: number): void {
   if (cost > 12) drawn = performance.now()
   if (early && !--early) cost = 0
   if (!shows || early || cost < 45) return
-  // Still too slow: a picture that stands still, but for the changes of scene and a drag.
-  if (shows.coarse) {
-    if (weak && !asked) move(false)
-    return
-  }
+  // Fewer pixels, once. It never stops for being slow.
+  if (shows.coarse) return
   shows.coarse = true
   cost = 0
   fit()
@@ -172,10 +165,7 @@ function move(on: boolean): void {
   motion.textContent = on ? '❚❚' : `▶\ufe0e ${motion.dataset.play}`
   motion.setAttribute('aria-label', (on ? motion.dataset.pause : motion.dataset.play)!)
 }
-motion.onclick = () => {
-  asked = true
-  move(!moves)
-}
+motion.onclick = () => move(!moves)
 move(moves)
 
 tea(module)
