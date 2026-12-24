@@ -1,0 +1,122 @@
+-- Lemmas about what is added to the end of a list.
+mod Ends where
+
+from Prim.Native.Nat use bit_or, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
+from Rattle.yeoul.crate.proofs.Kept use join_all, join_none, stored_same
+from Rattle.yeoul.crate.proofs.Rows use rising_less, rising_start, rising_wider
+from Rattle.yeoul.specs use Adds, Extends, IsOf, KeptRuns, Rising, Stored, added, in_blocks, start, stored
+from Rattle.yeoul.types use packed-Block as Block, packed-Entry as Entry, packed-History as History, packed-Run as Run, row-Line as Line
+from native.Bits use bit_or-eq-zero_iff
+from native.List use drop, drop_left, get_elem?, length, length-append, length-take, replicate, take, take-append, take-append-drop, take-append_of_le, take-take, take_left, take_of_length-le
+from std.Bool use false
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+pub extends_self : {A : Type 0} (list : List A) → Extends list list
+unfolding Extends
+extends_self list = take_of_length-le list {i = length list} omega
+
+pub extends_length : {A : Type 0} (one other : List A) → Extends one other → length one ≤ length other
+unfolding Extends
+extends_length one other is = grind (length-take (length one) other)
+
+pub extends_more : {A : Type 0} (one other more : List A) → Extends one other → Extends one (other ++ more)
+unfolding Extends
+extends_more one other more is = grind (take-append_of_le (length one) other more (extends_length one other is))
+
+pub extends_joined : {A : Type 0} (one more : List A) → Extends one (one ++ more)
+unfolding Extends
+extends_joined one more = take_left one more
+
+-- `append` copies whole blocks of 16 bytes, and then the last 16 bytes over what the blocks brought of them.
+pub overlapped : (out text whole cut last all : List ℕ) (many end : ℕ) → 16 ≤ length text → length text ≤ many + 16 → many ≤ length text
+    → end ≡ length out + length text → whole ≡ out ++ take many text → cut ≡ take (end - 16) whole → last ≡ drop (length text - 16) text
+    → all ≡ cut ++ last → all ≡ out ++ text
+overlapped out text whole cut last all many end long near few is wholes cuts lasts alls =
+    let first : cut ≡ out ++ take (length text - 16) text = grind_qf
+        (take-append (end - 16) out (take many text), take_of_length-le out {i = end - 16} omega, take-take (length text - 16) many text) in
+    grind_qf (join_all out (take (length text - 16) text) (drop (length text - 16) text), take-append-drop (length text - 16) text)
+
+pub spaces_more : (all text more : List ℕ) (count next : ℕ) → text ≡ more ++ (32 ∷ []) → all ≡ text ++ replicate count 32 → next ≡ suc count
+    → all ≡ more ++ replicate next 32
+unfolding replicate
+spaces_more all text more count next ends is one = grind_qf (join_all more (32 ∷ []) (replicate count 32))
+
+pub no_spaces : (all : List ℕ) (count : ℕ) → count ≡ 0 → all ≡ all ++ replicate count 32
+unfolding replicate
+no_spaces all count is = grind_qf (join_none all)
+
+-- The rows stay the same when something is added for the next one.
+pub kept_extended : (full : List Block) (text text' : List ℕ) (runs runs' : List Run) (rows : List Entry) (gone : ℕ)
+    → Rising (λ row. row.text) 0 rows (length text) → Rising (λ row. row.runs) 0 rows (length runs) → Extends text text' → Extends runs runs'
+    → drop gone (in_blocks full ++ stored text' runs' 0 0 rows) ≡ drop gone (in_blocks full ++ stored text runs 0 0 rows)
+unfolding Extends
+kept_extended full text text' runs runs' rows gone rising rising' is is' = grind_qf
+    (stored_same text text' runs runs' 0 0 (length text) (length runs) rows rising rising'
+      (grind_qf (take_of_length-le text {i = length text} omega)) (grind_qf (take_of_length-le runs {i = length runs} omega)))
+
+pub adds_one : (before after : List Stored) (it : Stored) → after ≡ before ++ (it ∷ []) → Adds before after
+unfolding Extends
+adds_one before after it is = (grind_qf (length-append before (it ∷ [])) , grind_qf (take_left before (it ∷ [])))
+
+elem_last : {A : Type 0} (list : List A) (it : A) → get_elem? (list ++ (it ∷ [])) (length list) ≡ some it
+elem_last [] it = refl
+elem_last (x ∷ list) it = grind_qf (elem_last list it)
+
+pub join_empty : {A : Type 0} (one other : List A) → length other ≡ 0 → one ≡ one ++ other
+join_empty one [] is = grind_qf (join_none one)
+join_empty one (x ∷ other) is = grind_qf
+
+-- What `push` adds is the row.
+pub pushed_row : (line : Line) (old new : List Stored) (it : History) (text more : List ℕ) (runs more' : List Run)
+    → new ≡ old ++ (added it line.wrapped line.pushed_wide false ∷ [])
+    → it.text ≡ text ++ more → it.runs ≡ runs ++ more'
+    → start (λ row. row.text) 0 it.rows (length it.rows) ≡ length text → start (λ row. row.runs) 0 it.rows (length it.rows) ≡ length runs
+    → line.text ≡ more ++ replicate (length line.text - length more) 32 → KeptRuns more' line.runs
+    → IsOf line (get_elem? new (length old))
+unfolding IsOf
+pushed_row line old new it text more runs more' is texts runss at at' text-is runs-is =
+    let first : drop (start (λ row. row.text) 0 it.rows (length it.rows)) it.text ≡ more = grind_qf (drop_left text more) in
+    let second : drop (start (λ row. row.runs) 0 it.rows (length it.rows)) it.runs ≡ more' = grind_qf (drop_left runs more') in
+    let there : get_elem? new (length old) ≡ some (added it line.wrapped line.pushed_wide false) =
+      grind_qf (elem_last old (added it line.wrapped line.pushed_wide false)) in
+    rw (there, first, second) (text-is , runs-is , refl , refl , refl)
+
+pub all_runs : (runs : List Run) → KeptRuns runs runs
+unfolding KeptRuns
+all_runs runs = (extends_self runs , inl refl)
+
+pub but_last : (runs kept : List Run) (last : Run) → runs ≡ kept ++ (last ∷ []) → last.style ≡ 0 ∷ 0 ∷ 0 ∷ 0 ∷ [] → KeptRuns kept runs
+unfolding KeptRuns
+but_last runs kept last is plain =
+    (rw (is) (extends_joined kept (last ∷ [])) , inr (grind_qf (length-append kept (last ∷ [])) , λ it at. grind_qf (elem_last kept last)))
+
+pub four_zeros : (list : List ℕ) (a b c d : ℕ) → length list ≡ 4 → get_elem? list 0 ≡ some a → get_elem? list 1 ≡ some b → get_elem? list 2 ≡ some c
+    → get_elem? list 3 ≡ some d → bit_or (bit_or (bit_or a b) c) d ≡ 0 → list ≡ 0 ∷ 0 ∷ 0 ∷ 0 ∷ []
+four_zeros (w ∷ x ∷ y ∷ z ∷ []) a b c d four is is' is'' is''' zeros =
+    grind_qf (bit_or-eq-zero_iff (bit_or (bit_or a b) c) d, bit_or-eq-zero_iff (bit_or a b) c, bit_or-eq-zero_iff a b)
+four_zeros [] a b c d four _ _ _ _ _ = grind_qf
+four_zeros (w ∷ []) a b c d four _ _ _ _ _ = grind_qf
+four_zeros (w ∷ x ∷ []) a b c d four _ _ _ _ _ = grind_qf
+four_zeros (w ∷ x ∷ y ∷ []) a b c d four _ _ _ _ _ = grind_qf
+four_zeros (w ∷ x ∷ y ∷ z ∷ v ∷ list) a b c d four _ _ _ _ _ = grind_qf
+
+-- Where the next row would start.
+pub start_last : (end : Entry → ℕ) (low : ℕ) (list : List Entry) (it : Entry) → start end low (list ++ (it ∷ [])) (length (list ++ (it ∷ []))) ≡ end it
+start_last end low [] it = refl
+start_last end low (x ∷ list) it = start_last end (end x) list it
+
+pub tight_cut : {B : Type 0} (end : Entry → ℕ) (list less : List Entry) (text cut : List B) (count at : ℕ)
+    → Rising end 0 list (length text) → less ≡ take count list → at ≡ start end 0 less (length less) → cut ≡ take at text
+    → start end 0 less (length less) ≡ length cut
+tight_cut end list less text cut count at is fewer here cuts =
+    let fits : Rising end 0 less (length text) = grind_qf (rising_wider end 0 (take count list) (start end 0 list count) (length text)
+      (rising_less end 0 list (length text) count is) (rising_start end 0 list (length text) count is)) in
+    let small : at ≤ length text = grind_qf (rising_start end 0 less (length text) (length less) fits) in
+    grind_qf (length-take at text)
+
+pub fewer_runs : (kept runs : List Run) → KeptRuns kept runs → length kept ≤ length runs
+unfolding KeptRuns
+fewer_runs kept runs (is , _) = extends_length kept runs is

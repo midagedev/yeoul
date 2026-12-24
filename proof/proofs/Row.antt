@@ -2,6 +2,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Row {𝓁} ⦃this_target : ThisTarget⦄ where
 
+from Rattle.yeoul.crate.proofs.Ends use all_runs, but_last, extends_joined, extends_more, extends_self
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.yeoul.crate.proofs.Halves use
     at_inside, cut_col, cut_col_clear, cut_col_there, drop_front, halves, halves_any, halves_append, halves_first, halves_last,
@@ -99,3 +100,15 @@ row-impl-Line-set_width-invariant_of-self-2 known = grind (auto, lengths, halves
 
 pub row-impl-Line-from_cells-invariant_of-line : needs.row-impl-Line-from_cells-invariant_of-line-goal
 row-impl-Line-from_cells-invariant_of-line known = grind (auto, lengths, halves_padded, nothing_in)
+
+pub row-impl-Line-push_bytes-loop-col-init : needs.row-impl-Line-push_bytes-loop-col-init-goal
+row-impl-Line-push_bytes-loop-col-init known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+
+pub row-impl-Line-push_bytes-loop-marks-init : needs.row-impl-Line-push_bytes-loop-marks-init-goal
+row-impl-Line-push_bytes-loop-marks-init known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+
+pub row-impl-Line-push_bytes-loop-marks-preserved : needs.row-impl-Line-push_bytes-loop-marks-preserved-goal
+row-impl-Line-push_bytes-loop-marks-preserved known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+
+pub row-impl-Line-kept_runs-returns : needs.row-impl-Line-kept_runs-returns-goal
+row-impl-Line-kept_runs-returns known = grind (auto, lengths, all_runs, but_last)

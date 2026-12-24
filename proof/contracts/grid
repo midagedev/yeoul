@@ -1,6 +1,7 @@
 -- The library's `Debug for VecDeque` doesn't say that it ends.
 pub struct Grid
     without Debug
+    ghost tight: { specs.Tight history },
 
 impl Clone for Grid
     ghost is_clone = { specs.IsCopy };

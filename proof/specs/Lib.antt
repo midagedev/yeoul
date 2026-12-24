@@ -14,6 +14,11 @@ from Rattle.yeoul.types use
     grid-Cursor as Cursor,
     grid-Grid as Grid,
     image-ImageFormat as Format,
+    packed-Block as Block,
+    packed-Entry as Entry,
+    packed-History as History,
+    packed-Packed as Packed,
+    packed-Run as Run,
     read-Styles as Styles,
     reflow-Rows as Rows,
     row-Line as Line,
@@ -47,10 +52,14 @@ from std.List use
     [],
     ◌++◌,
     ◌∷◌
+from std.Logic use
+    ◌⊎◌
 from std.Option use
     Option,
     none,
     some
+
+from Rattle.core.specs.Text.Utf8 use encode
 
 -- An iterator gives only so many items.
 pub from Rattle.core.specs.Traits.Iterator.Ending use IsFinite
@@ -69,6 +78,82 @@ start end low (x ∷ rest) (suc index) = start end (end x) rest index
 -- How many rows there are in full blocks and in the last one, without those that are gone.
 abbrev pub rows : {A B : Type 0} → List A → List B → (gone : ℕ) → ℕ
 rows full last gone = length full * 64 + length last - gone
+
+-- Something is added at the end, and nothing else is changed.
+unfoldable pub Extends : {A : Type 0} (one other : List A) → Type 0
+Extends one other = take (length one) other ≡ one
+
+unfoldable pub KeptRuns : (kept runs : List Run) → Type 0
+KeptRuns kept runs = Extends kept runs × ((length runs ≡ length kept)
+    ⊎ ((length runs ≡ length kept + 1) × ((it : Run) → get_elem? runs (length kept) ≡ some it → it.style ≡ 0 ∷ 0 ∷ 0 ∷ 0 ∷ [])))
+
+-- A row as the scrollback keeps it: its text, its runs, whether it is wrapped, whether a wide character didn't fit at its end,
+-- and whether it has marked cells.
+abbrev pub Stored : Type 0
+Stored = List ℕ × List Run × Bool × Bool × Bool
+
+abbrev pub between : {A : Type 0} → List A → (start end : ℕ) → List A
+between list start end = drop start (take end list)
+
+abbrev pub stored_row : (text : List ℕ) (runs : List Run) (at_text at_runs : ℕ) → Entry → Stored
+stored_row text runs at_text at_runs it =
+    (between text at_text it.text , between runs at_runs it.runs , it.wrapped , it.pushed_wide , it.clusters)
+
+-- The rows of a block, the first of which starts at these places.
+unfoldable pub stored : (text : List ℕ) (runs : List Run) (at_text at_runs : ℕ) → List Entry → List Stored
+stored text runs at_text at_runs [] = []
+stored text runs at_text at_runs (it ∷ rest) =
+    stored_row text runs at_text at_runs it ∷ stored text runs it.text it.runs rest
+
+unfoldable pub in_blocks : List Block → List Stored
+in_blocks [] = []
+in_blocks (it ∷ rest) = stored it.text it.runs 0 0 it.rows ++ in_blocks rest
+
+unfoldable pub AreFull : List Block → Type 0
+AreFull [] = ⊤
+AreFull (it ∷ rest) = (length it.rows ≡ 64) × AreFull rest
+
+-- All rows of the scrollback, from the oldest one.
+abbrev pub kept : History → List Stored
+kept it = drop it.gone (in_blocks it.full ++ stored it.text it.runs 0 0 it.rows)
+
+abbrev pub as_stored : Packed → Stored
+as_stored it = (it.text.now , it.runs.now , it.wrapped , it.pushed_wide , it.clusters)
+
+-- The last block has no text and no runs but those of its rows.
+unfoldable pub Tight : History → Type 0
+Tight it = (start (λ row. row.text) 0 it.rows (length it.rows) ≡ length it.text)
+    × (start (λ row. row.runs) 0 it.rows (length it.rows) ≡ length it.runs)
+
+-- There is one row more at the end, and the others are as they were.
+abbrev pub Adds : (before after : List Stored) → Type 0
+Adds before after = (length after ≡ length before + 1) × Extends before after
+
+-- A row is what a line in its text form has: its text without the spaces at the end, and its runs without a last one in the
+-- default style.
+unfoldable pub IsOf : Line → Option Stored → Type 0
+IsOf line none = ⊥
+IsOf line (some (text , runs , wrapped , pushed_wide , clusters)) =
+    (line.text ≡ text ++ replicate (length line.text - length text) 32) × KeptRuns runs line.runs
+      × (wrapped ≡ line.wrapped) × (pushed_wide ≡ line.pushed_wide) × (clusters ≡ false)
+
+abbrev pub HasRow : List Stored → (index : ℕ) → Stored → Type 0
+HasRow list index row = get_elem? list index ≡ some row
+
+abbrev pub row_at : List Stored → (index : ℕ) → Option Stored
+row_at list index = get_elem? list index
+
+abbrev pub without_first : List Stored → List Stored
+without_first list = drop 1 list
+
+abbrev pub without_last : List Stored → List Stored
+without_last list = take (length list - 1) list
+
+-- What the last block has after its last row.
+abbrev pub added : History → (wrapped pushed_wide clusters : Bool) → Stored
+added it wrapped pushed_wide clusters =
+    (drop (start (λ row. row.text) 0 it.rows (length it.rows)) it.text , drop (start (λ row. row.runs) 0 it.rows (length it.rows)) it.runs ,
+      wrapped , pushed_wide , clusters)
 
 -- A row is taken if there is one.
 abbrev pub Takes : {A : Type 0} → Option A → (before after : ℕ) → Type 0
@@ -110,6 +195,9 @@ padded cols list = take cols list ++ replicate (cols - length list) 32
 
 abbrev pub joined : (one other : List ℕ) → List ℕ
 joined one other = one ++ other
+
+abbrev pub encoded : (ch : ℕ) → List ℕ
+encoded ch = encode ch
 
 -- The cells once spaces have come in from one end.
 abbrev pub shifted_right : (count : ℕ) → List ℕ → List ℕ

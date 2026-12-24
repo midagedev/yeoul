@@ -3,9 +3,12 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub mod Huffman
 pub mod Copies
+pub mod Ends
+pub mod Fresh
 pub mod Halves
 pub mod Image
 pub mod Inflate
+pub mod Kept
 pub mod Lists
 pub mod Packed
 pub mod Reflow

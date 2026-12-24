@@ -9,6 +9,7 @@ fn text_len(row: &Line) -> usize
 pub(crate) struct Rows
     ghost small: { (2 ≤ cols) × (cols < 2 ^ 31) },
     ghost wide: { specs.Wide cols screen },
+    ghost tight: { specs.Tight history },
 
 fn take(&mut self) -> Option<Line>
     ensures same { self.new.cols ≡ self.old.cols }

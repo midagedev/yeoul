@@ -126,3 +126,11 @@ row@@        self.clusters |= part.clusters;@@
 row@@cells.rotate_left(count);@@cells.rotate_right(count);
 reflow@@(end - 1, true)@@(end, true)
 reflow@@self.clusters |= row.clusters;@@
+# These change what a row of the scrollback has, or which one goes.
+packed@@text: &text[first..entry.text as usize],@@text: &text[..entry.text as usize],
+packed@@self.end_row(line.wrapped, line.pushed_wide, clusters);@@self.end_row(line.pushed_wide, line.wrapped, clusters);
+packed@@self.runs.extend_from_slice(&block.runs[..runs]);@@self.runs.extend_from_slice(&block.runs[..]);
+packed@@fg | bg | underline | others == 0@@fg | bg | others == 0
+row@@if last.is_plain() => runs,@@if !last.is_plain() => runs,
+utf8@@while let [more @ .., b' '] = text {@@while let [more @ .., _] = text {
+utf8@@out.extend_from_slice(&text[..text.len() / 16 * 16]);@@out.extend_from_slice(&text[..text.len() / 16 * 8]);

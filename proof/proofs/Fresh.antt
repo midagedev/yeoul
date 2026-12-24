@@ -1,0 +1,24 @@
+-- The goals of `grid.rs` and `reflow.rs` where a scrollback is made, whose last block has nothing but its rows.
+from RattleGenerated.Prelude use ThisTarget
+mod Fresh {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.specs use Tight
+from native.List use lengths
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+pub grid-impl-Clone-for-Grid-clone-invariant_of-result : needs.grid-impl-Clone-for-Grid-clone-invariant_of-result-goal
+unfolding Tight
+grid-impl-Clone-for-Grid-clone-invariant_of-result known = grind (auto, lengths)
+
+pub grid-impl-Grid-new-invariant_of-result : needs.grid-impl-Grid-new-invariant_of-result-goal
+unfolding Tight
+grid-impl-Grid-new-invariant_of-result known = grind (auto, lengths)
+
+pub reflow-reflow-invariant_of-new : needs.reflow-reflow-invariant_of-new-goal
+unfolding Tight
+reflow-reflow-invariant_of-new known = grind (auto, lengths)
+
+pub reflow-reflow-loop-old-init : needs.reflow-reflow-loop-old-init-goal
+unfolding Tight
+reflow-reflow-loop-old-init known = grind (auto, lengths)

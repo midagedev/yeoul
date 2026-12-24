@@ -10,6 +10,13 @@ pub(crate) struct History
     ghost texts: { specs.Rising (λ row. row.text) 0 rows (length text) },
     ghost styles: { specs.Rising (λ row. row.runs) 0 rows (length runs) },
     ghost count: { length full < 2 ^ 26 },
+    ghost blocks: { specs.AreFull full },
+
+pub(crate) fn is_plain(&self) -> bool
+    ensures { result ≡ true → self.now.style ≡ 0 ∷ 0 ∷ 0 ∷ 0 ∷ [] }
+
+pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId)
+    ensures tight { specs.Tight self.old → specs.Tight self.new }
 
 pub(crate) fn change_links(runs: &mut [Run], change: &mut impl FnMut(LinkId) -> LinkId)
     ensures { length runs.new ≡ length runs.old }
@@ -30,29 +37,48 @@ pub(crate) fn get(&self, index: usize) -> Option<Packed<'_>>
         | Some _ ↦ self.now.gone + index < length self.now.full * 64 + length self.now.rows
         ]
     }
+    ensures row { elim result [ None ↦ ⊤ | Some row ↦ specs.HasRow (specs.kept self.now) index (specs.as_stored row) ] }
 
 -- At 2³² rows the oldest block goes.
 pub(crate) fn push(&mut self, line: &Line)
     ensures {
         specs.rows self.new.full self.new.rows self.new.gone ≤ specs.rows self.old.full self.old.rows self.old.gone + 1
     }
+    ensures others { length self.old.full < 67108863 → specs.Adds (specs.kept self.old) (specs.kept self.new) }
+    ensures row {
+        length self.old.full < 67108863 → specs.Tight self.old → line.now.spread ≡ false
+            → length self.old.text + length line.now.text < 2 ^ 32 → length self.old.runs + length line.now.runs < 2 ^ 32
+            → specs.IsOf line.now (specs.row_at (specs.kept self.new) (length (specs.kept self.old)))
+    }
+    ensures tight { specs.Tight self.new }
 
 pub(crate) fn push_text(&mut self, text: &[u8])
     ensures {
         specs.rows self.new.full self.new.rows self.new.gone ≤ specs.rows self.old.full self.old.rows self.old.gone + 1
     }
+    ensures others { length self.old.full < 67108863 → specs.Adds (specs.kept self.old) (specs.kept self.new) }
+    ensures tight { specs.Tight self.new }
 
 fn keep_short(&mut self) -> bool
     ensures {
         (self.new.full ≡ self.old.full) × (self.new.rows ≡ self.old.rows) × (self.new.gone ≡ self.old.gone)
             × (length self.new.text < 2 ^ 32) × (length self.new.runs < 2 ^ 32)
     }
+    ensures others { specs.kept self.new ≡ specs.kept self.old }
+    ensures all { result ≡ true → self.new ≡ self.old }
+    ensures fits { length self.old.text < 2 ^ 32 → length self.old.runs < 2 ^ 32 → result ≡ true }
+    ensures tight { result ≡ false → specs.Tight self.new }
 
 fn end_row(&mut self, wrapped: bool, pushed_wide: bool, clusters: bool)
     requires { (length self.old.text < 2 ^ 32) × (length self.old.runs < 2 ^ 32) }
     ensures {
         specs.rows self.new.full self.new.rows self.new.gone ≤ specs.rows self.old.full self.old.rows self.old.gone + 1
     }
+    ensures row {
+        length self.old.full < 67108863
+            → specs.kept self.new ≡ specs.kept self.old ++ [ specs.added self.old wrapped pushed_wide clusters ]
+    }
+    ensures tight { specs.Tight self.new }
 
 fn close_block(&mut self, entry: Entry)
     requires { length self.old.rows ≡ 63 }
@@ -60,19 +86,28 @@ fn close_block(&mut self, entry: Entry)
     ensures {
         specs.rows self.new.full self.new.rows self.new.gone ≤ specs.rows self.old.full self.old.rows self.old.gone + 1
     }
+    ensures row {
+        length self.old.full < 67108863
+            → specs.kept self.new
+              ≡ specs.kept self.old ++ [ specs.added self.old entry.wrapped entry.pushed_wide entry.clusters ]
+    }
+    ensures tight { specs.Tight self.new }
 
 fn push_spread(&mut self, line: &Line) -> bool
     requires { line.now.spread ≡ true }
     ensures {
         (self.new.full ≡ self.old.full) × (self.new.rows ≡ self.old.rows) × (self.new.gone ≡ self.old.gone)
-            × (length self.old.text ≤ length self.new.text) × (length self.old.runs ≤ length self.new.runs)
+            × specs.Extends self.old.text self.new.text × specs.Extends self.old.runs self.new.runs
     }
+    ensures others { specs.kept self.new ≡ specs.kept self.old }
 
 fn open_block(&mut self)
     requires { (length self.old.rows ≡ 0) × (self.old.gone < length self.old.full * 64) }
     ensures {
         (length self.new.full + 1 ≡ length self.old.full) × (self.new.gone ≡ self.old.gone) × (length self.new.rows ≡ 63)
     }
+    ensures others { specs.kept self.new ≡ specs.without_last (specs.kept self.old) }
+    ensures tight { specs.Tight self.old → specs.Tight self.new }
 
 fn drop_last(&mut self)
     requires { (0 < length self.old.rows) × (self.old.gone < length self.old.full * 64 + length self.old.rows) }
@@ -80,29 +115,38 @@ fn drop_last(&mut self)
         (self.new.full ≡ self.old.full) × (self.new.gone ≡ self.old.gone)
             × (length self.new.rows + 1 ≡ length self.old.rows)
     }
+    ensures others { specs.kept self.new ≡ specs.without_last (specs.kept self.old) }
+    ensures tight { specs.Tight self.old → specs.Tight self.new }
 
 fn push_runs(&mut self, styles: &[Style])
     ensures {
         (self.new.full ≡ self.old.full) × (self.new.text ≡ self.old.text) × (self.new.rows ≡ self.old.rows)
-            × (self.new.gone ≡ self.old.gone) × (length self.old.runs ≤ length self.new.runs)
+            × (self.new.gone ≡ self.old.gone) × specs.Extends self.old.runs self.new.runs
     }
 
 fn empty_last(&mut self)
     requires { self.old.gone ≤ length self.old.full * 64 }
     ensures { (self.new.full ≡ self.old.full) × (self.new.gone ≡ self.old.gone) × (length self.new.rows ≡ 0) }
+    ensures tight { specs.Tight self.new }
 
 pub(crate) fn take_first(&mut self, cols: usize) -> Option<Line>
     requires { cols < 2 ^ 31 }
     ensures { elim result [ None ↦ ⊤ | Some line ↦ line.cols ≡ cols ] }
     ensures count { specs.Takes result (specs.rows self.old.full self.old.rows self.old.gone) (specs.rows self.new.full self.new.rows self.new.gone) }
+    ensures others { specs.kept self.new ≡ specs.without_first (specs.kept self.old) }
+    ensures tight { specs.Tight self.old → specs.Tight self.new }
 
 pub(crate) fn drop_first(&mut self)
     ensures { specs.rows self.new.full self.new.rows self.new.gone ≡ specs.rows self.old.full self.old.rows self.old.gone - 1 }
+    ensures others { specs.kept self.new ≡ specs.without_first (specs.kept self.old) }
+    ensures tight { specs.Tight self.old → specs.Tight self.new }
 
 pub(crate) fn take_last(&mut self, cols: usize) -> Option<Line>
     requires { cols < 2 ^ 31 }
     ensures { elim result [ None ↦ ⊤ | Some line ↦ line.cols ≡ cols ] }
     ensures count { specs.Takes result (specs.rows self.old.full self.old.rows self.old.gone) (specs.rows self.new.full self.new.rows self.new.gone) }
+    ensures others { specs.kept self.new ≡ specs.without_last (specs.kept self.old) }
+    ensures tight { specs.Tight self.old → specs.Tight self.new }
 
 fn change_blocks(blocks: &mut [Block], gone: usize, change: &mut impl FnMut(LinkId) -> LinkId)
     requires { gone ≤ 64 }
@@ -127,4 +171,8 @@ fn marked_cell(width: usize, text: &[u8]) -> (char, usize, &[u8], &[u8])
 
 fn push_marked(line: &Line, out: &mut Vec<u8>) -> bool
     requires { line.now.spread ≡ true }
-    ensures { length out.old ≤ length out.new }
+    ensures { specs.Extends out.old out.new }
+
+pub(crate) fn clear(&mut self)
+    ensures { specs.kept self.new ≡ [] }
+    ensures tight { specs.Tight self.new }

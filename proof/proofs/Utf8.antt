@@ -2,7 +2,13 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Utf8 {𝓁} ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌*◌, ◌/◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
+from Rattle.yeoul.crate.proofs.Ends use no_spaces, overlapped, spaces_more
+from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
+from native.List use length, lengths
+from std.List use [], ◌∷◌
 from native.Bits use bit_and-le_right, bit_or-lt-two-pow
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
@@ -17,3 +23,18 @@ three_bytes word =
 
 pub utf8-fit_any-table_width-width-requires : needs.utf8-fit_any-table_width-width-requires-goal
 utf8-fit_any-table_width-width-requires known = grind three_bytes
+
+pub utf8-without_spaces-loop-text-init : needs.utf8-without_spaces-loop-text-init-goal
+utf8-without_spaces-loop-text-init known = grind (auto, lengths, no_spaces known.args.text.now 0)
+
+pub utf8-without_spaces-loop-text-preserved : needs.utf8-without_spaces-loop-text-preserved-goal
+utf8-without_spaces-loop-text-preserved known = grind (auto, lengths,
+    spaces_more known.args.text.now known.loop-text.text.now known.middle-more.result.now
+      (length known.args.text.now - length known.loop-text.text.now) (length known.args.text.now - length known.middle-more.result.now))
+
+pub utf8-append-loop-rest-preserved : needs.utf8-append-loop-rest-preserved-goal
+utf8-append-loop-rest-preserved known = grind (auto, lengths,
+    join_all known.loop-rest.out (known.element-rest.value ∷ []) known.middle-more.result.now)
+
+pub utf8-append-returns : needs.utf8-append-returns-goal
+utf8-append-returns known = grind (auto, lengths, equal_copies, join_none, overlapped)

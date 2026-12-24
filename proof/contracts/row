@@ -60,7 +60,7 @@ pub(crate) fn has_clusters(&mut self)
 
 pub(crate) fn push_bytes(&self, out: &mut Vec<u8>)
     requires { self.now.spread ≡ true }
-    ensures { length out.old ≤ length out.new }
+    ensures { specs.Extends out.old out.new }
 
 pub(crate) fn text_end(&self) -> usize
     requires { self.now.spread ≡ true }
@@ -156,6 +156,12 @@ pub(crate) fn put_text(&mut self, col: usize, limit: usize, text: &[u8], style: 
     ensures {
         (self.new.cols ≡ self.old.cols) × (result.0 ≤ length text.now) × (col ≤ result.1) × (result.1 ≤ limit)
     }
+
+pub(crate) fn kept_text(&self) -> &[u8]
+    ensures { self.now.text ≡ specs.joined result.now (specs.filled (length self.now.text - length result.now) 32) }
+
+pub(crate) fn kept_runs(&self) -> &[Run]
+    ensures { specs.KeptRuns result.now self.now.runs }
 
 pub(crate) fn is_spread(&self) -> bool
     ensures { result ≡ self.now.spread }

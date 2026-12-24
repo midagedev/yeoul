@@ -1,0 +1,306 @@
+-- Lemmas about the rows that the scrollback keeps, as a list.
+mod Kept where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Traits.Clone use AreClones, Relation
+from RattleChecker.Terms use IsItem
+from Rattle.yeoul.crate.proofs.Rows use rising_less, rising_start, rising_whole
+from Rattle.yeoul.specs use AreFull, Rising, Stored, between, in_blocks, start, stored, stored_row
+from Rattle.yeoul.types use packed-Block as Block, packed-Entry as Entry, packed-Run as Run
+from native.List use drop, drop-append, drop-drop, drop_of_length-le, get_elem?, length, length-append, length-drop, length-take, take, take-append, take-take, take_of_length-le
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+
+pub length_stored : (text : List ℕ) (runs : List Run) (at_text at_runs : ℕ) (list : List Entry)
+    → length (stored text runs at_text at_runs list) ≡ length list
+unfolding stored
+length_stored text runs at_text at_runs [] = refl
+length_stored text runs at_text at_runs (it ∷ rest) = grind_qf (length_stored text runs it.text it.runs rest)
+
+pub stored_at : (text : List ℕ) (runs : List Run) (at_text at_runs : ℕ) (list : List Entry) (index : ℕ) (it : Entry)
+    → get_elem? list index ≡ some it
+    → get_elem? (stored text runs at_text at_runs list) index
+      ≡ some (stored_row text runs (start (λ row. row.text) at_text list index) (start (λ row. row.runs) at_runs list index) it)
+unfolding stored
+stored_at text runs at_text at_runs [] index it is = grind_qf
+stored_at text runs at_text at_runs (first ∷ rest) zero it is = grind_qf
+stored_at text runs at_text at_runs (first ∷ rest) (suc index) it is = grind_qf (stored_at text runs first.text first.runs rest index it grind_qf)
+
+pub elem_first : {A : Type 0} (one other : List A) (index : ℕ) → index < length one → get_elem? (one ++ other) index ≡ get_elem? one index
+elem_first [] other index less = grind_qf
+elem_first (x ∷ one) other zero less = grind_qf
+elem_first (x ∷ one) other (suc index) less = grind_qf (elem_first one other index omega)
+
+pub elem_after : {A : Type 0} (one other : List A) (index : ℕ) → get_elem? (one ++ other) (length one + index) ≡ get_elem? other index
+elem_after [] other index = grind_qf
+elem_after (x ∷ one) other index = grind_qf (elem_after one other index)
+
+pub elem_drop : {A : Type 0} (count : ℕ) (list : List A) (index : ℕ) → get_elem? (drop count list) index ≡ get_elem? list (count + index)
+elem_drop zero list index = grind_qf
+elem_drop (suc count) [] index = grind_qf
+elem_drop (suc count) (x ∷ list) index = grind_qf (elem_drop count list index)
+
+pub join_all : {A : Type 0} (a b c : List A) → (a ++ b) ++ c ≡ a ++ (b ++ c)
+join_all [] b c = refl
+join_all (x ∷ a) b c = grind_qf (join_all a b c)
+
+pub join_none : {A : Type 0} (a : List A) → a ++ [] ≡ a
+join_none [] = refl
+join_none (x ∷ a) = grind_qf (join_none a)
+
+pub length_blocks : (list : List Block) → AreFull list → length (in_blocks list) ≡ length list * 64
+unfolding in_blocks AreFull
+length_blocks [] full = refl
+length_blocks (it ∷ rest) (is , full) =
+    grind (length_blocks rest full, length-append (stored it.text it.runs 0 0 it.rows) (in_blocks rest), length_stored it.text it.runs 0 0 it.rows)
+
+-- A row of a full block, by the numbers of the block and of the row in it.
+pub blocks_at : (list : List Block) (tail : List Stored) (block index : ℕ) (it : Block)
+    → AreFull list → get_elem? list block ≡ some it → index < 64
+    → get_elem? (in_blocks list ++ tail) (block * 64 + index) ≡ get_elem? (stored it.text it.runs 0 0 it.rows) index
+unfolding in_blocks AreFull
+blocks_at [] tail block index it full is less = grind_qf
+blocks_at (first ∷ rest) tail zero index it (size , full) is less =
+    grind_qf (length_stored first.text first.runs 0 0 first.rows, join_all (stored first.text first.runs 0 0 first.rows) (in_blocks rest) tail,
+      elem_first (stored first.text first.runs 0 0 first.rows) (in_blocks rest ++ tail) index)
+blocks_at (first ∷ rest) tail (suc block) index it (size , full) is less =
+    grind_qf (length_stored first.text first.runs 0 0 first.rows, join_all (stored first.text first.runs 0 0 first.rows) (in_blocks rest) tail, blocks_at rest tail block index it full grind_qf less,
+      elem_after (stored first.text first.runs 0 0 first.rows) (in_blocks rest ++ tail) (block * 64 + index))
+
+-- What a place in the scrollback has, if that is in a full block.
+pub kept_in_block : (full : List Block) (tail : List Stored) (gone index block at : ℕ) (it : Block) (row : Entry)
+    → AreFull full → get_elem? full block ≡ some it → get_elem? it.rows at ≡ some row → at < 64 → gone + index ≡ block * 64 + at
+    → get_elem? (drop gone (in_blocks full ++ tail)) index
+      ≡ some (stored_row it.text it.runs (start (λ row. row.text) 0 it.rows at) (start (λ row. row.runs) 0 it.rows at) row)
+kept_in_block full tail gone index block at it row is here has less place =
+    grind (elem_drop gone (in_blocks full ++ tail) index, blocks_at full tail block at it is here less,
+      stored_at it.text it.runs 0 0 it.rows at row has)
+
+-- And if it is in the last one.
+pub kept_in_last : (full : List Block) (text : List ℕ) (runs : List Run) (rows : List Entry) (gone index at : ℕ) (row : Entry)
+    → AreFull full → get_elem? rows at ≡ some row → gone + index ≡ length full * 64 + at
+    → get_elem? (drop gone (in_blocks full ++ stored text runs 0 0 rows)) index
+      ≡ some (stored_row text runs (start (λ row. row.text) 0 rows at) (start (λ row. row.runs) 0 rows at) row)
+kept_in_last full text runs rows gone index at row is has place =
+    grind (elem_drop gone (in_blocks full ++ stored text runs 0 0 rows) index, length_blocks full is,
+      elem_after (in_blocks full) (stored text runs 0 0 rows) at, stored_at text runs 0 0 rows at row has)
+
+pub full_drop : (count : ℕ) (list : List Block) → AreFull list → AreFull (drop count list)
+unfolding AreFull
+full_drop zero list full = full
+full_drop (suc count) [] full = full
+full_drop (suc count) (it ∷ rest) (_ , full) = full_drop count rest full
+
+pub full_take : (count : ℕ) (list : List Block) → AreFull list → AreFull (take count list)
+unfolding AreFull
+full_take zero list full = _
+full_take (suc count) [] full = full
+full_take (suc count) (it ∷ rest) (size , full) = (size , full_take count rest full)
+
+pub full_more : (list : List Block) (it : Block) → AreFull list → length it.rows ≡ 64 → AreFull (list ++ (it ∷ []))
+unfolding AreFull
+full_more [] it full size = (size , _)
+full_more (first ∷ rest) it (is , full) size = (is , full_more rest it full size)
+
+pub blocks_more : (list : List Block) (it : Block) → in_blocks (list ++ (it ∷ [])) ≡ in_blocks list ++ stored it.text it.runs 0 0 it.rows
+unfolding in_blocks
+blocks_more [] it = grind_qf (join_none (stored it.text it.runs 0 0 it.rows))
+blocks_more (first ∷ rest) it = grind_qf (blocks_more rest it, join_all (stored first.text first.runs 0 0 first.rows) (in_blocks rest) (stored it.text it.runs 0 0 it.rows))
+
+pub blocks_drop : (list : List Block) (tail : List Stored) → AreFull list → 1 ≤ length list
+    → drop 64 (in_blocks list ++ tail) ≡ in_blocks (drop 1 list) ++ tail
+unfolding in_blocks AreFull
+blocks_drop [] tail full any = grind_qf
+blocks_drop (it ∷ rest) tail (size , full) any =
+    grind_qf (length_stored it.text it.runs 0 0 it.rows, join_all (stored it.text it.runs 0 0 it.rows) (in_blocks rest) tail, drop-append 64 (stored it.text it.runs 0 0 it.rows) (in_blocks rest ++ tail),
+      drop_of_length-le (stored it.text it.runs 0 0 it.rows) {i = 64})
+
+pub stored_take : (text : List ℕ) (runs : List Run) (at_text at_runs : ℕ) (count : ℕ) (list : List Entry)
+    → stored text runs at_text at_runs (take count list) ≡ take count (stored text runs at_text at_runs list)
+unfolding stored
+stored_take text runs at_text at_runs zero list = grind_qf
+stored_take text runs at_text at_runs (suc count) [] = grind_qf
+stored_take text runs at_text at_runs (suc count) (it ∷ rest) = grind_qf (stored_take text runs it.text it.runs count rest)
+
+take_same : {A : Type 0} (one other : List A) (few many : ℕ) → few ≤ many → take many one ≡ take many other → take few one ≡ take few other
+take_same one other few many less same = grind (take-take few many one, take-take few many other)
+
+-- What comes after the last row of a block doesn't matter.
+pub stored_same : (text text' : List ℕ) (runs runs' : List Run) (at_text at_runs n m : ℕ) (list : List Entry)
+    → Rising (λ row. row.text) at_text list n → Rising (λ row. row.runs) at_runs list m → take n text ≡ take n text' → take m runs ≡ take m runs'
+    → stored text runs at_text at_runs list ≡ stored text' runs' at_text at_runs list
+unfolding stored
+stored_same text text' runs runs' at_text at_runs n m [] rising rising' same same' = refl
+stored_same text text' runs runs' at_text at_runs n m (it ∷ rest) (_ , rising) (_ , rising') same same' =
+    let small : it.text ≤ n = rising_start (λ row. row.text) it.text rest n 0 rising in
+    let small' : it.runs ≤ m = rising_start (λ row. row.runs) it.runs rest m 0 rising' in
+    grind_qf (take_same text text' it.text n small same, take_same runs runs' it.runs m small' same',
+      stored_same text text' runs runs' it.text it.runs n m rest rising rising' same same')
+
+pub stored_more : (text : List ℕ) (runs : List Run) (at_text at_runs : ℕ) (list : List Entry) (it : Entry)
+    → stored text runs at_text at_runs (list ++ (it ∷ []))
+      ≡ stored text runs at_text at_runs list
+        ++ (stored_row text runs (start (λ row. row.text) at_text list (length list)) (start (λ row. row.runs) at_runs list (length list)) it ∷ [])
+unfolding stored
+stored_more text runs at_text at_runs [] it = grind_qf
+stored_more text runs at_text at_runs (first ∷ rest) it = grind_qf (stored_more text runs first.text first.runs rest it)
+
+-- The rows of a block without its last ones, if the text and the runs are cut there.
+pub stored_cut : (text cut : List ℕ) (runs cut' : List Run) (list less : List Entry) (count index : ℕ)
+    → Rising (λ row. row.text) 0 list (length text) → Rising (λ row. row.runs) 0 list (length runs)
+    → less ≡ take count list → index ≡ length less
+    → cut ≡ take (start (λ row. row.text) 0 less index) text → cut' ≡ take (start (λ row. row.runs) 0 less index) runs
+    → stored cut cut' 0 0 less ≡ take count (stored text runs 0 0 list)
+stored_cut text cut runs cut' list less count index rising rising' fewer all cuts cuts' = grind_qf
+    (stored_same cut text cut' runs 0 0 (start (λ row. row.text) 0 less index) (start (λ row. row.runs) 0 less index) less
+      (rising_whole (λ row. row.text) 0 less (start (λ row. row.text) 0 list count) index (rw (fewer) (rising_less (λ row. row.text) 0 list (length text) count rising)) all)
+      (rising_whole (λ row. row.runs) 0 less (start (λ row. row.runs) 0 list count) index (rw (fewer) (rising_less (λ row. row.runs) 0 list (length runs) count rising')) all)
+      (grind_qf (take-take (start (λ row. row.text) 0 less index) (start (λ row. row.text) 0 less index) text))
+      (grind_qf (take-take (start (λ row. row.runs) 0 less index) (start (λ row. row.runs) 0 less index) runs)),
+    stored_take text runs 0 0 count list)
+
+-- One less at the end, of what isn't gone.
+pub less_kept : (front back : List Stored) (gone : ℕ) → gone < length front + length back → 1 ≤ length back
+    → drop gone (front ++ take (length back - 1) back) ≡ take (length (drop gone (front ++ back)) - 1) (drop gone (front ++ back))
+less_kept [] back zero less any = grind_qf
+less_kept [] [] (suc gone) less any = grind_qf
+less_kept [] (x ∷ []) (suc gone) less any = grind_qf
+less_kept [] (x ∷ y ∷ back) (suc gone) less any = grind_qf (less_kept [] (y ∷ back) gone grind_qf grind_qf)
+less_kept (x ∷ front) back zero less any = grind (length-append (x ∷ front) back,
+    take-append (length (x ∷ front) + length back - 1) (x ∷ front) back, take_of_length-le (x ∷ front) {i = length (x ∷ front) + length back - 1})
+less_kept (x ∷ front) back (suc gone) less any = grind_qf (less_kept front back gone grind_qf any)
+
+-- The scrollback without its oldest row, or with none.
+pub kept_none : (full : List Block) (text : List ℕ) (runs : List Run) (rows : List Entry) (gone : ℕ)
+    → AreFull full → length full * 64 + length rows ≤ gone → drop gone (in_blocks full ++ stored text runs 0 0 rows) ≡ []
+kept_none full text runs rows gone is all =
+    drop_of_length-le (in_blocks full ++ stored text runs 0 0 rows)
+      (omega (length-append (in_blocks full) (stored text runs 0 0 rows), length_blocks full is, length_stored text runs 0 0 rows))
+
+pub kept_next : (list : List Stored) (gone : ℕ) → drop (gone + 1) list ≡ drop 1 (drop gone list)
+kept_next list gone = grind_qf (drop-drop 1 gone list)
+
+pub kept_block : (full : List Block) (tail : List Stored) (gone : ℕ) → AreFull full → 1 ≤ length full → gone + 1 ≡ 64
+    → drop 0 (in_blocks (drop 1 full) ++ tail) ≡ drop 1 (drop gone (in_blocks full ++ tail))
+kept_block full tail gone is any last = grind_qf (kept_next (in_blocks full ++ tail) gone, blocks_drop full tail is any)
+
+-- One more at the end. Its text and its runs are what the last block has after the rows that it had.
+drop_more : {A : Type 0} (gone : ℕ) (list more : List A) → gone ≤ length list → drop gone (list ++ more) ≡ drop gone list ++ more
+drop_more zero list more less = grind_qf
+drop_more (suc gone) [] more less = grind_qf
+drop_more (suc gone) (x ∷ list) more less = grind_qf (drop_more gone list more grind_qf)
+
+pub kept_more : (full : List Block) (text : List ℕ) (runs : List Run) (rows : List Entry) (gone : ℕ) (it : Entry)
+    → AreFull full → gone ≤ length full * 64 + length rows → it.text ≡ length text → it.runs ≡ length runs
+    → drop gone (in_blocks full ++ stored text runs 0 0 (rows ++ (it ∷ [])))
+      ≡ drop gone (in_blocks full ++ stored text runs 0 0 rows)
+        ++ ((drop (start (λ row. row.text) 0 rows (length rows)) text , drop (start (λ row. row.runs) 0 rows (length rows)) runs ,
+          it.wrapped , it.pushed_wide , it.clusters) ∷ [])
+kept_more full text runs rows gone it is there all all' = grind_qf
+    (stored_more text runs 0 0 rows it, take_of_length-le text {i = it.text} grind_qf, take_of_length-le runs {i = it.runs} grind_qf,
+      join_all (in_blocks full) (stored text runs 0 0 rows)
+        (stored_row text runs (start (λ row. row.text) 0 rows (length rows)) (start (λ row. row.runs) 0 rows (length rows)) it ∷ []),
+      drop_more gone (in_blocks full ++ stored text runs 0 0 rows)
+        (stored_row text runs (start (λ row. row.text) 0 rows (length rows)) (start (λ row. row.runs) 0 rows (length rows)) it ∷ [])
+        (omega (there, length-append (in_blocks full) (stored text runs 0 0 rows), length_blocks full is, length_stored text runs 0 0 rows)))
+
+-- The same, once the last block is a full one.
+pub kept_closed : (full : List Block) (it : Block) (text : List ℕ) (runs : List Run) (gone : ℕ)
+    → drop gone (in_blocks (full ++ (it ∷ [])) ++ stored text runs 0 0 []) ≡ drop gone (in_blocks full ++ stored it.text it.runs 0 0 it.rows)
+unfolding stored
+kept_closed full it text runs gone = grind_qf (blocks_more full it, join_none (in_blocks (full ++ (it ∷ []))))
+
+pub no_rows : (list : List Entry) → length list ≡ 0 → list ≡ []
+no_rows [] is = refl
+no_rows (x ∷ list) is = grind_qf
+
+-- What was added for the next row can go again.
+pub kept_cut : (full : List Block) (text cut : List ℕ) (runs cut' : List Run) (rows : List Entry) (gone index at at' : ℕ)
+    → Rising (λ row. row.text) 0 rows (length text) → Rising (λ row. row.runs) 0 rows (length runs) → index ≡ length rows
+    → at ≡ start (λ row. row.text) 0 rows index → at' ≡ start (λ row. row.runs) 0 rows index → cut ≡ take at text → cut' ≡ take at' runs
+    → drop gone (in_blocks full ++ stored cut cut' 0 0 rows) ≡ drop gone (in_blocks full ++ stored text runs 0 0 rows)
+kept_cut full text cut runs cut' rows gone index at at' rising rising' all is is' cuts cuts' = grind_qf
+    (stored_cut text cut runs cut' rows rows (length rows) index rising rising' (grind_qf (take_of_length-le rows {i = length rows} omega)) all grind_qf grind_qf,
+      take_of_length-le (stored text runs 0 0 rows) {i = length rows} (omega (length_stored text runs 0 0 rows)))
+
+-- The last block without its last row.
+pub kept_shorter : (full : List Block) (text cut : List ℕ) (runs cut' : List Run) (rows less : List Entry) (gone index at at' : ℕ)
+    → AreFull full → gone < length full * 64 + length rows → 1 ≤ length rows
+    → Rising (λ row. row.text) 0 rows (length text) → Rising (λ row. row.runs) 0 rows (length runs)
+    → less ≡ take (length rows - 1) rows → index ≡ length less
+    → at ≡ start (λ row. row.text) 0 less index → at' ≡ start (λ row. row.runs) 0 less index → cut ≡ take at text → cut' ≡ take at' runs
+    → drop gone (in_blocks full ++ stored cut cut' 0 0 less)
+      ≡ take (length (drop gone (in_blocks full ++ stored text runs 0 0 rows)) - 1) (drop gone (in_blocks full ++ stored text runs 0 0 rows))
+kept_shorter full text cut runs cut' rows less gone index at at' are there any rising rising' fewer all is is' cuts cuts' = grind_qf
+    (stored_cut text cut runs cut' rows less (length rows - 1) index rising rising' fewer all grind_qf grind_qf,
+      length_stored text runs 0 0 rows,
+      less_kept (in_blocks full) (stored text runs 0 0 rows) gone
+        (omega (there, length_blocks full are, length_stored text runs 0 0 rows)) (omega (any, length_stored text runs 0 0 rows)))
+
+full_at : (list : List Block) (it : Block) (index : ℕ) → AreFull list → get_elem? list index ≡ some it → length it.rows ≡ 64
+unfolding AreFull
+full_at [] it index full is = grind_qf
+full_at (x ∷ list) it zero (size , full) is = grind_qf
+full_at (x ∷ list) it (suc index) (size , full) is = full_at list it index full grind_qf
+
+stored_none : (text : List ℕ) (runs : List Run) → stored text runs 0 0 [] ≡ []
+unfolding stored
+stored_none text runs = refl
+
+pub start_take : (end : Entry → ℕ) (low count : ℕ) (list : List Entry) → start end low (take count list) count ≡ start end low list count
+start_take end low zero list = grind_qf
+start_take end low (suc count) [] = grind_qf
+start_take end low (suc count) (it ∷ list) = grind_qf (start_take end (end it) count list)
+
+-- The last full block, open again and without its last row.
+split_last : {A : Type 0} (list : List A) (it : A) → get_elem? list (length list - 1) ≡ some it → list ≡ take (length list - 1) list ++ (it ∷ [])
+split_last [] it is = grind_qf
+split_last (x ∷ []) it is = grind_qf
+split_last (x ∷ y ∷ list) it is = grind_qf (split_last (y ∷ list) it grind_qf)
+
+pub kept_opened : (full fewer : List Block) (it : Block) (text cut : List ℕ) (runs cut' : List Run) (rows less : List Entry) (gone at at' : ℕ)
+    → AreFull full → get_elem? full (length full - 1) ≡ some it → fewer ≡ take (length full - 1) full → length rows ≡ 0 → gone < length full * 64
+    → Rising (λ row. row.text) 0 it.rows (length it.text) → Rising (λ row. row.runs) 0 it.rows (length it.runs)
+    → less ≡ take 63 it.rows → at ≡ start (λ row. row.text) 0 it.rows 63 → at' ≡ start (λ row. row.runs) 0 it.rows 63
+    → cut ≡ take at it.text → cut' ≡ take at' it.runs
+    → drop gone (in_blocks fewer ++ stored cut cut' 0 0 less)
+      ≡ take (length (drop gone (in_blocks full ++ stored text runs 0 0 rows)) - 1) (drop gone (in_blocks full ++ stored text runs 0 0 rows))
+kept_opened full fewer it text cut runs cut' rows less gone at at' are is short empty there rising rising' cuts-rows at-is at-is' cuts cuts' =
+    let size : length it.rows ≡ 64 = full_at full it (length full - 1) are is in
+    let few : length fewer ≡ length full - 1 = grind_qf (length-take (length full - 1) full) in
+    let left : length less ≡ 63 = grind_qf (length-take 63 it.rows) in
+    grind_qf (split_last full it is, no_rows rows empty, blocks_more fewer it, join_none (in_blocks full), stored_none text runs,
+      kept_shorter fewer it.text cut it.runs cut' it.rows less gone 63 at at' (grind_qf (full_take (length full - 1) full are))
+        (omega (there, few, size)) (omega (size)) rising rising' (grind_qf (size)) (omega (left))
+        (grind_qf (start_take (λ row. row.text) 0 63 it.rows)) (grind_qf (start_take (λ row. row.runs) 0 63 it.rows)) cuts cuts')
+
+-- Full blocks, by what is known of each.
+pub full_each {𝓁} : (list : List Block) → ((index : ℕ) (it : Block) → IsItem {𝓁} Block list index it → length it.rows ≡ 64) → AreFull list
+unfolding AreFull
+full_each [] each = _
+full_each (it ∷ rest) each = (each 0 it grind_qf , full_each rest (λ index other is. each (suc index) other grind_qf))
+
+pub full_join : (one other : List Block) → AreFull one → AreFull other → AreFull (one ++ other)
+unfolding AreFull
+full_join [] other _ full = full
+full_join (it ∷ one) other (size , full) more = (size , full_join one other full more)
+
+clones_length : {A : Type 0} (R : Relation A) (list copies : List A) → AreClones R list copies → length copies ≡ length list
+clones_length R [] [] _ = refl
+clones_length R (x ∷ list) (copy ∷ copies) (_ , more) = grind_qf (clones_length R list copies more)
+clones_length R [] (_ ∷ _) never = absurd never
+clones_length R (_ ∷ _) [] never = absurd never
+
+pub full_copy : (R : Relation Block) (S : Relation Entry) (each : (it copy : Block) → R it copy → AreClones S it.rows copy.rows)
+    (list copies : List Block) → AreClones R list copies → AreFull list → AreFull copies
+unfolding AreFull
+full_copy R S each [] [] _ full = full
+full_copy R S each (it ∷ rest) (copy ∷ copies) (first , more) (size , full) =
+    (grind_qf (clones_length S it.rows copy.rows (each it copy first)) , full_copy R S each rest copies more full)
+full_copy R S each [] (_ ∷ _) never _ = absurd never
+full_copy R S each (_ ∷ _) [] never _ = absurd never
+
+pub full_none : (list : List Block) → list ≡ [] → AreFull list
+unfolding AreFull
+full_none list is = rw (is) _

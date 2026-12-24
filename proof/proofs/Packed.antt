@@ -5,12 +5,21 @@ mod Packed {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 from Rattle.alloc.contracts use boxed-slice-BoxSlice-read-Hidden
 from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
 from Rattle.std.contracts use collections-vec_deque-VecDeque-read-Hidden
 from Rattle.yeoul.crate.proofs.Rows use nothing_there, rising_at, rising_cut, rising_cut_less, rising_less, rising_more, rising_start, rising_whole, rising_wider, start_after
-from native.List use get_elem?-eq-none, length, lengths
+from Rattle.yeoul.crate.proofs.Ends use
+    adds_one, extends_joined, extends_length, extends_more, extends_self, fewer_runs, four_zeros, join_empty, kept_extended, pushed_row, start_last, tight_cut
+from Rattle.yeoul.crate.proofs.Kept use full_copy, full_drop, full_each, full_join, full_none, full_more, full_take, kept_block, kept_closed, kept_cut, kept_in_block, kept_in_last, kept_more, kept_next, kept_none, kept_opened, kept_shorter, no_rows, start_take
+from Rattle.yeoul.specs use Tight, added, kept
+from std.List use [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ◌≡◌
+from std.Bool use false
+from native.List use take-length, drop-drop, drop_of_length-le, get_elem?-eq-none, length, lengths
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
-ruleset rows = (auto, lengths, get_elem?-eq-none, rising_at, rising_less, rising_more, rising_start, rising_whole, rising_wider, start_after)
+ruleset rows = (auto, lengths, extends_length, full_drop, full_more, full_take, get_elem?-eq-none, rising_at, rising_less, rising_more, rising_start, rising_whole, rising_wider, start_after)
 
 pub packed-start-returns : needs.packed-start-returns-goal
 packed-start-returns known = grind rows
@@ -83,3 +92,150 @@ packed-impl-History-open_block-checked_subslice-in-Some-allowed known = grind ro
 pub packed-impl-History-open_block-returns : needs.packed-impl-History-open_block-returns-goal
 packed-impl-History-open_block-returns known = grind (rows,
     nothing_there known.args.self.old.full (length known.args.self.old.full - 1))
+
+pub packed-impl-History-get-returns-clause-row : needs.packed-impl-History-get-returns-clause-row-goal
+packed-impl-History-get-returns-clause-row known = grind (auto, lengths, kept_in_block, kept_in_last)
+
+pub packed-impl-History-drop_first-returns-then-is_empty-clause-others : needs.packed-impl-History-drop_first-returns-then-is_empty-clause-others-goal
+packed-impl-History-drop_first-returns-then-is_empty-clause-others known = grind (auto, lengths, kept_none)
+
+pub packed-impl-History-drop_first-invariant_of-self-2 : needs.packed-impl-History-drop_first-invariant_of-self-2-goal
+packed-impl-History-drop_first-invariant_of-self-2 known = grind rows
+
+pub packed-impl-History-drop_first-returns-clause-others : needs.packed-impl-History-drop_first-returns-clause-others-goal
+packed-impl-History-drop_first-returns-clause-others known = grind (auto, lengths, kept_block, kept_next, kept_none)
+
+pub packed-impl-History-close_block-returns-clause-row : needs.packed-impl-History-close_block-returns-clause-row-goal
+packed-impl-History-close_block-returns-clause-row known = grind (auto, lengths, kept_closed, kept_more, no_rows)
+
+pub packed-impl-History-end_row-returns-clause-row : needs.packed-impl-History-end_row-returns-clause-row-goal
+packed-impl-History-end_row-returns-clause-row known = grind (auto, lengths, kept_more)
+
+pub packed-impl-History-keep_short-returns-clause-others : needs.packed-impl-History-keep_short-returns-clause-others-goal
+packed-impl-History-keep_short-returns-clause-others known = grind (auto, lengths, kept_cut)
+
+pub packed-impl-History-drop_last-returns-clause-others : needs.packed-impl-History-drop_last-returns-clause-others-goal
+packed-impl-History-drop_last-returns-clause-others known = grind (auto, lengths, kept_shorter)
+
+pub packed-impl-History-open_block-returns-clause-others : needs.packed-impl-History-open_block-returns-clause-others-goal
+packed-impl-History-open_block-returns-clause-others known = grind (auto, lengths, kept_opened, equal_copies,
+    nothing_there known.args.self.old.full (length known.args.self.old.full - 1))
+
+pub packed-impl-History-take_first-returns-in_err-get-clause-others : needs.packed-impl-History-take_first-returns-in_err-get-clause-others-goal
+packed-impl-History-take_first-returns-in_err-get-clause-others known = grind (auto, lengths, kept_none)
+
+pub packed-impl-History-take_last-returns-in_err-checked_sub-clause-others : needs.packed-impl-History-take_last-returns-in_err-checked_sub-clause-others-goal
+packed-impl-History-take_last-returns-in_err-checked_sub-clause-others known = grind (auto, lengths, kept_none)
+
+pub packed-impl-History-take_last-returns-clause-others : needs.packed-impl-History-take_last-returns-clause-others-goal
+packed-impl-History-take_last-returns-clause-others known = grind (auto, lengths, kept_none)
+
+pub packed-History-impl-Default-default-invariant_of-result : needs.packed-History-impl-Default-default-invariant_of-result-goal
+packed-History-impl-Default-default-invariant_of-result known = grind (auto, lengths, full_none)
+
+pub packed-impl-History-change_links-invariant_of-self :
+    ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ ⦃queues : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → needs.packed-impl-History-change_links-invariant_of-self-goal
+packed-impl-History-change_links-invariant_of-self generics known =
+    grind (auto, lengths, full_join,
+      full_each {𝓁} _ (λ index it is. (known.ranges-returned-one.one-items-invariant index it is).full),
+      full_each {𝓁} _ (λ index it is. (known.ranges-returned-other.other-items-invariant index it is).full))
+
+pub packed-History-impl-Clone-clone-invariant_of-result : needs.packed-History-impl-Clone-clone-invariant_of-result-goal
+packed-History-impl-Clone-clone-invariant_of-result known =
+    grind (auto, lengths, full_copy _ _ (λ _ _ it. it.0.rows) _ _ known.clone.ensures.value)
+
+pub packed-impl-History-push_spread-returns-then-clusters-clause-others : needs.packed-impl-History-push_spread-returns-then-clusters-clause-others-goal
+packed-impl-History-push_spread-returns-then-clusters-clause-others known = grind (auto, lengths, kept_extended)
+
+pub packed-impl-History-push_spread-returns-clause-others : needs.packed-impl-History-push_spread-returns-clause-others-goal
+packed-impl-History-push_spread-returns-clause-others known = grind (auto, lengths, kept_extended)
+
+pub packed-impl-History-push_runs-loop-styles-init : needs.packed-impl-History-push_runs-loop-styles-init-goal
+packed-impl-History-push_runs-loop-styles-init known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+
+pub packed-impl-History-push_runs-loop-styles-preserved : needs.packed-impl-History-push_runs-loop-styles-preserved-goal
+packed-impl-History-push_runs-loop-styles-preserved known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+
+pub packed-push_marked-loop-col-init : needs.packed-push_marked-loop-col-init-goal
+packed-push_marked-loop-col-init known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+
+pub packed-push_marked-loop-mark-init : needs.packed-push_marked-loop-mark-init-goal
+packed-push_marked-loop-mark-init known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+
+pub packed-push_marked-loop-mark-preserved : needs.packed-push_marked-loop-mark-preserved-goal
+packed-push_marked-loop-mark-preserved known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+
+pub packed-push_marked-loop-col-preserved-2 : needs.packed-push_marked-loop-col-preserved-2-goal
+packed-push_marked-loop-col-preserved-2 known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+
+pub packed-impl-Run-is_plain-returns : needs.packed-impl-Run-is_plain-returns-goal
+packed-impl-Run-is_plain-returns known = grind (auto, lengths, four_zeros)
+
+pub packed-impl-History-push-returns-clause-others : needs.packed-impl-History-push-returns-clause-others-goal
+packed-impl-History-push-returns-clause-others known few =
+    adds_one _ _ (added known.borrow-keep_short.new known.args.line.now.wrapped known.args.line.now.pushed_wide known.clusters.result)
+      (grind (auto, lengths, equal_copies, extends_joined, extends_self, kept_extended))
+
+pub packed-impl-History-push_text-returns-clause-others : needs.packed-impl-History-push_text-returns-clause-others-goal
+packed-impl-History-push_text-returns-clause-others known few = adds_one _ _ (added known.borrow-keep_short.new false false false)
+      (grind (auto, lengths, equal_copies, extends_joined, extends_self, kept_extended))
+
+pub packed-impl-History-push-returns-clause-row : needs.packed-impl-History-push-returns-clause-row-goal
+unfolding Tight
+packed-impl-History-push-returns-clause-row known few tight short fits fits' =
+    let same : kept known.args.self.new ≡ kept known.args.self.old ++ (added known.borrow-keep_short.new known.args.line.now.wrapped known.args.line.now.pushed_wide false ∷ []) =
+      grind (auto, lengths, equal_copies, extends_joined, extends_self, kept_extended) in
+    let all : known.borrow-keep_short.new ≡ known.if-is_spread.self =
+      grind (auto, lengths, equal_copies, fewer_runs) in
+    elim known.if-is_spread.branch [
+    | inl way ↦ grind (auto, way)
+    | inr way ↦ pushed_row known.args.line.now (kept known.args.self.old) (kept known.args.self.new) known.borrow-keep_short.new
+        known.args.self.old.text way.kept_text-text.result.now known.args.self.old.runs way.kept_runs-runs.result.now same
+        (grind (auto, lengths, join_empty, all, way)) (grind (auto, lengths, equal_copies, join_empty, all, way))
+        (grind (auto, all, way, tight)) (grind (auto, all, way, tight)) way.kept_text-text.ensures.value way.kept_runs-runs.ensures.value
+    ]
+
+pub packed-impl-History-end_row-returns-clause-tight : needs.packed-impl-History-end_row-returns-clause-tight-goal
+unfolding Tight
+packed-impl-History-end_row-returns-clause-tight known = grind (auto, lengths, start_last)
+
+pub packed-impl-History-keep_short-returns-clause-tight : needs.packed-impl-History-keep_short-returns-clause-tight-goal
+unfolding Tight
+packed-impl-History-keep_short-returns-clause-tight known = grind (auto, lengths, take-length known.args.self.old.rows,
+    tight_cut (λ row. row.text) known.args.self.old.rows known.args.self.old.rows known.args.self.old.text known.borrow-truncate.new (length known.args.self.old.rows) known.start-text.result.0,
+    tight_cut (λ row. row.runs) known.args.self.old.rows known.args.self.old.rows known.args.self.old.runs known.borrow-truncate-2.new (length known.args.self.old.rows) known.start-text.result.1)
+
+pub packed-impl-History-drop_last-returns-clause-tight : needs.packed-impl-History-drop_last-returns-clause-tight-goal
+unfolding Tight
+packed-impl-History-drop_last-returns-clause-tight known = grind (auto, lengths,
+    tight_cut (λ row. row.text) known.args.self.old.rows known.borrow-pop.new known.args.self.old.text known.borrow-truncate.new (length known.args.self.old.rows - 1) known.start-text.result.0,
+    tight_cut (λ row. row.runs) known.args.self.old.rows known.borrow-pop.new known.args.self.old.runs known.borrow-truncate-2.new (length known.args.self.old.rows - 1) known.start-text.result.1)
+
+pub packed-impl-History-open_block-returns-clause-tight : needs.packed-impl-History-open_block-returns-clause-tight-goal
+unfolding Tight
+packed-impl-History-open_block-returns-clause-tight known = grind (auto, lengths, equal_copies, tight_cut, start_take,
+    nothing_there known.args.self.old.full (length known.args.self.old.full - 1))
+
+pub packed-impl-History-clear-returns : needs.packed-impl-History-clear-returns-goal
+packed-impl-History-clear-returns known = grind (auto, lengths, kept_none, full_none)
+
+pub packed-impl-History-close_block-returns-clause-tight : needs.packed-impl-History-close_block-returns-clause-tight-goal
+unfolding Tight
+packed-impl-History-close_block-returns-clause-tight known = grind (auto, lengths)
+
+pub packed-impl-History-empty_last-returns-clause-tight : needs.packed-impl-History-empty_last-returns-clause-tight-goal
+unfolding Tight
+packed-impl-History-empty_last-returns-clause-tight known = grind (auto, lengths)
+
+pub packed-impl-History-drop_first-returns-clause-tight : needs.packed-impl-History-drop_first-returns-clause-tight-goal
+unfolding Tight
+packed-impl-History-drop_first-returns-clause-tight known = grind (auto, lengths)
+
+pub packed-impl-History-clear-returns-clause-tight : needs.packed-impl-History-clear-returns-clause-tight-goal
+unfolding Tight
+packed-impl-History-clear-returns-clause-tight known = grind (auto, lengths)
+
+pub packed-impl-History-change_links-returns-clause-tight :
+    ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ ⦃queues : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → needs.packed-impl-History-change_links-returns-clause-tight-goal
+unfolding Tight
+packed-impl-History-change_links-returns-clause-tight generics known = grind (auto, lengths)
