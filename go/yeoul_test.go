@@ -72,3 +72,37 @@ func BenchmarkWrite(b *testing.B) {
 		terminal.Write(chunk)
 	}
 }
+
+// Go moves a stack that gets too small, and ends the program if it finds a pointer there that can't be one, such as 1 for an empty list.
+func TestEmptyListsAreNoPointers(t *testing.T) {
+	terminal := New(300, 2, 0)
+	defer terminal.Close()
+	terminal.Write([]byte("no marks"))
+	terminal.Look(true)
+	for _, use := range []func(){
+		func() { terminal.Row(0, new(Row)) },
+		func() { terminal.Read(1, new(Row)) },
+		func() { terminal.EncodeFocus(true) },
+		func() {
+			if parts, ok := terminal.Box(0x2800, 8, 16, 1); !ok || len(parts) != 0 { // A braille pattern without dots.
+				t.Error(parts, ok)
+			}
+		},
+	} {
+		// At some depth the stack is too small just there.
+		for depth := range 1500 {
+			done := make(chan bool)
+			go func() { defer close(done); at(depth, use) }()
+			<-done
+		}
+	}
+}
+
+//go:noinline
+func at(depth int, use func()) int {
+	if depth == 0 {
+		use()
+		return 0
+	}
+	return at(depth-1, use) + 1
+}

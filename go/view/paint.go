@@ -3,6 +3,7 @@ package view
 import (
 	"image"
 	"math"
+	"strings"
 
 	"github.com/midagedev/yeoul/go"
 )
@@ -71,6 +72,9 @@ func (v *View) ink(run yeoul.Run) uint32 {
 	return ink>>1&0x7f7f7f + v.paper(run)>>1&0x7f7f7f
 }
 
+// placeholder is a character of kitty that isn't drawn: the terminal has a part of a picture for its cell.
+const placeholder = "\U0010eeee"
+
 // text draws the characters of some columns.
 func (v *View) text(to *image.RGBA, row *yeoul.Row, start, end int, ink, attributes uint32) {
 	style := uint8(attributes & yeoul.Bold)
@@ -89,6 +93,11 @@ func (v *View) text(to *image.RGBA, row *yeoul.Row, start, end int, ink, attribu
 		}
 		if cell&yeoul.Cluster != 0 {
 			key.character, key.cluster = 0, row.Text(col)
+			if strings.HasPrefix(key.cluster, placeholder) {
+				continue
+			}
+		} else if string(key.character) == placeholder {
+			continue
 		} else if key.character >= 0x2500 {
 			parts, known := v.boxes[key.character]
 			if !known {

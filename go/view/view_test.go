@@ -174,3 +174,14 @@ func BenchmarkFrame(b *testing.B) {
 		v.Frame()
 	}
 }
+
+// Programs can place a picture with characters, which nobody should see where the picture is transparent.
+func TestThePlaceholdersOfAPictureAreNotDrawn(t *testing.T) {
+	terminal, v, _ := show(t, 6, 3)
+	terminal.Write([]byte("\x1b[?25l\x1b_Ga=T,U=1,q=2,i=1,f=32,s=1,v=1,c=2,r=1;AAAAAA==\x1b\\\x1b[31m\U0010eeee\u0305\u0305\U0010eeee\x1b[m"))
+	v.Frame()
+	all := v.Image()
+	if paper := count(v, v.Background()); paper != all.Rect.Dx()*all.Rect.Dy() {
+		t.Fatal(paper, all.Rect)
+	}
+}

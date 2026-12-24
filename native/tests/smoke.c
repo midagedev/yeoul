@@ -70,6 +70,15 @@ int main(void) {
     CHECK(yeoul_picture(terminal, number, &text) == 1 && text.length == 3 && text.bytes[0] == 255 && text.bytes[1] == 0);
     CHECK(yeoul_picture(terminal, number + 1, &text) == 0);
 
+    /* An empty list is NULL, and no address that nothing can have. But parts that aren't NULL say that the font has nothing to draw. */
+    yeoul_reset(terminal);
+    CHECK(yeoul_look(terminal, 1) == 1 && yeoul_row(terminal, 0, &row) == 1);
+    CHECK(row.cluster_length == 0 && row.clusters == NULL && row.cells != NULL && row.runs != NULL);
+    yeoul_take_replies(terminal, &text);
+    CHECK(text.length == 0 && text.bytes == NULL);
+    const yeoul_box_part *none;
+    CHECK(yeoul_box(terminal, 0x2800, 8, 16, 1, &none) == 0 && (uintptr_t)none > 4096);
+
     /* Nothing, and sizes out of reason. */
     yeoul_feed(terminal, NULL, 0);
     yeoul_resize(terminal, 0, 0);

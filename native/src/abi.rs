@@ -100,9 +100,18 @@ unsafe fn put<T>(out: *mut T, value: T) {
     }
 }
 
+/// Where a list is. An empty one has an address that no memory has, such as 1. Go ends a program that has that on its stack.
+fn address<T>(list: &[T]) -> *const T {
+    if list.is_empty() {
+        std::ptr::null()
+    } else {
+        list.as_ptr()
+    }
+}
+
 fn text(host: &Host) -> Text {
     Text {
-        bytes: host.text.as_ptr(),
+        bytes: address(host.text.as_bytes()),
         length: host.text.len(),
     }
 }
@@ -113,11 +122,11 @@ fn number(value: usize) -> u32 {
 
 fn describe(shown: &Shown, changed: bool) -> Row {
     Row {
-        cells: shown.cells.as_ptr(),
+        cells: address(&shown.cells),
         cell_count: shown.cells.len(),
-        runs: shown.runs.as_ptr(),
+        runs: address(&shown.runs),
         run_count: shown.runs.len() / crate::host::RUN,
-        clusters: shown.clusters.as_ptr(),
+        clusters: address(&shown.clusters),
         cluster_length: shown.clusters.len(),
         wrapped: shown.flags & 1,
         changed: u32::from(changed),
@@ -596,7 +605,7 @@ pub unsafe extern "C" fn yeoul_pictures(terminal: *mut Terminal, out: *mut *cons
         place[4] = 0;
     }
     // SAFETY: the caller sees to it.
-    unsafe { put(out, host.places[1..].as_ptr()) }
+    unsafe { put(out, address(&host.places[1..])) }
     host.places[0]
 }
 
@@ -614,7 +623,7 @@ pub unsafe extern "C" fn yeoul_picture(
         return 0;
     };
     let data = Text {
-        bytes: image.data.as_ptr(),
+        bytes: address(&image.data),
         length: image.data.len(),
     };
     // SAFETY: the caller sees to it.
@@ -637,7 +646,16 @@ pub unsafe extern "C" fn yeoul_box(
     // SAFETY: the caller sees to it.
     let boxes = unsafe { &mut (*terminal).boxes };
     let parts = boxes.get(character, width, height, line);
+    // NULL says that the font has to draw it, so none that are known need an address.
+    static NONE: Part = Part {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        alpha: 0,
+    };
+    let at = parts.map_or(std::ptr::null(), |parts| parts.first().unwrap_or(&NONE));
     // SAFETY: the caller sees to it.
-    unsafe { put(out, parts.map_or(std::ptr::null(), <[Part]>::as_ptr)) };
+    unsafe { put(out, at) };
     parts.map_or(0, <[Part]>::len)
 }
