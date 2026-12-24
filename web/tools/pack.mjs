@@ -41,6 +41,6 @@ for (const file of readdirSync(`${out}/types`, { recursive: true })) {
   const path = join(out, 'types', file)
   writeFileSync(path, readFileSync(path, 'utf8').replace(/(from '|import\(")(\.\.?\/[\w./-]+?)(\.js)?(['"])/g, '$1$2.js$4'))
 }
-for (const file of ['package.json', 'README.md']) cpSync(`${web}/package/${file}`, `${out}/${file}`)
+for (const file of ['package.json', 'README.md', 'llms.txt']) cpSync(`${web}/package/${file}`, `${out}/${file}`)
 for (const file of ['LICENSE', 'LICENSE-UNICODE']) cpSync(`${web}/../${file}`, `${out}/${file}`)
 cpSync(wasm, `${out}/yeoul.wasm`)

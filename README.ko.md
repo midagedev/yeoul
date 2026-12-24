@@ -27,6 +27,12 @@ yeoul = "0.1"
 
 아직 0.1이고, 인터페이스는 바뀔 수 있습니다.
 
+| 쓰는 곳 | |
+|---|---|
+| Electron, Tauri, Wails, 웹 페이지, React, Svelte | [`npm install yeoul`](web/package/README.md) |
+| Swift로 만드는 macOS 앱 (AppKit, SwiftUI 화면 포함) | [`swift/`](swift/README.md), 아직은 레포를 받아서 |
+| C, 그리고 C를 부를 수 있는 모든 언어 | [`native/`](native/README.md) |
+
 ## 비교
 
 alacritty_terminal 0.26.0, libghostty-vt 1.1.0과 비교했습니다. 속도는 초당 MiB입니다.

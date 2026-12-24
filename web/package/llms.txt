@@ -1,0 +1,38 @@
+# yeoul
+
+> A terminal emulator component for web pages and web views (Electron, Tauri, Wails), with React and Svelte wrappers. The engine is
+> Rust in WebAssembly, embedded in the JavaScript: nothing to serve or to configure. MIT. No dependencies.
+
+Install: `npm install yeoul`. For Swift (macOS) and C the same engine is in the repository, under `swift/` and `native/`.
+
+## The usual way
+
+    import { createTerminal } from 'yeoul'
+    const terminal = await createTerminal(element, { fontFamily: 'Menlo, monospace', fontSize: 13 })
+    const link = terminal.connect({ write, resize, acknowledge })   // the program's side
+    onOutputFromProgram((bytes) => link.output(bytes))              // Uint8Array, not string
+
+React: `import { Terminal } from 'yeoul/react'`. Svelte: `import { terminal } from 'yeoul/svelte'`, as `use:terminal={{ ... }}`.
+
+## Mistakes to avoid
+
+- The element needs a height. The terminal fills it; there is no fit addon, and none is needed.
+- `createTerminal` is asynchronous, unlike `new Terminal()` of xterm.js.
+- Send output as bytes. Decoding each message as text breaks characters that end in the next one.
+- Join what comes within a few milliseconds into one message, and stop reading from the program while more than about 1 MiB isn't
+  acknowledged.
+- A content security policy has to allow `'wasm-unsafe-eval'` in `script-src`.
+- It can't be made on a server: call it in `onMount` or an effect. The wrappers do.
+- `onCopy` and `onLink` tell what a program wants. Nothing happens unless you do it. Check a link's scheme before you open it.
+
+## Limits
+
+- The interface will still change before 1.0. No addons, no `buffer`, no `parser`, no serialising of the state.
+- Not tried: input methods on Windows and iOS, and Svelte 4.
+
+## More
+
+- [README](https://github.com/midagedev/yeoul/blob/main/web/package/README.md): options, wrappers, moving from xterm.js, measurements
+- [A whole Tauri app](https://github.com/midagedev/yeoul/tree/main/examples/tauri)
+- [How the engine compares](https://github.com/midagedev/yeoul#how-it-compares) with alacritty_terminal and libghostty-vt
+- [What is proved about it, and under which assumptions](https://github.com/midagedev/yeoul/blob/main/docs/proofs.md)

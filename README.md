@@ -33,6 +33,12 @@ yeoul = "0.1"
 
 It is version 0.1, and its interface will still change.
 
+| For | |
+|---|---|
+| Electron, Tauri, Wails, web pages, React, Svelte | [`npm install yeoul`](web/package/README.md) |
+| macOS apps in Swift, with a view for AppKit and SwiftUI | [`swift/`](swift/README.md), from a clone for now |
+| C, and all that can call it | [`native/`](native/README.md) |
+
 ## How it compares
 
 Against alacritty_terminal 0.26.0 and libghostty-vt 1.1.0.

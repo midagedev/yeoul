@@ -3,6 +3,17 @@
 A terminal for a page or a web view: a [Rust engine](https://github.com/midagedev/yeoul) in WebAssembly, and a view that draws on a
 canvas. It has keyboard and mouse, input methods, selection, links, pictures and text for screen readers. No dependencies.
 
+**Take it if**
+
+- people type Korean in it, in Tauri, Wails or Safari. Apple's web views replace a syllable while it grows and tell of no composition.
+  This view was made for that, and tried with macOS's own Korean input method in such a web view.
+- there are many terminals on one page. Each has a 2D canvas that the browser draws on the GPU, and no WebGL context, of which Chrome
+  keeps only 16. See [the measurement](#many-terminals).
+- a lot of output comes: the engine is Rust, and keeps [10,000 rows of typical text in 0.8 MiB](https://github.com/midagedev/yeoul#how-it-compares).
+
+**Take xterm.js if** you need its addons, `serialize` for one, its `buffer` and `parser`, or something that many apps have run for years.
+yeoul is new, its interface will still change, and few use it so far. Input methods on Windows and iOS haven't been tried.
+
 ```sh
 npm install yeoul
 ```
@@ -71,6 +82,26 @@ pty.onOutput((bytes) => link.output(bytes))
 [A whole example for Tauri](https://github.com/midagedev/yeoul/tree/main/examples/tauri) does all three.
 
 A content security policy has to allow WebAssembly: `script-src 'self' 'wasm-unsafe-eval'`.
+
+## Many terminals
+
+Every row of every terminal changes with each frame, all are in view, 100 by 30 cells each, in Chromium on an M4 Pro:
+
+| Terminals | | Frames/s | Main thread | Memory | Lost |
+|--:|---|--:|--:|--:|--:|
+| 4 | yeoul | 120 | 22 % | 102 MB | 0 |
+| | xterm.js 6.0 with WebGL | 120 | 24 % | 172 MB | 0 |
+| | xterm.js 6.0 | 120 | 52 % | 117 MB | 0 |
+| 16 | yeoul | 120 | 59 % | 143 MB | 0 |
+| | xterm.js 6.0 with WebGL | 120 | 56 % | 263 MB | 0 |
+| | xterm.js 6.0 | 54 | 95 % | 288 MB | 0 |
+| 24 | yeoul | 119 | 85 % | 268 MB | 0 |
+| | xterm.js 6.0 with WebGL | 120 | 74 % | 302 MB | **8** |
+| | xterm.js 6.0 | 35 | 97 % | 314 MB | 0 |
+
+Medians of three runs, on a Mac that did other work too. Memory is of all the browser's processes, over that with an empty page. "Lost" terminals show a broken picture: xterm.js can go back to its
+elements there if the app asks for it. Up to 16 terminals the WebGL renderer is as fast as this view.
+[`bench/many.mjs`](https://github.com/midagedev/yeoul/blob/main/web/bench/many.mjs) measures it.
 
 ## From xterm.js
 
