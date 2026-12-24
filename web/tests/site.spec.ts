@@ -8,8 +8,11 @@ test('the site draws its stream, tells of the mouse, and fits a phone', async ({
   await page.mouse.move(700, 150)
   await page.mouse.move(800, 200)
   await expect(page.locator('#report')).toHaveText(/ESC \[ < 35 ; \d+ ; \d+ M/)
-  await page.click('[data-scene=peaks]')
-  await expect(page.locator('[data-scene=peaks]')).toHaveAttribute('aria-pressed', 'true')
+  // Without WebGL, as in Firefox on a machine without a screen, there is one picture and nothing to choose.
+  if (await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))) {
+    await page.click('[data-scene=peaks]')
+    await expect(page.locator('[data-scene=peaks]')).toHaveAttribute('aria-pressed', 'true')
+  } else await expect(page.locator('[data-scene=peaks]')).toBeHidden()
   await page.click('#t-flutter')
   await expect(page.locator('#i-flutter')).toBeVisible()
   await expect(page.locator('#i-web')).toBeHidden()
@@ -47,4 +50,28 @@ test('Bubble Tea runs, and takes what is typed', async ({ page, request }) => {
   await page.keyboard.type('hello')
   await page.keyboard.press('Enter')
   await expect.poll(says).toContain('You: hello')
+})
+
+test('a finger scrolls the page up and down, and drags the picture sideways', async ({ browser, browserName, baseURL }) => {
+  test.skip(browserName !== 'chromium', 'only its protocol has real fingers')
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  const page = await context.newPage()
+  await page.goto('/site.html')
+  await expect(page.locator('#stream canvas').first()).toBeVisible()
+  const protocol = await context.newCDPSession(page)
+  const swipe = async (from: [number, number], to: [number, number]) => {
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', part?: number) =>
+      protocol.send('Input.dispatchTouchEvent', { type, touchPoints: part === undefined ? [] : [{ x: from[0] + (to[0] - from[0]) * part, y: from[1] + (to[1] - from[1]) * part }] })
+    await send('touchStart', 0)
+    for (let i = 1; i <= 10; i++) await send('touchMove', i / 10)
+    await send('touchEnd')
+  }
+  const before = await page.locator('#report').textContent()
+  await swipe([60, 300], [330, 308])
+  await expect(page.locator('#report')).toHaveText(/ESC \[ < 0 ; \d+ ; \d+ m/)
+  expect(await page.locator('#report').textContent()).not.toBe(before)
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+  await swipe([200, 500], [200, 200])
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100)
+  await context.close()
 })

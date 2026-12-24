@@ -28,11 +28,10 @@ h1{font-size:clamp(34px,5.4vw,60px)}h2{font-size:clamp(28px,3.6vw,42px)}
 p{margin:0 0 16px;max-width:66ch}img{max-width:100%;height:auto;display:block;border-radius:10px}
 code,pre{font:14px/1.6 Menlo,"DejaVu Sans Mono",Consolas,monospace}pre{margin:0 0 16px;overflow-x:auto;color:var(--mist)}
 .band{padding:clamp(44px,7vw,96px) max(5vw,18px)}.in{max-width:1200px;margin:auto}
-header{position:absolute;inset:0 0 auto;z-index:1;display:flex;gap:6px 22px;flex-wrap:wrap;padding:16px max(5vw,18px);pointer-events:none}
+header{position:absolute;inset:0 0 auto;z-index:2;display:flex;gap:6px 22px;flex-wrap:wrap;padding:16px max(5vw,18px);pointer-events:none}
 header a{pointer-events:auto;text-decoration:none;color:var(--foam);font-size:15px;padding:6px 0;text-shadow:0 0 10px var(--deep),0 0 3px var(--deep)}header a:first-child{margin-right:auto;font-weight:700}
-.hero{position:relative;overflow:hidden;height:min(100svh,1000px);min-height:600px;background:var(--deep)}#stream{position:absolute;inset:0;overflow:hidden;cursor:grab}#stream:active{cursor:grabbing}
+.hero::before{content:"";position:absolute;z-index:1;inset:0 0 auto;height:110px;background:linear-gradient(#040a18e6,#040a18a0 45%,#040a1800);pointer-events:none}.hero{position:relative;overflow:hidden;height:min(100svh,1000px);min-height:600px;background:var(--deep)}#stream{position:absolute;inset:0;overflow:hidden;cursor:grab}#stream:active{cursor:grabbing}
 .over{position:absolute;left:max(5vw,18px);bottom:clamp(28px,7vh,80px);width:min(400px,88vw);pointer-events:none}.over h1{margin-bottom:18px;font-size:clamp(40px,5vw,68px)}.over p{text-shadow:0 0 12px var(--deep),0 0 4px var(--deep)}.over .line{background:#0b1c3cf2;pointer-events:auto;max-width:380px}.over p.small{margin:0}
-@media(pointer:coarse){#stream{pointer-events:none}}
 p.small{font-size:14px;color:#8ea3c6;margin-top:14px}#report{color:var(--mist);white-space:nowrap}
 .tabs{display:flex;gap:4px;overflow-x:auto;margin:26px 0 24px;border-bottom:1px solid var(--shoal)}
 [role=tab]{font:inherit;color:var(--mist);background:none;border:0;border-bottom:3px solid transparent;padding:10px 16px;min-height:46px;cursor:pointer;flex:none}

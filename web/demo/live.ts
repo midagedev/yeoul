@@ -1,6 +1,7 @@
 // What runs further down on the site: Bubble Tea, and many terminals at once.
 
 import { TerminalView, type loadEngine } from '../view/src/index'
+import { finger } from './finger'
 import * as streams from './streams'
 
 type Engine = Awaited<ReturnType<typeof loadEngine>>
@@ -15,7 +16,8 @@ const whenNear = (host: HTMLElement, start: () => void) => {
 const OPENING: Record<string, (cols: number, rows: number) => string[]> = {
   clickable: (cols, rows) =>
     [[0.12, 0.3], [0.52, 0.2], [0.3, 0.55], [0.66, 0.6]].map(([x, y]) => {
-      const at = `${Math.floor(cols * x!)};${Math.floor(rows * y!)}`
+      // Not over what the program says in its second row: a window is 8 rows high, and opens around the click.
+      const at = `${Math.floor(cols * x!)};${Math.max(7, Math.floor(rows * y!))}`
       return `\x1b[<0;${at}M\x1b[<0;${at}m`
     }), // prettier-ignore
   chat: () => ['안녕하세요', '\r', 'Type here, 한글도 됩니다', '\r'],
@@ -33,6 +35,9 @@ export function tea(module: Engine): void {
       { data: (text) => worker?.postMessage(text), resize: () => name && again() },
     )
     host.append(view.element)
+    // One is for typing.
+    const types = () => name === 'chat'
+    finger(host, types)
     const size = () => {
       view.setFont({ fontSize: host.clientWidth < 600 ? 10 : 14 })
       view.fit()
@@ -64,7 +69,7 @@ export function tea(module: Engine): void {
     }
     size()
     new ResizeObserver(size).observe(host)
-    for (const button of chosen) button.onclick = () => (start(button.dataset.tea!), view.focus())
+    for (const button of chosen) button.onclick = () => (start(button.dataset.tea!), (types() || matchMedia('(hover: hover)').matches) && view.focus())
     start('clickable')
   })
 }

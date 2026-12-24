@@ -102,7 +102,7 @@ export function printer(cols: number, rows: number, table: Uint8Array): (pixels:
         const up = mean > 0.004 ? Math.min(1.6, (0.98 / Math.max(red, green, blue)) * 8 * 255) / 8 : 0 // prettier-ignore
         const q = (it: number) => Math.min(252, (Math.round(it) + 2) & 0x1fc)
         const a = lost ? (scatter > 0.8 ? 0x283c58 : 0x5078a0) : (q(red * up) << 16) | (q(green * up) << 8) | q(blue * up)
-        const d = 0.3 / 8
+        const d = 0.17 / 8
         const b = (Math.min(252, (red * d) & 0x1fc) << 16) | (Math.min(252, (green * d) & 0x1fc) << 8) | Math.min(252, (blue * d) & 0x1fc)
         const cell = row * cols + col
         const all = (char === 32 ? 0 : a) * 2 ** 24 + b + char * 2 ** 48

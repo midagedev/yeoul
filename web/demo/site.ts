@@ -4,6 +4,7 @@ import { TerminalView, loadEngine } from '../view/src/index'
 import { matcher, printer } from './glyphs'
 import { peaks, type Touch } from './peaks'
 import { stage } from './stage'
+import { finger } from './finger'
 import { korean, tea, wall } from './live'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -54,13 +55,14 @@ const view = new TerminalView(
   },
 )
 host.append(view.element)
+finger(host, () => false)
 // The wheel is the page's.
 host.addEventListener('wheel', (event) => event.stopPropagation(), { capture: true })
 
 const table = matcher(font)
 let print = printer(2, 1, table)
 function fit(): void {
-  view.setFont({ fontSize: Math.max(7, Math.min(13, host.clientWidth / 145)) })
+  view.setFont({ fontSize: Math.max(9, Math.min(24, host.clientWidth / 88)) })
   view.fit()
   print = printer(view.cols, view.rows, table)
   if (!shows) flat = peaks(view.cols, view.rows)
