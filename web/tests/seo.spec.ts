@@ -19,3 +19,16 @@ for (const [name, address, lang] of [['site', '', 'en'], ['ko', 'ko.html', 'ko']
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   })
 }
+
+for (const name of ['site', 'ko', 'index', 'korean']) {
+  test(`what a link to ${name}.html shows`, async ({ request }) => {
+    const html = await (await request.get(`/${name}.html`)).text()
+    const says = (key: string) => html.match(new RegExp(`<meta (?:property|name)="${key}" content="([^"]+)"`))?.[1]
+    for (const key of ['og:title', 'og:description', 'og:url', 'og:site_name', 'og:locale', 'og:image:alt']) expect(says(key), key).toBeTruthy()
+    expect(says('twitter:card')).toBe('summary_large_image')
+    const image = await (await request.get(says('og:image')!.replace('https://yeoul.midagedev.com', ''))).body()
+    // The size, as a PNG has it.
+    expect([image.readUInt32BE(16), image.readUInt32BE(20)].map(String)).toEqual([says('og:image:width'), says('og:image:height')])
+    for (const [, icon] of html.matchAll(/<link rel="(?:apple-touch-)?icon" href="([^"]+)"/g)) expect((await request.get(`/${icon}`)).ok()).toBe(true)
+  })
+}

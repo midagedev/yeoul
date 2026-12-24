@@ -73,7 +73,8 @@ await build({ ...common, entryPoints: [`${web}/demo/korean.ts`], outfile: `${out
 cpSync(`${web}/demo/korean.html`, `${out}/korean.html`)
 cpSync(`${web}/node_modules/@xterm/xterm/css/xterm.css`, `${out}/xterm.css`)
 cpSync(`${web}/demo/frameworks.html`, `${out}/frameworks.html`)
-cpSync(`${web}/../docs/card.png`, `${out}/card.png`)
+for (const name of ['card', 'card-ko', 'card-korean']) cpSync(`${web}/../docs/${name}.png`, `${out}/${name}.png`)
+for (const name of ['icon.svg', 'icon.png']) cpSync(`${web}/demo/${name}`, `${out}/${name}`)
 if (existsSync(`${web}/bench/compare.ts`)) {
   await build({ ...common, entryPoints: [`${web}/bench/compare.ts`], outfile: `${out}/compare.js` })
   await build({ ...common, entryPoints: [`${web}/bench/many.ts`], outfile: `${out}/many.js` })

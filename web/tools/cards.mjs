@@ -1,0 +1,53 @@
+// node cards.mjs [PORT]: the pictures that a link to the site or the repository shows, into docs, and the icon for a phone. First build.mjs,
+// and serve.mjs with that port. docs/social.png is for GitHub, by hand: Settings, Social preview.
+import { chromium } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const at = `http://127.0.0.1:${process.argv[2] ?? 8123}`
+const web = resolve(import.meta.dirname, '..')
+const browser = await chromium.launch({ args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu'] : [] })
+const open = async (width, height, path) => {
+  const page = await browser.newPage({ viewport: { width, height } })
+  await page.goto(at + path)
+  return page
+}
+async function card(name, path, title, says, height, width) {
+  const page = await open(width, height, path)
+  await page.addStyleTag({
+    content: `.scenes,header,.over p.small,.over .line{display:none!important}.hero{min-height:0!important;height:${height}px!important}
+.over h1{font-size:76px!important}.over{width:480px!important;bottom:56px!important}.over p{font-size:22px!important;line-height:1.45!important}
+.name{font-size:34px;font-weight:700;color:#ff5c39;margin-bottom:18px}`,
+  })
+  await page.evaluate(([title, says]) => {
+    const head = document.querySelector('.over h1')
+    head.insertAdjacentHTML('beforebegin', '<div class="name"></div>')
+    head.previousElementSibling.textContent = title
+    head.parentElement.querySelector('p').textContent = says
+  }, [title, says]) // prettier-ignore
+  await page.waitForTimeout(3000)
+  await page.screenshot({ path: `${web}/../docs/${name}.png` })
+}
+const english = 'One engine in Rust, with views for the web, Swift, Flutter, Android and Go'
+async function korean() {
+  const page = await open(1200, 630, '/robots.txt')
+  await page.setContent(`<style>body{margin:0;box-sizing:border-box;height:630px;padding:60px 70px;background:#9fd8c0;color:#0a1836;font-family:"Avenir Next","Apple SD Gothic Neo",sans-serif}
+b{font-size:34px}h1{font-size:64px;line-height:1.1;letter-spacing:-.02em;margin:14px 0 44px}div{display:flex;gap:28px}p{flex:1;margin:0;font-size:26px;font-weight:600}
+code{display:block;margin-top:14px;padding:44px 34px;border-radius:14px;background:#0b0d14;color:#fff;font:700 62px "Apple SD Gothic Neo",monospace}p:first-child code{color:#ff7a5c}</style>
+<b>yeoul 여울</b><h1>Korean input in web terminals:<br>what Safari and Tauri lose</h1><div><p>xterm.js gets, in Safari<code>ㅇㄴㅎ세요</code></p><p>yeoul gets, in Safari<code>안녕하세요</code></p></div>`)
+  await page.screenshot({ path: `${web}/../docs/card-korean.png` })
+}
+async function icon() {
+  const page = await open(180, 180, '/robots.txt')
+  // A phone rounds the corners itself.
+  await page.setContent(`<style>body{margin:0}svg{display:block}</style>${readFileSync(`${web}/demo/icon.svg`, 'utf8').replace(' rx="14"', '')}`)
+  await page.screenshot({ path: `${web}/demo/icon.png` })
+}
+await Promise.all([
+  card('card', '/site.html', 'yeoul 여울', english, 630, 1200),
+  card('social', '/site.html', 'yeoul 여울', english, 640, 1280),
+  card('card-ko', '/ko.html', '여울 yeoul', '웹, Swift, Flutter, Android, Go 앱에 넣습니다', 630, 1200),
+  korean(),
+  icon(),
+])
+await browser.close()
