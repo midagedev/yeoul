@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>yeoul: a terminal for your app</title>
+<meta name="description" content="A terminal emulator component for the web, Electron, Tauri, Swift, Flutter, Android and Go. One engine in Rust, a view for each platform, and Korean input that works in every web view.">
+<link rel="canonical" href="https://yeoul.midagedev.com/">
+<link rel="alternate" type="text/plain" title="For agents" href="llms.txt">
+<meta property="og:title" content="yeoul: a terminal for your app">
+<meta property="og:description" content="One engine in Rust, and a view for the web, Swift, Flutter, Android and Go.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://yeoul.midagedev.com/">
+<meta property="og:image" content="https://yeoul.midagedev.com/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{color-scheme:dark;--deep:#091118;--bed:#0d2530;--shoal:#184a56;--mist:#a4d2ca;--foam:#f4f9f1;--coral:#ff8f70;--body:#c3d3d2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--deep);color:var(--body);font:17px/1.6 "Avenir Next","Segoe UI",system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+a{color:var(--foam);text-decoration-color:var(--shoal);text-underline-offset:4px}a:hover{text-decoration-color:var(--coral)}
+:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+h1,h2{color:var(--foam);line-height:1.08;letter-spacing:-.02em;font-weight:650;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5.4vw,60px)}h2{font-size:clamp(28px,3.6vw,42px)}
+p{margin:0 0 16px;max-width:66ch}img{max-width:100%;height:auto;display:block;border-radius:10px}
+code,pre{font:14px/1.6 Menlo,"DejaVu Sans Mono",Consolas,monospace}pre{margin:0 0 16px;overflow-x:auto;color:var(--mist)}
+.band{padding:clamp(44px,7vw,96px) max(5vw,18px)}.in{max-width:1200px;margin:auto}
+header{position:absolute;inset:0 0 auto;z-index:1;display:flex;gap:6px 22px;flex-wrap:wrap;padding:16px max(5vw,18px);pointer-events:none}
+header a{pointer-events:auto;text-decoration:none;color:var(--foam);font-size:15px;padding:6px 0;text-shadow:0 0 10px var(--deep),0 0 3px var(--deep)}header a:first-child{margin-right:auto;font-weight:700}
+#stream{height:clamp(300px,56vh,620px);overflow:hidden;background:var(--deep)}
+@media(pointer:coarse){#stream{pointer-events:none}}
+.under{background:var(--deep);padding-top:clamp(24px,3vw,44px)}
+.first{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(20px,4vw,64px);align-items:end}
+.first p{margin:0}p.small{font-size:14px;color:#8fb0b0;margin-top:14px}#report{color:var(--mist);white-space:nowrap}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin:26px 0 24px;border-bottom:1px solid var(--shoal)}
+[role=tab]{font:inherit;color:var(--mist);background:none;border:0;border-bottom:3px solid transparent;padding:10px 16px;min-height:46px;cursor:pointer;flex:none}
+[role=tab][aria-selected=true]{color:var(--foam);border-color:var(--coral)}
+.panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,3.5vw,52px);align-items:start}.panel.alone{grid-template-columns:minmax(0,1fr)}[hidden]{display:none!important}
+.line{display:flex;gap:10px;align-items:center;background:var(--deep);border-radius:8px;padding:4px 4px 4px 14px;margin:0 0 18px}.line code{flex:1;overflow-x:auto;white-space:nowrap;color:var(--foam)}.line code.long{white-space:normal;padding:8px 0}
+.line button{font:600 14px/1 inherit;font-family:inherit;background:var(--mist);color:var(--deep);border:0;border-radius:6px;padding:0 16px;height:44px;cursor:pointer;flex:none}.line button:hover{background:var(--foam)}
+.bed{background:var(--bed)}.light{background:var(--mist);color:#123038}.light h2,.light a{color:var(--deep)}.light a{text-decoration-color:#4d8a8a}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:clamp(24px,4vw,64px);align-items:center}.two h2{margin-bottom:18px}
+.wide h2{margin-bottom:14px}.wide img{width:100%;margin-top:26px}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,72px);margin-top:30px}.nums h3{margin:0 0 14px;color:var(--foam);font-size:18px;line-height:1.35}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr) 6.5em;gap:12px;align-items:center;margin:9px 0;font-size:15px}.bar i{height:20px;background:var(--shoal);border-radius:3px}.bar b{font-weight:500;white-space:nowrap}.own i{background:var(--coral)}.own{color:var(--foam)}.nums .small{margin-top:16px}
+footer{padding:30px max(5vw,18px) 44px;font-size:15px}footer .in{display:flex;flex-wrap:wrap;gap:8px 24px}
+@media(max-width:800px){body{font-size:16px}.first,.panel,.two,.nums{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:8em minmax(0,1fr) 5.6em;font-size:14px}#stream{height:44vh}header a:nth-child(3),header a:nth-child(4){display:none}}
+</style>
+<header><a href="#top">yeoul</a><a href="#install">Install</a><a href="demo.html">Demo</a><a href="korean.html">Korean input</a><a href="https://github.com/midagedev/yeoul">GitHub</a></header>
+<main id="top">
+<div id="stream"></div>
+<section class="band under"><div class="in first">
+<h1>A terminal for your app</h1>
+<div><p>One engine in Rust, and a view for the web, Swift, Flutter, Android and Go. The stream above is text in one: each pixel is half a character. Move the mouse through it.</p>
+<p class="small">What the program gets: <code id="report">ESC [ &lt; button ; column ; row M</code></p></div>
+</div></section>
+<section class="band bed" id="install"><div class="in">
+<h2>Put it into yours</h2>
+<div class="tabs" role="tablist" aria-label="Platforms"><button role="tab" id="t-web" aria-controls="p-web" aria-selected="true">Web</button><button role="tab" id="t-swift" aria-controls="p-swift" aria-selected="false" tabindex=-1>Swift</button><button role="tab" id="t-flutter" aria-controls="p-flutter" aria-selected="false" tabindex=-1>Flutter</button><button role="tab" id="t-android" aria-controls="p-android" aria-selected="false" tabindex=-1>Android</button><button role="tab" id="t-go" aria-controls="p-go" aria-selected="false" tabindex=-1>Go</button><button role="tab" id="t-rust" aria-controls="p-rust" aria-selected="false" tabindex=-1>Rust</button></div>
+<div role="tabpanel" id="p-web" aria-labelledby="t-web" class="panel">
+<div><p>Pages, Electron, Tauri and Wails, with wrappers for React and Svelte. The engine is inside the JavaScript: nothing to serve, nothing to set up.</p>
+<div class="line"><code id="i-web">npm install yeoul</code><button data-copy="i-web">Copy</button></div>
+<pre><code>import { createTerminal } from &#x27;yeoul&#x27;
+
+const terminal = await createTerminal(element, { fontSize: 13 })
+terminal.onData((text) =&gt; program.write(text))
+program.onOutput((bytes) =&gt; terminal.write(bytes))</code></pre>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/web/package/README.md">Read more about the web view</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/web.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Web view" loading="lazy" width="1280" height="768"></div>
+<div role="tabpanel" id="p-swift" aria-labelledby="t-swift" class="panel" hidden>
+<div><p>macOS apps in SwiftUI and AppKit. The view draws with Core Text: no web view.</p>
+<div class="line"><code id="i-swift">.package(url: &quot;https://github.com/midagedev/yeoul&quot;, from: &quot;0.2.0&quot;)</code><button data-copy="i-swift">Copy</button></div>
+<pre><code>import Yeoul
+
+TerminalSurface { view in
+    guard let shell = try? LocalProcess() else { return }
+    view.connect(shell)
+}</code></pre>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/swift/README.md">Read more about Swift</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Swift view" loading="lazy" width="1280" height="768"></div>
+<div role="tabpanel" id="p-flutter" aria-labelledby="t-flutter" class="panel" hidden>
+<div><p>Desktops and phones. The engine comes with the package, by FFI.</p>
+<div class="line"><code id="i-flutter">flutter pub add yeoul</code><button data-copy="i-flutter">Copy</button></div>
+<pre><code>final terminal = Terminal();
+final shell = await LocalProcess.start();
+shell.connect(terminal);
+
+TerminalView(terminal, autofocus: true)</code></pre>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/flutter/README.md">Read more about Flutter</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/flutter.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Flutter view" loading="lazy" width="1280" height="768"></div>
+<div role="tabpanel" id="p-android" aria-labelledby="t-android" class="panel" hidden>
+<div><p>A view in Kotlin for SSH clients and the like, from Android 7 on.</p>
+<div class="line"><code id="i-android">implementation(&quot;io.github.midagedev:yeoul-android:0.1.1&quot;)</code><button data-copy="i-android">Copy</button></div>
+<pre><code>val terminal = Terminal()
+terminal.onData = { bytes -&gt; session.write(bytes) }
+terminalView.terminal = terminal
+terminal.write(bytes)</code></pre>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/android/README.md">Read more about Android</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Android view" loading="lazy" width="1280" height="768"></div>
+<div role="tabpanel" id="p-go" aria-labelledby="t-go" class="panel" hidden>
+<div><p>Not released as a module yet: this builds the engine, with Rust, for use from the clone. Widgets for Fyne and Gio, and a view for any other toolkit. Bubble Tea programs run in a window, without a pseudoterminal.</p>
+<div class="line"><code id="i-go">git clone https://github.com/midagedev/yeoul &amp;&amp; yeoul/go/tools/lib.sh</code><button data-copy="i-go">Copy</button></div>
+<pre><code>terminal := yeoul.New(80, 24, 10_000)
+widget := yeoulfyne.New(terminal, view.Options{})
+terminal.Start(yeoul.Command{}) // the user&#x27;s shell
+window.SetContent(widget)</code></pre>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/go/README.md">Read more about Go</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/go.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Go view" loading="lazy" width="1280" height="768"></div>
+<div role="tabpanel" id="p-rust" aria-labelledby="t-rust" class="panel alone" hidden>
+<div><p>The engine alone: bytes in, screen out. No I/O, no dependencies, no unsafe.</p>
+<div class="line"><code id="i-rust">cargo add yeoul</code><button data-copy="i-rust">Copy</button></div>
+<pre><code>let mut term = yeoul::Term::new(80, 24, 1000);
+let events = term.feed(b&quot;\x1b[1mhello\x1b[0m\x1b[6n&quot;);
+assert_eq!(term.row(0).unwrap().text(), &quot;hello&quot;);</code></pre>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/README.md">Read more about Rust</a></p></div></div>
+</div></section>
+<section class="band light"><div class="in two">
+<div><h2>안녕하세요 arrives as 안녕하세요</h2>
+<p>Safari and the web views of Apple put Korean letters into a page in a way that terminals miss. The program then gets ㅇㄴㅎ세요. Tauri apps on a Mac have the same web view.</p>
+<p>yeoul takes what is in the field for the truth, so every syllable arrives once and whole. <a href="korean.html">Play the browser’s events to both, and see how to handle them</a>.</p></div>
+<img src="https://raw.githubusercontent.com/midagedev/yeoul/media/korean.webp" alt="The same keys in xterm.js, where the program gets ㅇㄴㅎ세요, and in yeoul, where it gets 안녕하세요" loading="lazy" width="1720" height="396">
+</div></section>
+<section class="band wide"><div class="in">
+<h2>Bubble Tea looks as it should</h2>
+<p>All 67 examples of Bubble Tea 2.4.1 ran here and in Charm’s own emulator, with the same bytes: at the start, after a click and after some keys, each cell had the same text and style. The film shows three of them in the Go view, with a mouse that drags their windows.</p>
+<img src="https://raw.githubusercontent.com/midagedev/yeoul/media/charm.webp" alt="Windows of a Bubble Tea program dragged with the mouse, then fire, then a gradient" loading="lazy" width="1104" height="651">
+</div></section>
+<section class="band bed"><div class="in">
+<h2>Light enough for many at once</h2>
+<div class="nums">
+<div><h3>Memory for 10,000 rows of typical text</h3><div class="bar own"><span>yeoul</span><i style="width:2.8%"></i><b>0.8 MiB</b></div><div class="bar"><span>Ghostty, packed</span><i style="width:5.0%"></i><b>1.4 MiB</b></div><div class="bar"><span>Ghostty</span><i style="width:34.8%"></i><b>9.8 MiB</b></div><div class="bar"><span>alacritty</span><i style="width:100.0%"></i><b>28.2 MiB</b></div>
+<p class="small">Measured with libghostty-vt 1.1.0 and alacritty_terminal 0.26.0. With full-width text Ghostty’s compressed rows take less than ours. <a href="https://github.com/midagedev/yeoul#how-it-compares">All the measurements, also those we lose</a></p></div>
+<div><h3>Frames a second with 24 terminals on one page</h3><div class="bar own"><span>yeoul</span><i style="width:99.2%"></i><b>119 </b></div><div class="bar"><span>xterm.js, WebGL</span><i style="width:100.0%"></i><b>120 </b></div><div class="bar"><span>xterm.js</span><i style="width:29.2%"></i><b>35 </b></div>
+<p class="small">With WebGL, 8 of xterm.js’s 24 lose their picture, as browsers allow only so many contexts. yeoul draws all of them. <a href="https://github.com/midagedev/yeoul/blob/main/web/package/README.md#many-terminals">How it was measured</a></p></div>
+</div></div></section>
+<section class="band"><div class="in two">
+<h2>Proved not to panic, whatever a program prints</h2>
+<div><p>With Rattle’s prover, for every function of the engine and all bytes: it never panics and always ends, however the window is resized in between.</p>
+<p>It rests on assumptions, such as the prover itself and the contracts of the standard library, and it isn’t about the views or about how things look. <a href="https://github.com/midagedev/yeoul/blob/main/docs/proofs.md">What is proved, and what is assumed</a>.</p></div>
+</div></section>
+<section class="band light"><div class="in two">
+<div><h2>Let your agent do it</h2><p>There is a short text for coding agents, with the mistakes to avoid.</p></div>
+<div><div class="line"><code class="long" id="i-agent">Add a terminal to this app with yeoul. Read https://yeoul.midagedev.com/llms.txt first.</code><button data-copy="i-agent">Copy</button></div></div>
+</div></section>
+</main>
+<footer><div class="in"><span>여울: the shallows where a stream runs fast. MIT licence.</span><a href="https://github.com/midagedev/yeoul">GitHub</a><a href="https://github.com/midagedev/yeoul/blob/main/README.ko.md" lang="ko">한국어</a><a href="demo.html">Demo</a><a href="llms.txt">llms.txt</a></div></footer>
+<script type="module" src="site.js"></script>
+</html>

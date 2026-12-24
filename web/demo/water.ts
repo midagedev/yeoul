@@ -57,8 +57,11 @@ function shade(light: number): string {
   return from.map((it, i) => Math.round((it + (to[i]! - it) * (at % 1)) / 4) * 4).join(';')
 }
 
+/** Where something touched the water, as a cell, and when, in seconds. */
+export type Touch = { col: number; row: number; at: number }
+
 /** Frames of `cols` by `rows` cells. `frame(seconds)` gives the lines, without a line break after the last. */
-export function water(cols: number, rows: number): (seconds: number) => string {
+export function water(cols: number, rows: number): (seconds: number, touches?: Touch[]) => string {
   const height = rows * 2
   const size = Math.min(height * 0.76, (cols * 0.86) / WIDTH)
   const left = (cols - size * WIDTH) / 2, top = (height - size) / 2 // prettier-ignore
@@ -73,7 +76,7 @@ export function water(cols: number, rows: number): (seconds: number) => string {
       wake[at] = Math.max(name[at]!, x ? wake[at - 1]! * 0.93 : 0)
     }
   }
-  return (seconds) => {
+  return (seconds, touches = []) => {
     const light = new Float32Array(cols * height)
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < cols; x++) {
@@ -87,6 +90,19 @@ export function water(cols: number, rows: number): (seconds: number) => string {
         let value = 0.08 + 0.5 * streak * streak + (streak > 0.7 ? (streak - 0.7) * 1.5 : 0)
         value += wake[at]! * 0.5 * fine
         light[at] = value + (0.88 + 0.12 * long - value) * name[at]!
+      }
+    }
+    // Rings that grow and fade, and drift with the stream.
+    for (const { col, row, at } of touches) {
+      const age = seconds - at, size = 2 + age * 26, strong = 0.3 * Math.exp(-age * 2) // prettier-ignore
+      const middle = col + age * 9, line = row * 2 + 1 // prettier-ignore
+      for (let y = Math.max(0, Math.floor(line - size - 4)); y < Math.min(height, line + size + 4); y++) {
+        for (let x = Math.max(0, Math.floor(middle - size - 4)); x < Math.min(cols, middle + size + 4); x++) {
+          const far = Math.hypot(x - middle, y - line) - size
+          const at = y * cols + x
+          // Behind the name, not over it.
+          light[at]! += strong * Math.exp((-far * far) / 2) * (1 - name[at]!)
+        }
       }
     }
     const lines: string[] = []

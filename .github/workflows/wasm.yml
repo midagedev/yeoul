@@ -1,5 +1,5 @@
 # The browser's module, compiled by Rattle and LLVM from the same source as rustc's, and compared with that one. The
-# module that gadak ships is the artifact of a run here, and the page at midagedev.github.io/yeoul has both.
+# module that gadak ships is the artifact of a run here, and the page at yeoul.midagedev.com/demo.html has both.
 name: wasm
 on:
   push:
@@ -84,7 +84,8 @@ jobs:
           node tools/build.mjs
           npx playwright install --with-deps chromium firefox webkit
           npm test
-          mkdir ../site && cp package/llms.txt out/korean.html out/korean.js out/xterm.css out/card.png out/index.html out/main.js out/yeoul.wasm out/yeoul-rustc.wasm ../site/
+          mkdir ../site && cp package/llms.txt out/korean.html out/korean.js out/xterm.css out/card.png out/site.js out/main.js out/yeoul.wasm out/yeoul-rustc.wasm ../site/
+          cp out/site.html ../site/index.html && cp out/index.html ../site/demo.html
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:

@@ -4,9 +4,9 @@
 [![rattle](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml/badge.svg)](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-2b7a78)](LICENSE)
 
-[**브라우저에서 써 보기**](https://midagedev.github.io/yeoul/) · [웹뷰 터미널의 한글 입력](https://midagedev.github.io/yeoul/korean.html) · [비교](#비교) · [English](README.md)
+[**브라우저에서 써 보기**](https://yeoul.midagedev.com/) · [웹뷰 터미널의 한글 입력](https://yeoul.midagedev.com/korean.html) · [비교](#비교) · [English](README.md)
 
-[![색 글자로 그린 물, 한 글자씩 조합되는 한글, 그리고 Vim. 모두 여울의 화면입니다](https://raw.githubusercontent.com/midagedev/yeoul/media/yeoul.webp)](https://midagedev.github.io/yeoul/)
+[![색 글자로 그린 물, 한 글자씩 조합되는 한글, 그리고 Vim. 모두 여울의 화면입니다](https://raw.githubusercontent.com/midagedev/yeoul/media/yeoul.webp)](https://yeoul.midagedev.com/)
 
 터미널 엔진입니다. 프로그램이 출력한 바이트를 넣으면 화면이 나옵니다. 입출력도, 의존성도, `unsafe`도 없습니다. 같은
 소스가 안정판 `rustc`와 [Rattle](https://github.com/anthropics/rattle) 양쪽에서 컴파일됩니다.
@@ -33,6 +33,7 @@ yeoul = "0.1"
 | Swift로 만드는 macOS 앱 (AppKit, SwiftUI 화면 포함) | [`swift/`](swift/README.md), Swift 패키지 |
 | Flutter (데스크톱, 모바일) | [`flutter pub add yeoul`](flutter/README.md) |
 | Android (Kotlin 화면) | [`io.github.midagedev:yeoul-android`](android/README.md) |
+| Go (Fyne, Gio 위젯) | [`go/`](go/README.md), 아직 출시 전 |
 | C, 그리고 C를 부를 수 있는 모든 언어 | [`native/`](native/README.md) |
 
 같은 바이트를 플랫폼마다 [자기 방식으로 그린 화면](docs/scene/README.md)입니다.
@@ -42,11 +43,16 @@ yeoul = "0.1"
 <td width="50%"><a href="swift/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp" alt="Swift"></a><br><b>Swift</b></td></tr>
 <tr><td width="50%"><a href="flutter/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/flutter.webp" alt="Flutter"></a><br><b>Flutter</b></td>
 <td width="50%"><a href="android/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp" alt="Android"></a><br><b>Android</b></td></tr>
+<tr><td width="50%"><a href="go/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/go.webp" alt="Go"></a><br><b>Go</b></td><td></td></tr>
 </table>
 
-[![같은 한글 입력을 xterm.js는 ㅇㄴㅎ세요로, 여울은 안녕하세요로 받습니다](https://raw.githubusercontent.com/midagedev/yeoul/media/korean.webp)](https://midagedev.github.io/yeoul/korean.html)
+[![같은 한글 입력을 xterm.js는 ㅇㄴㅎ세요로, 여울은 안녕하세요로 받습니다](https://raw.githubusercontent.com/midagedev/yeoul/media/korean.webp)](https://yeoul.midagedev.com/korean.html)
 
-Safari를 비롯한 애플 웹뷰가 한글을 보내는 방식을 양쪽에 똑같이 재생한 것입니다. [글자가 사라지는 이유와 해결 방법](https://midagedev.github.io/yeoul/korean.html)
+Safari를 비롯한 애플 웹뷰가 한글을 보내는 방식을 양쪽에 똑같이 재생한 것입니다. [글자가 사라지는 이유와 해결 방법](https://yeoul.midagedev.com/korean.html)
+
+[![Go 화면에서 도는 Bubble Tea 프로그램: 마우스로 끄는 창, 불꽃, 그러데이션](https://raw.githubusercontent.com/midagedev/yeoul/media/charm.webp)](go/README.md#with-charm)
+
+Bubble Tea 2.4.1의 예제 67개는 모두 Charm의 에뮬레이터와 칸 하나까지 같은 화면이 됩니다. [Go에서 쓰기와 확인한 내용](go/README.md#with-charm).
 
 ## 비교
 
@@ -72,7 +78,7 @@ alacritty_terminal 0.26.0, libghostty-vt 1.1.0과 비교했습니다. 속도는 
 
 ## 브라우저
 
-[데모](https://midagedev.github.io/yeoul/)에서 바로 써 볼 수 있습니다. `web/`에 WebAssembly 모듈과 화면이 있고,
+[데모](https://yeoul.midagedev.com/)에서 바로 써 볼 수 있습니다. `web/`에 WebAssembly 모듈과 화면이 있고,
 [gadak](https://github.com/midagedev/gadak)의 터미널이 이 화면을 씁니다. npm에는
 [`yeoul`](https://www.npmjs.com/package/yeoul)로 있고(`npm install yeoul`), [Electron](examples/electron)과 [Tauri](examples/tauri) 예제도 있습니다. macOS 웹뷰에서 두벌식으로 친 한글이 제대로
 들어가는 것을 확인했습니다. Linux에서는 ibus-hangul로 Chromium과 WebKit에서 확인했습니다. 다만 Linux의 WebKit에서는

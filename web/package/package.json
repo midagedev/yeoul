@@ -32,7 +32,7 @@
     "tauri",
     "electron"
   ],
-  "homepage": "https://midagedev.github.io/yeoul/",
+  "homepage": "https://yeoul.midagedev.com/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/midagedev/yeoul.git",

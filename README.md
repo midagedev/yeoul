@@ -4,9 +4,9 @@
 [![rattle](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml/badge.svg)](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-2b7a78)](LICENSE)
 
-[**Try it in your browser**](https://midagedev.github.io/yeoul/) · [Korean input in web views](https://midagedev.github.io/yeoul/korean.html) · [How it compares](#how-it-compares) · [Rattle](#rattle-and-webassembly) · [한국어](README.ko.md)
+[**Try it in your browser**](https://yeoul.midagedev.com/) · [Korean input in web views](https://yeoul.midagedev.com/korean.html) · [How it compares](#how-it-compares) · [Rattle](#rattle-and-webassembly) · [한국어](README.ko.md)
 
-[![A stream drawn with coloured characters, Korean typed letter by letter, then Vim, all in yeoul's view](https://raw.githubusercontent.com/midagedev/yeoul/media/yeoul.webp)](https://midagedev.github.io/yeoul/)
+[![A stream drawn with coloured characters, Korean typed letter by letter, then Vim, all in yeoul's view](https://raw.githubusercontent.com/midagedev/yeoul/media/yeoul.webp)](https://yeoul.midagedev.com/)
 
 A terminal engine: bytes in, screen out. It has no I/O, no dependencies and no `unsafe`, and its one source compiles with
 a stable `rustc` and with [Rattle](https://github.com/anthropics/rattle).
@@ -39,6 +39,7 @@ It is version 0.1, and its interface will still change.
 | macOS apps in Swift, with a view for AppKit and SwiftUI | [`swift/`](swift/README.md), a Swift package |
 | Flutter, for desktops and phones | [`flutter pub add yeoul`](flutter/README.md) |
 | Android, a view in Kotlin | [`io.github.midagedev:yeoul-android`](android/README.md) |
+| Go, widgets for Fyne and Gio | [`go/`](go/README.md), not released yet |
 | C, and all that can call it | [`native/`](native/README.md) |
 
 The same bytes in each view, [drawn by its platform](docs/scene/README.md):
@@ -48,11 +49,16 @@ The same bytes in each view, [drawn by its platform](docs/scene/README.md):
 <td width="50%"><a href="swift/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp" alt="Swift"></a><br><b>Swift</b></td></tr>
 <tr><td width="50%"><a href="flutter/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/flutter.webp" alt="Flutter"></a><br><b>Flutter</b></td>
 <td width="50%"><a href="android/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp" alt="Android"></a><br><b>Android</b></td></tr>
+<tr><td width="50%"><a href="go/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/go.webp" alt="Go"></a><br><b>Go</b></td><td></td></tr>
 </table>
 
-[![The same Korean keys in xterm.js, which gets ㅇㄴㅎ세요, and in yeoul, which gets 안녕하세요](https://raw.githubusercontent.com/midagedev/yeoul/media/korean.webp)](https://midagedev.github.io/yeoul/korean.html)
+[![The same Korean keys in xterm.js, which gets ㅇㄴㅎ세요, and in yeoul, which gets 안녕하세요](https://raw.githubusercontent.com/midagedev/yeoul/media/korean.webp)](https://yeoul.midagedev.com/korean.html)
 
-What Safari and other web views of Apple do with Korean, played to both. [Why letters get lost, and how to handle it](https://midagedev.github.io/yeoul/korean.html).
+What Safari and other web views of Apple do with Korean, played to both. [Why letters get lost, and how to handle it](https://yeoul.midagedev.com/korean.html).
+
+[![Programs made with Bubble Tea in the Go view: windows dragged with the mouse, fire, a gradient](https://raw.githubusercontent.com/midagedev/yeoul/media/charm.webp)](go/README.md#with-charm)
+
+All 67 examples of Bubble Tea 2.4.1 have the same cells here as in Charm's own emulator: [Go, and what was checked](go/README.md#with-charm).
 
 ## How it compares
 
@@ -107,7 +113,7 @@ made parsing faster it was 0.05 and 0.08 ms.
 
 ## In a browser
 
-[Try it](https://midagedev.github.io/yeoul/), with the engine compiled by Rattle or by rustc. `web/` has the engine as a WebAssembly module and a view for it in TypeScript:
+[Try it](https://yeoul.midagedev.com/), with the engine compiled by Rattle or by rustc. `web/` has the engine as a WebAssembly module and a view for it in TypeScript:
 a canvas, keyboard and mouse, input methods, selection, links and text for screen readers. The terminal of
 [gadak](https://github.com/midagedev/gadak) is this view. It is on npm as
 [`yeoul`](https://www.npmjs.com/package/yeoul), with examples for [Electron](examples/electron) and [Tauri](examples/tauri):

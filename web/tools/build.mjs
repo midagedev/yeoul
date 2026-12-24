@@ -15,6 +15,9 @@ await build({ ...common, define, entryPoints: [`${web}/demo/main.ts`], outfile: 
 // By itself, for its size.
 await build({ ...common, entryPoints: [`${web}/view/src/index.ts`], outfile: `${out}/view.js` })
 cpSync(`${web}/demo/index.html`, `${out}/index.html`)
+// The site's first page. Where it is published it is index.html, and the demo is demo.html.
+await build({ ...common, entryPoints: [`${web}/demo/site.ts`], outfile: `${out}/site.js` })
+cpSync(`${web}/demo/site.html`, `${out}/site.html`)
 // The npm package, and a page for its tests.
 await import('./pack.mjs')
 cpSync(`${web}/demo/package.html`, `${out}/package.html`)
