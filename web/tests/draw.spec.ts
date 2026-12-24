@@ -389,6 +389,8 @@ test('pictures go on into the rows beyond the screen', async ({ page }) => {
     // The first row in view is 28 at the end.
     for (const by of [-24, 4, 8, 2, 2, 8]) {
       view.scrollBy(by)
+      // The view draws in the next frame, which a busy machine may give later than any time that one would wait.
+      await new Promise((done) => requestAnimationFrame(done))
       await rest(80)
       all.push([view.info.offset, ...rows(), press(-1), press(9) || press(11)])
     }
