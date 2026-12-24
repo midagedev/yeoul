@@ -65,3 +65,33 @@ test('what Chromium does by itself is what the page plays, and the cursor is dra
     await expect(got(page, side)).toHaveText('값')
   }
 })
+
+test('a finger on either terminal brings the keyboard, in the middle of the playing too, and what is typed arrives', async ({ browser, browserName }) => {
+  test.skip(browserName === 'firefox', 'it has no touch here')
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 393, height: 760 } })
+  const page = await context.newPage()
+  await page.goto('/hangul-play.html')
+  await expect(steps(page, 'yeoul')).toHaveCount(2)
+  for (const side of ['yeoul', 'xterm'] as const) {
+    await page.locator(`#${side}-pane .stage`).tap()
+    await expect(page.locator(`#${side}-pane textarea`)).toBeFocused()
+    await page.keyboard.type('ls')
+    await expect(got(page, side)).toHaveText('ls')
+  }
+  // As the Korean keyboard of iOS has it: it takes away what it typed, and types the syllable that grew.
+  await page.locator('#yeoul-pane .stage').tap()
+  await page.locator('#yeoul-pane textarea').evaluate(async (field: HTMLTextAreaElement) => {
+    const base = field.value
+    for (const text of ['ㅎ', '하', '한']) {
+      if (text !== 'ㅎ') {
+        field.value = base
+        field.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward', bubbles: true }))
+      }
+      field.value = base + text
+      field.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: text, bubbles: true }))
+      await new Promise((done) => setTimeout(done, 80))
+    }
+  })
+  expect(await steps(page, 'yeoul').allTextContents()).toEqual(['ㅎ5→7', '하5→7', '한5→7'])
+  await context.close()
+})

@@ -1,6 +1,7 @@
 // node build.mjs: puts the demo, the benchmark and the npm package into web/out. The module has to be there already, see build-wasm.sh. If
 // yeoul-rustc.wasm is there too, the demo takes yeoul.wasm for Rattle's and offers both.
 import { build } from 'esbuild'
+import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { compile } from 'svelte/compiler'
@@ -83,4 +84,11 @@ if (existsSync(`${web}/bench/compare.ts`)) {
   cpSync(`${web}/bench/compare.html`, `${out}/compare.html`)
   cpSync(`${web}/bench/many.html`, `${out}/many.html`)
   cpSync(`${web}/node_modules/@xterm/xterm/css/xterm.css`, `${out}/xterm.css`)
+}
+// A browser keeps a script for a while, and would run the one from before in a page that is new. So the address has what is in it.
+for (const file of readdirSync(out).filter((name) => name.endsWith('.html'))) {
+  const html = readFileSync(`${out}/${file}`, 'utf8')
+  const marked = html.replace(/(<script type="module" src=")([\w.-]+\.js)(")/g, (all, before, name, after) =>
+    existsSync(`${out}/${name}`) ? `${before}${name}?${createHash('sha256').update(readFileSync(`${out}/${name}`)).digest('hex').slice(0, 10)}${after}` : all)
+  if (marked !== html) writeFileSync(`${out}/${file}`, marked)
 }

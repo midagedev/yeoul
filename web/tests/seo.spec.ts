@@ -55,6 +55,8 @@ for (const name of guides) {
       expect(other).toContain(`<html lang="${lang}">`)
       expect(other).toContain(`href="${url}"`)
     }
+    // Else a browser runs the script that it has kept from before.
+    for (const [, script] of html.matchAll(/<script type="module" src="([^"]+)"/g)) expect(script).toMatch(/\.js\?[0-9a-f]{10}$/)
     await page.setViewportSize({ width: 360, height: 740 })
     await page.goto(`/${name}.html`)
     await expect(page.locator('h1')).toHaveCount(1)
