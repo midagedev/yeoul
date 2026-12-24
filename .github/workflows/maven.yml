@@ -1,0 +1,62 @@
+# The library for Android on Maven Central, as io.github.midagedev:yeoul-android. A tag android-vX.Y.Z publishes it; a run by hand only
+# makes and signs it.
+name: maven
+on:
+  push:
+    tags: ["android-v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: The tag has the version of the library
+        if: github.ref_type == 'tag'
+        run: grep -qxF "version = \"${GITHUB_REF_NAME#android-v}\"" android/yeoul/build.gradle.kts
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 9.5.0 }
+      - run: gradle -q :yeoul:publishReleasePublicationToStagingRepository
+        working-directory: android
+        env:
+          SIGNING_KEY: ${{ secrets.MAVEN_SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.MAVEN_SIGNING_PASSWORD }}
+      - name: All is there and signed
+        working-directory: android/yeoul/build/staging
+        run: |
+          find . -name 'maven-metadata*' -delete
+          for file in $(find . -name '*.aar' -o -name '*.jar' -o -name '*.pom' -o -name '*.module'); do ls -l "$file" "$file.asc"; done
+          for kind in .aar -sources.jar -javadoc.jar .pom; do ls io/github/midagedev/yeoul-android/*/*"$kind" > /dev/null; done
+          zip -qr ../bundle.zip io
+      - uses: actions/upload-artifact@v4
+        with: { name: maven, path: android/yeoul/build/bundle.zip }
+      - name: Maven Central
+        if: github.ref_type == 'tag'
+        working-directory: android/yeoul/build
+        env:
+          USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          token="$(printf '%s:%s' "$USERNAME" "$PASSWORD" | base64 -w0)"
+          echo "::add-mask::$token"
+          api=https://central.sonatype.com/api/v1/publisher
+          id="$(curl -sS --fail-with-body -H "Authorization: Bearer $token" -F bundle=@bundle.zip "$api/upload?publishingType=AUTOMATIC&name=$GITHUB_REF_NAME")"
+          for _ in $(seq 60); do
+              answer="$(curl -sS -X POST -H "Authorization: Bearer $token" "$api/status?id=$id")"
+              state="$(jq -r .deploymentState <<< "$answer")"
+              echo "$state"
+              case "$state" in
+              PUBLISHED) exit 0 ;;
+              FAILED) jq .errors <<< "$answer"; exit 1 ;;
+              esac
+              sleep 15
+          done
+          # It went through the checks, and Central takes its time.
+          test "$state" = PUBLISHING

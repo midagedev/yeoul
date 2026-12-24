@@ -25,15 +25,11 @@ Call `terminal.dispose()` and `shell.hangUp()` when they aren't shown any more. 
 
 ## Getting it
 
-It isn't on pub.dev yet, but on GitHub:
-
-```yaml
-dependencies:
-  yeoul:
-    git: { url: https://github.com/midagedev/yeoul, path: flutter, ref: 0.2.0 }
+```sh
+flutter pub add yeoul
 ```
 
-The engine comes built from the release, and its checksum is compared. In a clone of the repository it is built instead, with
+The engine comes built from the release on GitHub with the first build, and its checksum is compared. In a clone of the repository it is built instead, with
 [Rust](https://rustup.rs).
 
 ## What works

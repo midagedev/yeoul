@@ -1,4 +1,4 @@
-# The libraries of a release, for all platforms. By hand: their checksums go into flutter/hook/libraries.dart and Package.swift, and only
+# The libraries of a release, for all platforms. By hand: their checksums go into flutter/lib/src/libraries.dart and Package.swift, and only
 # then there is a tag.
 name: libraries
 on:

@@ -5,8 +5,7 @@ import 'dart:io';
 import 'package:code_assets/code_assets.dart';
 import 'package:crypto/crypto.dart';
 import 'package:hooks/hooks.dart';
-
-import 'libraries.dart';
+import 'package:yeoul/src/libraries.dart';
 
 void main(List<String> arguments) async {
   await build(arguments, (input, output) async {

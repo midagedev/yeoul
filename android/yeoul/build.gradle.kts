@@ -1,4 +1,11 @@
-plugins { id("com.android.library") }
+plugins {
+    id("com.android.library")
+    `maven-publish`
+    signing
+}
+
+group = "io.github.midagedev"
+version = "0.1.0"
 
 /** What Android calls a processor, and what Rust does. */
 val targets = mapOf("arm64-v8a" to "aarch64-linux-android", "armeabi-v7a" to "armv7-linux-androideabi", "x86_64" to "x86_64-linux-android")
@@ -17,6 +24,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+            withJavadocJar()
+        }
+    }
 }
 
 dependencies {
@@ -33,3 +46,35 @@ val engine = targets.values.map { target ->
     }
 }
 tasks.matching { it.name.startsWith("buildCMake") || it.name.startsWith("configureCMake") }.configureEach { dependsOn(engine) }
+
+// Into a folder. `.github/workflows/maven.yml` gives that to Maven Central.
+publishing {
+    repositories { maven(layout.buildDirectory.dir("staging")) { name = "staging" } }
+    publications.register<MavenPublication>("release") {
+        artifactId = "yeoul-android"
+        afterEvaluate { from(components["release"]) }
+        pom {
+            name = "yeoul for Android"
+            description = "A terminal view for Android with a Rust engine: Korean and other input methods, scrollback, selection, keyboards and mice."
+            url = "https://github.com/midagedev/yeoul"
+            licenses {
+                license {
+                    name = "MIT"
+                    url = "https://github.com/midagedev/yeoul/blob/main/LICENSE"
+                }
+            }
+            developers { developer { id = "midagedev" } }
+            scm {
+                url = "https://github.com/midagedev/yeoul"
+                connection = "scm:git:https://github.com/midagedev/yeoul.git"
+            }
+        }
+    }
+}
+signing {
+    val key = System.getenv("SIGNING_KEY")
+    if (!key.isNullOrEmpty()) {
+        useInMemoryPgpKeys(key, System.getenv("SIGNING_PASSWORD"))
+        sign(publishing.publications["release"])
+    }
+}
