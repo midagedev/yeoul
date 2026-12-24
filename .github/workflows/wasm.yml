@@ -84,7 +84,7 @@ jobs:
           node tools/build.mjs
           npx playwright install --with-deps chromium firefox webkit
           npm test
-          mkdir ../site && cp package/llms.txt out/korean.html out/korean.js out/xterm.css out/card.png out/site.js out/main.js out/yeoul.wasm out/yeoul-rustc.wasm ../site/
+          mkdir ../site && cp package/llms.txt out/korean.html out/korean.js out/xterm.css out/card.png out/ko.html out/robots.txt out/sitemap.xml out/site.js out/main.js out/yeoul.wasm out/yeoul-rustc.wasm ../site/
           cp out/site.html ../site/index.html && cp out/index.html ../site/demo.html
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>여울(yeoul): 앱에 넣는 터미널. 웹, Tauri, Swift, Flutter, Android, Go</title>
+<meta name="description" content="앱에 넣는 터미널 컴포넌트입니다. Electron, Tauri, React, Svelte용 npm 패키지와 Swift, Flutter, Android, Go 화면이 있습니다. Rust 엔진 하나로 돌고, Safari와 Tauri에서도 한글을 제대로 받습니다.">
+<link rel="canonical" href="https://yeoul.midagedev.com/ko.html">
+<link rel="alternate" hreflang="en" href="https://yeoul.midagedev.com/">
+<link rel="alternate" hreflang="ko" href="https://yeoul.midagedev.com/ko.html">
+<link rel="alternate" hreflang="x-default" href="https://yeoul.midagedev.com/">
+<link rel="alternate" type="text/plain" title="For agents" href="llms.txt">
+<meta property="og:title" content="여울: 앱에 넣는 터미널">
+<meta property="og:description" content="Rust 엔진 하나와 웹, Swift, Flutter, Android, Go 화면.">
+<meta property="og:site_name" content="yeoul">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://yeoul.midagedev.com/ko.html">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:image" content="https://yeoul.midagedev.com/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{color-scheme:dark;--deep:#091118;--bed:#0d2530;--shoal:#184a56;--mist:#a4d2ca;--foam:#f4f9f1;--coral:#ff8f70;--body:#c3d3d2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--deep);color:var(--body);word-break:keep-all;overflow-wrap:break-word;font:17px/1.6 "Avenir Next","Segoe UI",system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+a{color:var(--foam);text-decoration-color:var(--shoal);text-underline-offset:4px}a:hover{text-decoration-color:var(--coral)}
+:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+h1,h2{color:var(--foam);line-height:1.08;letter-spacing:-.02em;font-weight:650;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5.4vw,60px)}h2{font-size:clamp(28px,3.6vw,42px)}
+p{margin:0 0 16px;max-width:66ch}img{max-width:100%;height:auto;display:block;border-radius:10px}
+code,pre{font:14px/1.6 Menlo,"DejaVu Sans Mono",Consolas,monospace}pre{margin:0 0 16px;overflow-x:auto;color:var(--mist)}
+.band{padding:clamp(44px,7vw,96px) max(5vw,18px)}.in{max-width:1200px;margin:auto}
+header{position:absolute;inset:0 0 auto;z-index:1;display:flex;gap:6px 22px;flex-wrap:wrap;padding:16px max(5vw,18px);pointer-events:none}
+header a{pointer-events:auto;text-decoration:none;color:var(--foam);font-size:15px;padding:6px 0;text-shadow:0 0 10px var(--deep),0 0 3px var(--deep)}header a:first-child{margin-right:auto;font-weight:700}
+#stream{height:clamp(300px,56vh,620px);overflow:hidden;background:var(--deep)}
+@media(pointer:coarse){#stream{pointer-events:none}}
+.under{background:var(--deep);padding-top:clamp(24px,3vw,44px)}
+.first{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(20px,4vw,64px);align-items:end}
+.first p{margin:0}p.small{font-size:14px;color:#8fb0b0;margin-top:14px}#report{color:var(--mist);white-space:nowrap}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin:26px 0 24px;border-bottom:1px solid var(--shoal)}
+[role=tab]{font:inherit;color:var(--mist);background:none;border:0;border-bottom:3px solid transparent;padding:10px 16px;min-height:46px;cursor:pointer;flex:none}
+[role=tab][aria-selected=true]{color:var(--foam);border-color:var(--coral)}
+.panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,3.5vw,52px);align-items:start}.panel.alone{grid-template-columns:minmax(0,1fr)}[hidden]{display:none!important}
+.line{display:flex;gap:10px;align-items:center;background:var(--deep);border-radius:8px;padding:4px 4px 4px 14px;margin:0 0 18px}.line code{flex:1;overflow-x:auto;white-space:nowrap;color:var(--foam)}.line code.long{white-space:normal;padding:8px 0}
+.line button{font:600 14px/1 inherit;font-family:inherit;background:var(--mist);color:var(--deep);border:0;border-radius:6px;padding:0 16px;height:44px;cursor:pointer;flex:none}.line button:hover{background:var(--foam)}
+.bed{background:var(--bed)}.light{background:var(--mist);color:#123038}.light h2,.light a{color:var(--deep)}.light a{text-decoration-color:#4d8a8a}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:clamp(24px,4vw,64px);align-items:center}.two h2{margin-bottom:18px}
+.wide h2{margin-bottom:14px}.wide img{width:100%;margin-top:26px}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,72px);margin-top:30px}.nums h3{margin:0 0 14px;color:var(--foam);font-size:18px;line-height:1.35}
+.asks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,3vw,40px) clamp(28px,5vw,72px);margin-top:30px}.asks h3{margin:0 0 8px;color:var(--foam);font-size:19px;line-height:1.35}.asks p{margin:0}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr) 6.5em;gap:12px;align-items:center;margin:9px 0;font-size:15px}.bar i{height:20px;background:var(--shoal);border-radius:3px}.bar b{font-weight:500;white-space:nowrap}.own i{background:var(--coral)}.own{color:var(--foam)}.nums .small{margin-top:16px}
+footer{padding:30px max(5vw,18px) 44px;font-size:15px}footer .in{display:flex;flex-wrap:wrap;gap:8px 24px}
+@media(max-width:800px){body{font-size:16px}.first,.panel,.two,.nums,.asks{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:8em minmax(0,1fr) 5.6em;font-size:14px}#stream{height:44vh}header a:nth-child(3),header a:nth-child(4){display:none}}
+</style>
+<!-- structured data -->
+<header><a href="#top">yeoul</a><a href="#install">설치</a><a href="demo.html">데모</a><a href="korean.html">한글 입력</a><a href="./" lang="en" hreflang="en">English</a><a href="https://github.com/midagedev/yeoul">GitHub</a></header>
+<main id="top">
+<div id="stream"></div>
+<section class="band under"><div class="in first">
+<h1>앱에 넣는 터미널</h1>
+<div><p>Rust 엔진 하나에 웹, Swift, Flutter, Android, Go 화면이 있습니다. 위의 물결은 터미널에 찍은 글자입니다. 글자 반 칸이 픽셀 하나입니다. 마우스로 저어 보세요.</p>
+<p class="small">프로그램이 받는 것: <code id="report">ESC [ &lt; button ; column ; row M</code></p></div>
+</div></section>
+<section class="band bed" id="install"><div class="in">
+<h2>내 앱에 넣기</h2>
+<div class="tabs" role="tablist" aria-label="플랫폼"><button role="tab" id="t-web" aria-controls="p-web" aria-selected="true">웹</button><button role="tab" id="t-swift" aria-controls="p-swift" aria-selected="false" tabindex=-1>Swift</button><button role="tab" id="t-flutter" aria-controls="p-flutter" aria-selected="false" tabindex=-1>Flutter</button><button role="tab" id="t-android" aria-controls="p-android" aria-selected="false" tabindex=-1>Android</button><button role="tab" id="t-go" aria-controls="p-go" aria-selected="false" tabindex=-1>Go</button><button role="tab" id="t-rust" aria-controls="p-rust" aria-selected="false" tabindex=-1>Rust</button></div>
+<div role="tabpanel" id="p-web" aria-labelledby="t-web" class="panel">
+<div><p>웹 페이지, Electron, Tauri, Wails에서 쓰고, React와 Svelte 래퍼가 있습니다. 엔진이 JavaScript 안에 들어 있어서 따로 올리거나 설정할 파일이 없습니다.</p>
+<div class="line"><code id="i-web">npm install yeoul</code><button data-copy="i-web">복사</button></div>
+<pre><code>import { createTerminal } from &#x27;yeoul&#x27;
+
+const terminal = await createTerminal(element, { fontSize: 13 })
+terminal.onData((text) =&gt; program.write(text))
+program.onOutput((bytes) =&gt; terminal.write(bytes))</code></pre>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/web/package/README.md">웹 화면 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/web.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Web view" loading="lazy" width="1280" height="768"></div>
+<div role="tabpanel" id="p-swift" aria-labelledby="t-swift" class="panel" hidden>
+<div><p>SwiftUI와 AppKit으로 만드는 macOS 앱용입니다. 웹뷰 없이 Core Text로 그립니다.</p>
+<div class="line"><code id="i-swift">.package(url: &quot;https://github.com/midagedev/yeoul&quot;, from: &quot;0.2.0&quot;)</code><button data-copy="i-swift">복사</button></div>
+<pre><code>import Yeoul
+
+TerminalSurface { view in
+    guard let shell = try? LocalProcess() else { return }
+    view.connect(shell)
+}</code></pre>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/swift/README.md">Swift 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Swift view" loading="lazy" width="1280" height="768"></div>
+<div role="tabpanel" id="p-flutter" aria-labelledby="t-flutter" class="panel" hidden>
+<div><p>데스크톱과 모바일에서 씁니다. 엔진은 패키지에 들어 있고 FFI로 부릅니다.</p>
+<div class="line"><code id="i-flutter">flutter pub add yeoul</code><button data-copy="i-flutter">복사</button></div>
+<pre><code>final terminal = Terminal();
+final shell = await LocalProcess.start();
+shell.connect(terminal);
+
+TerminalView(terminal, autofocus: true)</code></pre>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/flutter/README.md">Flutter 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/flutter.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Flutter view" loading="lazy" width="1280" height="768"></div>
+<div role="tabpanel" id="p-android" aria-labelledby="t-android" class="panel" hidden>
+<div><p>SSH 클라이언트 같은 앱에 넣는 Kotlin 화면입니다. Android 7부터 됩니다.</p>
+<div class="line"><code id="i-android">implementation(&quot;io.github.midagedev:yeoul-android:0.1.1&quot;)</code><button data-copy="i-android">복사</button></div>
+<pre><code>val terminal = Terminal()
+terminal.onData = { bytes -&gt; session.write(bytes) }
+terminalView.terminal = terminal
+terminal.write(bytes)</code></pre>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/android/README.md">Android 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Android view" loading="lazy" width="1280" height="768"></div>
+<div role="tabpanel" id="p-go" aria-labelledby="t-go" class="panel" hidden>
+<div><p>아직 모듈로 출시하지 않았습니다. 지금은 레포를 받아 Rust로 엔진을 빌드해서 씁니다. Fyne과 Gio 위젯, 다른 툴킷용 화면이 있습니다. Bubble Tea 프로그램은 의사 터미널 없이 창에서 바로 돕니다.</p>
+<div class="line"><code id="i-go">git clone https://github.com/midagedev/yeoul &amp;&amp; yeoul/go/tools/lib.sh</code><button data-copy="i-go">복사</button></div>
+<pre><code>terminal := yeoul.New(80, 24, 10_000)
+widget := yeoulfyne.New(terminal, view.Options{})
+terminal.Start(yeoul.Command{}) // the user&#x27;s shell
+window.SetContent(widget)</code></pre>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/go/README.md">Go 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/go.webp" alt="A stream, colours, underlines, Korean, Japanese and emoji in the Go view" loading="lazy" width="1280" height="768"></div>
+<div role="tabpanel" id="p-rust" aria-labelledby="t-rust" class="panel alone" hidden>
+<div><p>엔진만 있습니다. 바이트를 넣으면 화면이 나옵니다. 입출력, 의존성, unsafe가 없습니다.</p>
+<div class="line"><code id="i-rust">cargo add yeoul</code><button data-copy="i-rust">복사</button></div>
+<pre><code>let mut term = yeoul::Term::new(80, 24, 1000);
+let events = term.feed(b&quot;\x1b[1mhello\x1b[0m\x1b[6n&quot;);
+assert_eq!(term.row(0).unwrap().text(), &quot;hello&quot;);</code></pre>
+<p><a href="https://github.com/midagedev/yeoul/blob/main/README.md">Rust 더 보기</a></p></div></div>
+</div></section>
+<section class="band light"><div class="in two">
+<div><h2>안녕하세요를 치면 안녕하세요가 들어갑니다</h2>
+<p>Safari와 애플 웹뷰는 한글을 터미널이 놓치기 쉬운 방식으로 넣습니다. 그러면 프로그램은 ㅇㄴㅎ세요를 받습니다. Mac의 Tauri 앱도 같은 웹뷰를 씁니다.</p>
+<p>여울은 입력 칸에 실제로 들어 있는 글자를 기준으로 삼아서, 음절마다 온전하게 한 번씩 보냅니다. <a href="korean.html">브라우저의 이벤트를 양쪽에 재생해 보기 (영문)</a></p></div>
+<img src="https://raw.githubusercontent.com/midagedev/yeoul/media/korean.webp" alt="The same keys in xterm.js, where the program gets ㅇㄴㅎ세요, and in yeoul, where it gets 안녕하세요" loading="lazy" width="1720" height="396">
+</div></section>
+<section class="band wide"><div class="in">
+<h2>Bubble Tea가 제 모습 그대로 나옵니다</h2>
+<p>Bubble Tea 2.4.1의 예제 67개를 여울과 Charm의 에뮬레이터에 똑같이 돌렸습니다. 시작했을 때, 클릭한 뒤, 키를 누른 뒤 모두 칸마다 글자와 모양이 같았습니다. 영상은 그중 셋을 Go 화면에서 돌린 것이고, 창은 마우스로 끌고 있습니다.</p>
+<img src="https://raw.githubusercontent.com/midagedev/yeoul/media/charm.webp" alt="Windows of a Bubble Tea program dragged with the mouse, then fire, then a gradient" loading="lazy" width="1104" height="651">
+</div></section>
+<section class="band bed"><div class="in">
+<h2>여러 개를 띄워도 가볍게</h2>
+<div class="nums">
+<div><h3>보통 글 10,000줄의 메모리</h3><div class="bar own"><span>yeoul</span><i style="width:2.8%"></i><b>0.8 MiB</b></div><div class="bar"><span>Ghostty 압축</span><i style="width:5.0%"></i><b>1.4 MiB</b></div><div class="bar"><span>Ghostty</span><i style="width:34.8%"></i><b>9.8 MiB</b></div><div class="bar"><span>alacritty</span><i style="width:100.0%"></i><b>28.2 MiB</b></div>
+<p class="small">libghostty-vt 1.1.0, alacritty_terminal 0.26.0과 쟀습니다. 전각 글자는 Ghostty의 압축된 줄이 더 작습니다. <a href="https://github.com/midagedev/yeoul#how-it-compares">진 것까지 모든 측정값</a></p></div>
+<div><h3>한 페이지에 터미널 24개일 때 초당 프레임</h3><div class="bar own"><span>yeoul</span><i style="width:99.2%"></i><b>119 </b></div><div class="bar"><span>xterm.js, WebGL</span><i style="width:100.0%"></i><b>120 </b></div><div class="bar"><span>xterm.js</span><i style="width:29.2%"></i><b>35 </b></div>
+<p class="small">브라우저가 WebGL 컨텍스트 수를 제한해서, xterm.js는 WebGL을 쓰면 24개 중 8개의 화면이 깨집니다. 여울은 모두 그립니다. <a href="https://github.com/midagedev/yeoul/blob/main/web/package/README.md#many-terminals">잰 방법</a></p></div>
+</div></div></section>
+<section class="band"><div class="in two">
+<h2>프로그램이 무엇을 찍든 패닉하지 않음을 증명했습니다</h2>
+<div><p>Rattle의 증명기로, 엔진의 모든 함수가 어떤 바이트에도 패닉하지 않고 반드시 끝난다는 것을 증명했습니다. 중간에 창 크기를 어떻게 바꿔도 마찬가지입니다.</p>
+<p>증명기 자체와 표준 라이브러리의 계약 등을 전제로 한 증명이고, 화면 코드나 보이는 모양에 대한 것은 아닙니다. <a href="https://github.com/midagedev/yeoul/blob/main/docs/proofs.md">증명한 것과 전제한 것 (영문)</a>.</p></div>
+</div></section>
+<section class="band bed" id="questions"><div class="in">
+<h2>자주 묻는 것</h2>
+<div class="asks">
+<div><h3>xterm.js 대신 쓸 만한 것이 있나요?</h3><p>Mac에서 한글을 치거나, 한 페이지에 터미널을 여럿 띄우거나, 출력이 많다면 여울이 맞습니다. xterm.js의 애드온, buffer, parser가 필요하거나 여러 앱에서 오래 검증된 것이 필요하면 xterm.js를 쓰세요. <a href="https://github.com/midagedev/yeoul/blob/main/web/package/README.md#from-xtermjs">xterm.js에서 옮기기 (영문)</a></p></div>
+<div><h3>Tauri나 Electron 앱에 터미널을 어떻게 넣나요?</h3><p>npm 패키지 yeoul을 설치하고 createTerminal로 터미널을 만든 뒤, connect로 셸 프로세스와 잇습니다. 출력이 너무 빠르면 connect가 속도도 조절합니다. 그대로 가져다 쓸 앱이 <a href="https://github.com/midagedev/yeoul/tree/main/examples/tauri">Tauri</a>와 <a href="https://github.com/midagedev/yeoul/tree/main/examples/electron">Electron</a>용으로 있습니다.</p></div>
+<div><h3>Mac 웹 터미널에서 한글이 왜 깨지나요?</h3><p>WebKit은 macOS 기본 한글 입력기의 조합 이벤트를 알려 주지 않습니다. 첫 자음을 넣은 다음, 음절이 자라는 동안 그 글자를 바꿔 치웁니다. 조합이 끝나기를 기다리는 터미널은 모음을 놓칩니다. <a href="korean.html">자세한 이유와 해결 방법 (영문)</a></p></div>
+<div><h3>SwiftUI, Flutter, Android용 터미널 위젯이 있나요?</h3><p>셋 다 있고 엔진은 같습니다. Swift 패키지에는 macOS용 SwiftUI와 AppKit 화면이, Flutter 패키지에는 데스크톱과 모바일용 위젯이, Android 라이브러리에는 Kotlin 화면이 있습니다. 모두 웹뷰를 쓰지 않습니다.</p></div>
+<div><h3>libghostty와 무엇이 다른가요?</h3><p>둘 다 창이 없는 엔진입니다. 여울은 다섯 플랫폼의 화면까지 함께 제공하고, 보통 글을 담은 줄은 메모리를 덜 씁니다. Ghostty의 라이브러리는 움직이는 그림처럼 여울에 없는 기능이 있습니다. <a href="https://github.com/midagedev/yeoul/blob/main/README.ko.md#비교">측정값</a></p></div>
+<div><h3>지금 써도 되나요?</h3><p>만든 사람의 앱에서 쓰고 있습니다. 아직 1.0 전이라 인터페이스가 바뀔 수 있고, 다른 사용자는 적습니다. Windows와 iOS의 입력기는 시험하지 못했습니다. MIT 라이선스라 무료입니다.</p></div>
+</div></div></section>
+<section class="band light"><div class="in two">
+<div><h2>에이전트에게 맡기기</h2><p>코딩 에이전트가 읽을 짧은 안내문이 있습니다. 흔한 실수도 적어 두었습니다.</p></div>
+<div><div class="line"><code class="long" id="i-agent">이 앱에 yeoul로 터미널을 넣어 줘. 먼저 https://yeoul.midagedev.com/llms.txt 를 읽어.</code><button data-copy="i-agent">복사</button></div></div>
+</div></section>
+</main>
+<footer><div class="in"><span>여울은 물살이 빠르게 흐르는 얕은 곳입니다. MIT 라이선스.</span><a href="https://github.com/midagedev/yeoul">GitHub</a><a href="./" lang="en" hreflang="en">English</a><a href="demo.html">데모</a><a href="llms.txt">llms.txt</a></div></footer>
+<script type="module" src="site.js"></script>
+</html>

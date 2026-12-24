@@ -1,7 +1,7 @@
 // node build.mjs: puts the demo, the benchmark and the npm package into web/out. The module has to be there already, see build-wasm.sh. If
 // yeoul-rustc.wasm is there too, the demo takes yeoul.wasm for Rattle's and offers both.
 import { build } from 'esbuild'
-import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { compile } from 'svelte/compiler'
 
@@ -17,7 +17,33 @@ await build({ ...common, entryPoints: [`${web}/view/src/index.ts`], outfile: `${
 cpSync(`${web}/demo/index.html`, `${out}/index.html`)
 // The site's first page. Where it is published it is index.html, and the demo is demo.html.
 await build({ ...common, entryPoints: [`${web}/demo/site.ts`], outfile: `${out}/site.js` })
-cpSync(`${web}/demo/site.html`, `${out}/site.html`)
+for (const name of ['site', 'ko']) {
+  const html = readFileSync(`${web}/demo/${name}.html`, 'utf8')
+  // The questions, for search engines too, from the page's own text. And what this is.
+  const plain = (text) => text.replace(/<[^>]*>/g, '').trim()
+  const asks = [...html.matchAll(/<h3>([^<]*\?)<\/h3><p>(.*?)<\/p>/g)]
+  if (asks.length < 6) throw new Error(`${name}.html has no questions`)
+  const lang = html.match(/<html lang="(\w+)"/)[1]
+  const url = html.match(/rel="canonical" href="([^"]*)"/)[1]
+  const description = html.match(/name="description" content="([^"]*)"/)[1]
+  const source = 'https://github.com/midagedev/yeoul'
+  const data = [
+    { '@type': 'WebSite', '@id': 'https://yeoul.midagedev.com/#site', url: 'https://yeoul.midagedev.com/', name: 'yeoul', alternateName: '여울' },
+    {
+      '@type': 'SoftwareSourceCode', name: 'yeoul', alternateName: '여울', url, description, codeRepository: source, license: 'https://opensource.org/license/mit',
+      programmingLanguage: ['Rust', 'TypeScript', 'Swift', 'Dart', 'Kotlin', 'Go'], author: { '@type': 'Person', name: 'midagedev', url: 'https://github.com/midagedev' },
+      sameAs: [source, 'https://www.npmjs.com/package/yeoul', 'https://crates.io/crates/yeoul', 'https://pub.dev/packages/yeoul'],
+    },
+    {
+      '@type': 'FAQPage', '@id': `${url}#questions`, inLanguage: lang,
+      mainEntity: asks.map(([, ask, answer]) => ({ '@type': 'Question', name: ask, acceptedAnswer: { '@type': 'Answer', text: plain(answer) } })),
+    },
+  ] // prettier-ignore
+  const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': data }).replaceAll('<', '\\u003c')
+  writeFileSync(`${out}/${name}.html`, html.replace('<!-- structured data -->', () => `<script type="application/ld+json">${json}</script>`))
+}
+cpSync(`${web}/demo/robots.txt`, `${out}/robots.txt`)
+cpSync(`${web}/demo/sitemap.xml`, `${out}/sitemap.xml`)
 // The npm package, and a page for its tests.
 await import('./pack.mjs')
 cpSync(`${web}/demo/package.html`, `${out}/package.html`)
