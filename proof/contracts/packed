@@ -50,6 +50,11 @@ pub(crate) fn push(&mut self, line: &Line)
             → length self.old.text + length line.now.text < 2 ^ 32 → length self.old.runs + length line.now.runs < 2 ^ 32
             → specs.IsOf line.now (specs.row_at (specs.kept self.new) (length (specs.kept self.old)))
     }
+    ensures shown {
+        length self.old.full < 67108863 → specs.Tight self.old → line.now.spread ≡ true → line.now.clusters ≡ false
+            → specs.HasRoom line.now (length self.old.text) (length self.old.runs)
+            → specs.IsShown line.now (specs.row_at (specs.kept self.new) (length (specs.kept self.old)))
+    }
     ensures tight { specs.Tight self.new }
 
 pub(crate) fn push_text(&mut self, text: &[u8])
@@ -100,6 +105,10 @@ fn push_spread(&mut self, line: &Line) -> bool
             × specs.Extends self.old.text self.new.text × specs.Extends self.old.runs self.new.runs
     }
     ensures others { specs.kept self.new ≡ specs.kept self.old }
+    ensures text {
+        line.now.clusters ≡ false → (result ≡ false) × specs.Shows line.now (specs.since self.old.text self.new.text)
+            × (length self.new.runs ≤ length self.old.runs + length line.now.styles)
+    }
 
 fn open_block(&mut self)
     requires { (length self.old.rows ≡ 0) × (self.old.gone < length self.old.full * 64) }
@@ -123,6 +132,7 @@ fn push_runs(&mut self, styles: &[Style])
         (self.new.full ≡ self.old.full) × (self.new.text ≡ self.old.text) × (self.new.rows ≡ self.old.rows)
             × (self.new.gone ≡ self.old.gone) × specs.Extends self.old.runs self.new.runs
     }
+    ensures few { length self.new.runs ≤ length self.old.runs + length styles.now }
 
 fn empty_last(&mut self)
     requires { self.old.gone ≤ length self.old.full * 64 }

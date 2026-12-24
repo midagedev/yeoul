@@ -203,6 +203,44 @@ encoded ch = encode ch
 abbrev pub Starts : (text : List ℕ) (ch len : ℕ) → Type 0
 Starts text ch len = (len ≡ length (encode ch)) × (text ≡ encode ch ++ drop len text)
 
+-- From the column `start` on, up to `end`, there are only spaces.
+abbrev pub Blank : (start end : ℕ) → List ℕ → Type 0
+Blank start end chars = (at : ℕ) → start ≤ at → at < end → get_elem? chars at ≡ some 32
+
+-- The marks of the cell in this column, if the first of the list are its own, and those after them.
+unfoldable pub marks_here : (col : ℕ) → List (ℕ × ℕ) → List ℕ
+marks_here col [] = []
+marks_here col ((at , mark) ∷ rest) = cond (eqb at col) (encode mark ++ marks_here col rest) []
+
+unfoldable pub marks_after : (col : ℕ) → List (ℕ × ℕ) → List (ℕ × ℕ)
+marks_after col [] = []
+marks_after col ((at , mark) ∷ rest) = cond (eqb at col) (marks_after col rest) ((at , mark) ∷ rest)
+
+-- The text of cells, the first of which is in the column `col`: each character with its marks, and nothing for the second
+-- half of a wide one.
+unfoldable pub spelled : (col : ℕ) (chars : List ℕ) (marks : List (ℕ × ℕ)) → List ℕ
+spelled col [] marks = []
+spelled col (c ∷ rest) marks =
+    cond (eqb c 0) (spelled (col + 1) rest marks) (encode c ++ marks_here col marks ++ spelled (col + 1) rest (marks_after col marks))
+
+-- `text` is what the cells of a row show, up to a column after which there are only spaces.
+unfoldable pub Shows : Line → (text : List ℕ) → Type 0
+Shows line text = (end : ℕ) × (end ≤ line.cols) × Blank end line.used line.chars × (text ≡ spelled 0 (take end line.chars) line.marks)
+
+-- There is room for that text and for the runs.
+abbrev pub HasRoom : Line → (text runs : ℕ) → Type 0
+HasRoom line text runs = ((shown : List ℕ) → Shows line shown → text + length shown < 4294967296) × (runs + length line.styles < 4294967296)
+
+-- A row that was spread out without cells of mode 2027 has the text that its cells show.
+unfoldable pub IsShown : Line → Option Stored → Type 0
+IsShown line none = ⊥
+IsShown line (some (text , runs , wrapped , pushed_wide , clusters)) =
+    Shows line text × (wrapped ≡ line.wrapped) × (pushed_wide ≡ line.pushed_wide) × (clusters ≡ false)
+
+-- What was added to a text.
+abbrev pub since : (before after : List ℕ) → List ℕ
+since before after = drop (length before) after
+
 -- The cells once spaces have come in from one end.
 abbrev pub shifted_right : (count : ℕ) → List ℕ → List ℕ
 shifted_right count list = replicate count 32 ++ take (length list - count) list

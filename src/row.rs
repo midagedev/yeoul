@@ -473,10 +473,13 @@ impl Line {
     /// Adds the characters of a row that is spread out to `out`, each with its marks, up to the last one that isn't a
     /// space without marks.
     pub(crate) fn push_bytes(&self, out: &mut Vec<u8>) {
+        let end = self.text_end();
+        let mut chars = &self.chars[..end];
         let mut marks = &self.marks[..];
-        for (col, &ch) in self.chars[..self.text_end()].iter().enumerate() {
-            if ch != CONTINUATION {
-                utf8::push(out, ch);
+        let mut col = 0;
+        while let [ch, more @ ..] = chars {
+            if *ch != CONTINUATION {
+                utf8::push(out, *ch);
                 while let [(at, mark), rest @ ..] = marks
                     && *at == col
                 {
@@ -484,6 +487,8 @@ impl Line {
                     marks = rest;
                 }
             }
+            chars = more;
+            col += 1;
         }
     }
 
@@ -496,10 +501,11 @@ impl Line {
 
     /// The column after the last character that isn't a space without marks.
     pub(crate) fn text_end(&self) -> usize {
-        let last = self.chars[..self.used].iter().rposition(|&ch| ch != ' ');
-        last.map_or(0, |last| last + 1)
-            .max(self.marked())
-            .min(self.cols)
+        let mut end = self.used;
+        while end > 0 && self.chars[end - 1] == ' ' {
+            end -= 1;
+        }
+        self.marked().max(end).min(self.cols)
     }
 
     /// The column after the last cell with something to keep: other than a space whose rendition doesn't show.

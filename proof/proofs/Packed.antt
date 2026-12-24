@@ -2,21 +2,21 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Packed {𝓁} ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ◌-◌
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.alloc.contracts use boxed-slice-BoxSlice-read-Hidden
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
 from Rattle.std.contracts use collections-vec_deque-VecDeque-read-Hidden
 from Rattle.yeoul.crate.proofs.Rows use nothing_there, rising_at, rising_cut, rising_cut_less, rising_less, rising_more, rising_start, rising_whole, rising_wider, start_after
 from Rattle.yeoul.crate.proofs.Ends use
-    adds_one, extends_joined, extends_length, extends_more, extends_self, fewer_runs, four_zeros, join_empty, kept_extended, pushed_row, start_last, tight_cut
+    adds_one, extends_joined, extends_length, extends_more, extends_self, fewer_runs, four_zeros, join_empty, kept_extended, pushed_row, pushed_shown, start_last, tight_cut
 from Rattle.yeoul.crate.proofs.Kept use full_copy, full_drop, full_each, full_join, full_none, full_more, full_take, kept_block, kept_closed, kept_cut, kept_in_block, kept_in_last, kept_more, kept_next, kept_none, kept_opened, kept_shorter, no_rows, start_take
-from Rattle.yeoul.specs use Tight, added, kept
+from Rattle.yeoul.specs use Shows, Tight, added, kept, since
 from std.List use [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Path use ◌≡◌
-from std.Bool use false
-from native.List use take-length, drop-drop, drop_of_length-le, get_elem?-eq-none, length, lengths
+from std.Path use ◌∙◌, ◌≡◌
+from std.Bool use false, true
+from native.List use length-drop, take-length, drop-drop, drop_of_length-le, get_elem?-eq-none, length, lengths
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
 ruleset rows = (auto, lengths, extends_length, full_drop, full_more, full_take, get_elem?-eq-none, rising_at, rising_less, rising_more, rising_start, rising_whole, rising_wider, start_after)
@@ -239,3 +239,26 @@ pub packed-impl-History-change_links-returns-clause-tight :
     ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ ⦃queues : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → needs.packed-impl-History-change_links-returns-clause-tight-goal
 unfolding Tight
 packed-impl-History-change_links-returns-clause-tight generics known = grind (auto, lengths)
+
+pub packed-impl-History-push-returns-clause-shown : needs.packed-impl-History-push-returns-clause-shown-goal
+unfolding Tight
+packed-impl-History-push-returns-clause-shown known few tight spread plain room =
+    elim known.if-is_spread.branch [
+    | inl way ↦
+      let line = known.args.line.now in
+      let before = known.args.self.old in
+      let middle = way.borrow-push_spread.new in
+      let said = way.push_spread-clusters.ensures.text plain in
+      let whole : length middle.text ≡ length before.text + length (since before.text middle.text) =
+        grind (auto, length-drop (length before.text) middle.text,
+          extends_length before.text middle.text way.push_spread-clusters.ensures.value.3) in
+      let short : length middle.text < 4294967296 = omega (whole, room.0 _ said.1) in
+      let fewer : length middle.runs < 4294967296 = omega (said.2, room.1) in
+      let there : known.keep_short.result ≡ true = known.keep_short.ensures.fits (rw (way.self-is) short) (rw (way.self-is) fewer) in
+      let all : known.borrow-keep_short.new ≡ middle = known.keep_short.ensures.all there ∙ way.self-is in
+      let same : kept known.args.self.new ≡ kept before ++ (added known.borrow-keep_short.new line.wrapped line.pushed_wide false ∷ []) =
+        grind (auto, lengths, way, said, kept_extended) in
+      pushed_shown line (kept before) (kept known.args.self.new) known.borrow-keep_short.new before.text same
+        (grind (auto, all, way, tight)) (rw (all) said.1)
+    | inr way ↦ grind (auto, way)
+    ]

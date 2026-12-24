@@ -16,6 +16,7 @@ pub mod Reflow
 pub mod Row
 pub mod Rows
 pub mod Sixel
+pub mod Spelling
 pub mod Utf8
 pub mod Wide
 

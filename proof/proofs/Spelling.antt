@@ -1,0 +1,104 @@
+-- The text of a row that is spread out, step by step.
+from RattleGenerated.Prelude use ThisTarget
+mod Spelling {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.yeoul.crate.proofs.Ends use extends_joined, extends_more, extends_self
+from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
+from Rattle.yeoul.specs use Shows, marks_after, marks_here, spelled
+from native.Bool use eqb
+from native.List use drop, drop_left, length, lengths, take
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+no_cells : (col : ℕ) (marks : List (ℕ × ℕ)) → spelled col [] marks ≡ []
+unfolding spelled
+no_cells col marks = refl
+
+a_half : (col c : ℕ) (rest : List ℕ) (marks : List (ℕ × ℕ)) → c ≡ 0 → spelled col (c ∷ rest) marks ≡ spelled (col + 1) rest marks
+unfolding spelled
+a_half col c rest marks is = grind is
+
+a_cell : (col c : ℕ) (rest : List ℕ) (marks : List (ℕ × ℕ)) → eqb c 0 ≡ false
+    → spelled col (c ∷ rest) marks ≡ encode c ++ marks_here col marks ++ spelled (col + 1) rest (marks_after col marks)
+unfolding spelled
+a_cell col c rest marks is = grind is
+
+a_mark : (col at mark : ℕ) (rest : List (ℕ × ℕ)) → at ≡ col → marks_here col ((at , mark) ∷ rest) ≡ encode mark ++ marks_here col rest
+unfolding marks_here
+a_mark col at mark rest is = grind is
+
+past_mark : (col at mark : ℕ) (rest : List (ℕ × ℕ)) → at ≡ col → marks_after col ((at , mark) ∷ rest) ≡ marks_after col rest
+unfolding marks_after
+past_mark col at mark rest is = grind is
+
+no_mark : (col : ℕ) → marks_here col [] ≡ []
+unfolding marks_here
+no_mark col = refl
+
+no_mark_after : (col : ℕ) → marks_after col [] ≡ []
+unfolding marks_after
+no_mark_after col = refl
+
+other_mark : (col at mark : ℕ) (rest : List (ℕ × ℕ)) → eqb at col ≡ false → marks_here col ((at , mark) ∷ rest) ≡ []
+unfolding marks_here
+other_mark col at mark rest is = grind is
+
+other_after : (col at mark : ℕ) (rest : List (ℕ × ℕ)) → eqb at col ≡ false → marks_after col ((at , mark) ∷ rest) ≡ (at , mark) ∷ rest
+unfolding marks_after
+other_after col at mark rest is = grind is
+
+pub row-impl-Line-push_bytes-loop-chars-init : needs.row-impl-Line-push_bytes-loop-chars-init-goal
+row-impl-Line-push_bytes-loop-chars-init known = grind (auto, lengths, extends_self)
+
+pub row-impl-Line-push_bytes-loop-marks-init : needs.row-impl-Line-push_bytes-loop-marks-init-goal
+row-impl-Line-push_bytes-loop-marks-init known = grind (auto, lengths, extends_more, extends_joined, a_cell, join_all)
+
+pub row-impl-Line-push_bytes-loop-marks-preserved : needs.row-impl-Line-push_bytes-loop-marks-preserved-goal
+row-impl-Line-push_bytes-loop-marks-preserved known = grind (auto, lengths, extends_more, extends_joined, a_mark, past_mark, join_all)
+
+none_left : {A : Type 0} (list : List A) → length list < 1 → list ≡ []
+none_left [] few = refl
+none_left (x ∷ list) few = grind
+
+-- A cell is done once no mark of its own is left.
+no_more : (col : ℕ) (marks : List (ℕ × ℕ)) (text : List ℕ) (chars : List ℕ) → length marks < 1
+    → text ++ marks_here col marks ++ spelled (col + 1) chars (marks_after col marks) ≡ text ++ spelled (col + 1) chars marks
+no_more col marks text chars few =
+    let is : marks ≡ [] = none_left marks few in
+    let here : marks_here col marks ≡ [] = ap (marks_here col) is ∙ no_mark col in
+    let after : marks_after col marks ≡ marks = ap (marks_after col) is ∙ no_mark_after col ∙ sym is in
+    (λ i. text ++ here i ++ spelled (col + 1) chars (after i)) ∙ ap (λ it. it ++ spelled (col + 1) chars marks) (join_none text)
+
+not_here : (col : ℕ) (marks : List (ℕ × ℕ)) (it : ℕ × ℕ) (rest : List (ℕ × ℕ)) (text : List ℕ) (chars : List ℕ)
+    → marks ≡ it ∷ rest → eqb it.0 col ≡ false
+    → text ++ marks_here col marks ++ spelled (col + 1) chars (marks_after col marks) ≡ text ++ spelled (col + 1) chars marks
+not_here col marks (at , mark) rest text chars is other =
+    let here : marks_here col marks ≡ [] = ap (marks_here col) is ∙ other_mark col at mark rest other in
+    let after : marks_after col marks ≡ marks = ap (marks_after col) is ∙ other_after col at mark rest other ∙ sym is in
+    (λ i. text ++ here i ++ spelled (col + 1) chars (after i)) ∙ ap (λ it. it ++ spelled (col + 1) chars marks) (join_none text)
+
+pub row-impl-Line-push_bytes-loop-chars-preserved : needs.row-impl-Line-push_bytes-loop-chars-preserved-goal
+row-impl-Line-push_bytes-loop-chars-preserved known =
+    elim known.if-ch-ne0.branch [
+    | inl way ↦ elim way.not-then-len-ge1-then-ch-ne0.branch [
+      | inl none ↦ grind (auto, lengths, way, no_more known.loop-chars.col way.loop-marks.marks.now way.loop-marks.out known.middle-more.result.now none.if-len-ge1-then-ch-ne0.is)
+      | inr one ↦ grind (auto, lengths, way, one, not_here known.loop-chars.col way.loop-marks.marks.now one.element-marks.value (drop 1 way.loop-marks.marks.now)
+          way.loop-marks.out known.middle-more.result.now one.element-marks.starts)
+      ]
+    | inr way ↦ grind (auto, lengths, way, a_half known.loop-chars.col known.element-chars.value known.middle-more.result.now known.loop-chars.marks.now)
+    ]
+
+pub row-impl-Line-push_bytes-returns-clause-text : needs.row-impl-Line-push_bytes-returns-clause-text-goal
+unfolding Shows
+row-impl-Line-push_bytes-returns-clause-text known =
+    let last : known.loop-chars.chars.now ≡ [] = none_left _ known.if-len-ge1.is in
+    let all : known.args.out.new ≡ known.args.out.old ++ spelled 0 (take known.text_end-end.result known.args.self.now.chars) known.args.self.now.marks =
+      grind (auto, lengths, no_cells, join_none, last) in
+    (known.text_end-end.result , grind (auto) , known.text_end-end.ensures.rest ,
+      ap (drop (length known.args.out.old)) all ∙ drop_left known.args.out.old _)

@@ -61,10 +61,12 @@ pub(crate) fn has_clusters(&mut self)
 pub(crate) fn push_bytes(&self, out: &mut Vec<u8>)
     requires { self.now.spread ≡ true }
     ensures { specs.Extends out.old out.new }
+    ensures text { specs.Shows self.now (specs.since out.old out.new) }
 
 pub(crate) fn text_end(&self) -> usize
     requires { self.now.spread ≡ true }
     ensures { result ≤ self.now.cols }
+    ensures rest { specs.Blank result self.now.used self.now.chars }
 
 pub(crate) fn content_end(&self) -> usize
     requires { self.now.spread ≡ true }
