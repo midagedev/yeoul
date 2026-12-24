@@ -63,3 +63,12 @@ for (const name of guides) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   })
 }
+
+test('an address into a page is of one place in it', async ({ request }) => {
+  for (const name of guides) {
+    const html = await (await request.get(`/${name}.html`)).text()
+    const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((it) => it[1])
+    expect(new Set(ids).size, name).toBe(ids.length)
+    for (const [, page, id] of html.matchAll(/href="([\w-]+\.html)#([\w-]+)"/g)) expect(await (await request.get(`/${page}`)).text(), `${page}#${id}`).toContain(` id="${id}"`)
+  }
+})

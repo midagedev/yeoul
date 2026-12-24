@@ -16,6 +16,7 @@ export function guides(web, out) {
     const [, about, body] = readFileSync(`${web}/demo/guides/${file}`, 'utf8').match(/^<!--(\{.*?\})-->\n(.*)$/s)
     return { ...JSON.parse(about), body, name: file.slice(0, -5) }
   }) // prettier-ignore
+  const fix = readFileSync(`${web}/demo/xterm-korean.js`, 'utf8').trim().replace('export ', '')
   for (const it of all) {
     const say = words[it.lang]
     const url = `${site}${it.name}.html`
@@ -78,7 +79,7 @@ ${it.script ? '<link rel="stylesheet" href="xterm.css">\n' : ''}<style>${css}</s
 })</script>
 ${it.script ? `<script type="module" src="${it.script}"></script>\n` : ''}</html>
 `
-    const body = it.body.replace(/<table class="numbers">.*?<\/table>/gs, (table) => `<div class="scroll">${table}</div>`)
+    const body = it.body.replace('<!-- xterm-korean.js -->', () => fix.replaceAll('&', '&amp;').replaceAll('<', '&lt;')).replace(/<table class="numbers">.*?<\/table>/gs, (table) => `<div class="scroll">${table}</div>`)
     writeFileSync(`${out}/${it.name}.html`, head + body.trim() + foot)
   }
 

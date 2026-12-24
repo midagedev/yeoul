@@ -95,3 +95,38 @@ test('a finger on either terminal brings the keyboard, in the middle of the play
   expect(await steps(page, 'yeoul').allTextContents()).toEqual(['ㅎ5→7', '하5→7', '한5→7'])
   await context.close()
 })
+
+test('with the code for xterm.js it gets every syllable, and Chrome is as before', async ({ page }) => {
+  await page.goto('/hangul-play.html')
+  await page.click('#fix')
+  await expect(page.locator('#fixed')).toBeVisible()
+  await expect(got(page, 'yeoul')).toHaveText('안녕하세요')
+  await expect(got(page, 'xterm')).toHaveText('안녕하세요')
+  // A second line, after Enter has emptied the field.
+  const field = page.locator('#xterm-pane textarea')
+  await expect(page.locator('[data-play][aria-pressed=true]')).toHaveCount(0)
+  await field.focus()
+  await page.keyboard.type('a')
+  await field.evaluate(async (field: HTMLTextAreaElement) => {
+    const base = field.value
+    const input = async (inputType: string, data: string | null, value: string) => {
+      field.value = base + value
+      field.dispatchEvent(new InputEvent('input', { inputType, data, bubbles: true, composed: true }))
+      await new Promise((done) => setTimeout(done, 20))
+    }
+    // As iOS has it, where the key may come first.
+    for (const [key, text] of [['ㅎ', 'ㅎ'], ['ㅏ', '하'], ['ㄴ', '한']] as const) {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      if (text !== 'ㅎ') await input('deleteContentBackward', null, '')
+      await input('insertText', text, text)
+      field.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }))
+    }
+  })
+  await expect(got(page, 'xterm')).toHaveText('a한')
+  await page.keyboard.press('Backspace')
+  await expect(got(page, 'xterm')).toHaveText('a')
+  for (const [name, text] of [['batchim', '값이 닭'], ['middle', '터미널 한글 입력']] as const) {
+    await page.click(`[data-play=${name}]`)
+    await expect(got(page, 'xterm')).toHaveText(text)
+  }
+})
