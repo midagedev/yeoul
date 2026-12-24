@@ -22,10 +22,10 @@ assert_eq!(term.row(0).unwrap().text(), "안녕하세요");
 
 ```toml
 [dependencies]
-yeoul = { git = "https://github.com/midagedev/yeoul" }
+yeoul = "0.1"
 ```
 
-아직 0.1이고 crates.io에는 없습니다. 인터페이스는 바뀔 수 있습니다.
+아직 0.1이고, 인터페이스는 바뀔 수 있습니다.
 
 ## 비교
 

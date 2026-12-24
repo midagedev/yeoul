@@ -8,10 +8,15 @@ resolver = "3"
 name = "yeoul"
 version = "0.1.0"
 edition = "2024"
-description = "A terminal engine without I/O: bytes in, screen grid out."
+rust-version = "1.93.1"
+description = "A terminal emulator engine without I/O, dependencies or unsafe: bytes in, screen out. An alternative to libghostty-vt and alacritty_terminal."
+homepage = "https://midagedev.github.io/yeoul/"
+readme = "README.md"
+keywords = ["terminal", "terminal-emulator", "vt100", "ansi", "parser"]
+categories = ["command-line-interface", "parser-implementations", "emulators"]
+include = ["/src", "/examples", "/README.md", "/README.ko.md", "/LICENSE", "/LICENSE-UNICODE", "/tests/grapheme_breaks.txt"]
 license = "MIT AND Unicode-3.0"
 repository = "https://github.com/midagedev/yeoul"
-publish = false
 
 [dependencies]
 

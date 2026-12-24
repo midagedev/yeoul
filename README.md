@@ -28,10 +28,10 @@ title, ring the bell, and send a reply to the program. The result doesn't depend
 
 ```toml
 [dependencies]
-yeoul = { git = "https://github.com/midagedev/yeoul" }
+yeoul = "0.1"
 ```
 
-It is version 0.1, not on crates.io, and its interface will still change.
+It is version 0.1, and its interface will still change.
 
 ## How it compares
 
