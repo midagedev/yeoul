@@ -94,3 +94,23 @@ test('who wants less motion gets a picture that stands still, and a button to ha
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   await context.close()
 })
+
+test('where the browser takes WebGL back, the picture goes on without', async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext
+    const all: WebGL2RenderingContext[] = ((window as unknown as { all: unknown }).all = [])
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...how: Parameters<typeof get>) {
+      const it = get.apply(this, how)
+      if (it instanceof WebGL2RenderingContext) all.push(it)
+      return it
+    } as typeof get
+  })
+  await page.goto('/site.html')
+  await expect(page.locator('#live')).toBeVisible()
+  test.skip(await page.locator('#motion').evaluate(() => (window as unknown as { all: unknown[] }).all.length === 0), 'no WebGL here')
+  await page.evaluate(() => (window as unknown as { all: WebGL2RenderingContext[] }).all[0]!.getExtension('WEBGL_lose_context')!.loseContext())
+  await expect(page.locator('[data-scene=peaks]')).toBeHidden()
+  const picture = () => page.evaluate(() => document.querySelector<HTMLCanvasElement>('#stream canvas')!.toDataURL())
+  const first = await picture()
+  await expect.poll(async () => (await picture()) !== first).toBe(true)
+})

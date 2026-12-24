@@ -17,7 +17,13 @@ const host = $('stream')
 const font = 'Menlo, "DejaVu Sans Mono", Consolas, monospace'
 const module = await loadEngine(new URL('yeoul.wasm', import.meta.url))
 const report = $('report')
-const shows = stage()
+let shows = stage(() => {
+  shows = null
+  for (const button of chosen) button.hidden = true
+  fit()
+})
+/** A machine that draws WebGL with its processor. Others, and phones, may be slow, but never stand still for that. */
+const weak = !!shows?.coarse && !matchMedia('(pointer: coarse)').matches
 const names = Object.keys(shows?.worlds ?? {})
 let scene = names[0] ?? ''
 let since = 0
@@ -145,7 +151,10 @@ function next(now: number): void {
   if (cost > 12) drawn = performance.now()
   if (!shows || cost < 45) return
   // Still too slow: a picture that stands still, but for the changes of scene and a drag.
-  if (shows.coarse && !asked) move(false)
+  if (shows.coarse) {
+    if (weak && !asked) move(false)
+    return
+  }
   shows.coarse = true
   cost = 0
   fit()

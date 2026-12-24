@@ -187,13 +187,15 @@ function shader(code: string, first: { tilt: number; lean: [number, number]; spi
 export type Stage = { coarse: boolean;  worlds: Record<string, World>; size(cols: number, rows: number, aspect: number): void; paint(name: string, seconds: number): Uint8Array }
 
 /** Null if there is no WebGL. */
-export function stage(): Stage | null {
+/** `lost`: the browser took WebGL back, as phones do that are short of memory. */
+export function stage(lost: () => void): Stage | null {
   let renderer: WebGLRenderer
   try {
     renderer = new WebGLRenderer({ antialias: false })
   } catch {
     return null
   }
+  renderer.domElement.addEventListener('webglcontextlost', lost)
   const worlds: Record<string, World> = {
     hole: shader(HOLE, { tilt: 0.14, lean: [-0.6, 1.2], spin: 0.05 }, (x, y, aspect) => {
       const wide = aspect > 1.15
