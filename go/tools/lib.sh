@@ -30,11 +30,27 @@ case "$1" in
     ld -r -arch "${arch/aarch64/arm64}" -platform_version macos 11.0 11.0 -exported_symbols_list "$work/names" "${needed[@]}" "$built" -o "$work/yeoul.o"
     strip -S -x "$work/yeoul.o"
     ;;
+*windows*)
+    # ld -r can't do thread-local storage here. So the parts that a program with all functions is linked from.
+    { while read -r name; do echo "extern char $name;"; done; echo 'const char *all[] = {'; } < "$work/names" > "$work/all.c"
+    { sed 's/.*/\&&,/' "$work/names"; echo '}; int main(void) { return all[0] == 0; }'; } >> "$work/all.c"
+    cp "$built" "$work/all.a"
+    (cd "$work" && gcc -Wl,--gc-sections,--trace all.c all.a -lntdll -luserenv -lws2_32 -lbcrypt -lkernel32 -o all.exe > trace)
+    tr -d '\r' < "$work/trace" | sed -nE 's/^.*all\.a[^A-Za-z0-9_.-]+([^()]+\.o(bj)?)\)?$/\1/p' | sort -u > "$work/parts"
+    wc -l "$work/parts" && [ -s "$work/parts" ] || { head -20 "$work/trace"; exit 1; }
+    mkdir -p go/lib "$work/x"
+    (cd "$work/x" && ar x ../all.a $(cat ../parts) && strip --strip-debug ./*.o && rm -f ../few.a && ar rcs ../few.a ./*.o)
+    cp "$work/few.a" "go/lib/libyeoul_$2.a"
+    cp native/include/yeoul.h go/lib/yeoul.h
+    ls -l "go/lib/libyeoul_$2.a"
+    exit
+    ;;
 *)
     while read -r name; do needed+=(-u "$name"); done < "$work/names"
     ld -r --gc-sections "${needed[@]}" "$built" -o "$work/yeoul.o"
     # What is left is for the linker of the app, and no name but those of the header is seen by it.
-    objcopy --strip-debug --keep-global-symbols="$work/names" "$work/yeoul.o"
+    # Rust's library brings code for LLVM too, which some versions of ar can't read.
+    objcopy --strip-debug --remove-section=.llvmbc --remove-section=.llvmcmd --keep-global-symbols="$work/names" "$work/yeoul.o"
     ;;
 esac
 mkdir -p go/lib
