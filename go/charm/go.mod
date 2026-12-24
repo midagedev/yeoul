@@ -2,15 +2,13 @@ module github.com/midagedev/yeoul/go/charm
 
 go 1.26.0
 
-replace github.com/midagedev/yeoul/go => ../
-
 require (
 	charm.land/bubbletea/v2 v2.4.1
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/charmbracelet/x/vt v0.1.2
-	github.com/midagedev/yeoul/go v0.0.0-00010101000000-000000000000
+	github.com/midagedev/yeoul/go v0.1.0
 )
 
 require (

@@ -2,11 +2,9 @@ module github.com/midagedev/yeoul/go/fyne
 
 go 1.26.0
 
-replace github.com/midagedev/yeoul/go => ../
-
 require (
 	fyne.io/fyne/v2 v2.8.5
-	github.com/midagedev/yeoul/go v0.0.0-00010101000000-000000000000
+	github.com/midagedev/yeoul/go v0.1.0
 )
 
 require (
