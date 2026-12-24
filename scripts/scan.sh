@@ -9,7 +9,8 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 patterns=()
-[ -n "${USER:-}" ] && [ "${#USER}" -ge 4 ] && patterns+=("\b${USER}\b")
+# On GitHub's machines the user is called runner, which names nobody and is a word that a commit message may have.
+[ -n "${USER:-}" ] && [ "${#USER}" -ge 4 ] && [ "$USER" != runner ] && patterns+=("\b${USER}\b")
 host="$(hostname -s 2>/dev/null || true)"
 [ "${#host}" -ge 4 ] && patterns+=("${host}")
 patterns+=(
