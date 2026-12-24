@@ -12,5 +12,5 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["view/src", "demo", "tests", "bench"]
+  "include": ["view/src", "package", "demo", "tests", "bench"]
 }
