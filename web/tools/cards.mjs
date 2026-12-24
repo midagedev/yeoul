@@ -37,6 +37,12 @@ code{display:block;margin-top:14px;padding:44px 34px;border-radius:14px;backgrou
 <b>yeoul 여울</b><h1>Korean input in web terminals:<br>what Safari and Tauri lose</h1><div><p>xterm.js gets, in Safari<code>ㅇㄴㅎ세요</code></p><p>yeoul gets, in Safari<code>안녕하세요</code></p></div>`)
   await page.screenshot({ path: `${web}/../docs/card-korean.png` })
 }
+async function words(name, title, tags) {
+  const page = await open(1200, 630, '/robots.txt')
+  await page.setContent(`<style>body{margin:0;box-sizing:border-box;height:630px;padding:64px 76px;background:radial-gradient(900px 500px at 100% 100%,#ff8a5526,#08090c00),#08090c;color:#f3f0ea;font-family:"Avenir Next","Apple SD Gothic Neo",sans-serif;display:flex;flex-direction:column}
+b{font-size:34px;color:#ff8a55}h1{font-size:82px;line-height:1.1;letter-spacing:-.025em;margin:auto 0;word-break:keep-all}p{margin:0;font:26px Menlo,monospace;color:#a8acb5}</style><b>yeoul 여울</b><h1>${title}</h1><p>${tags}</p>`)
+  await page.screenshot({ path: `${web}/../docs/${name}.png` })
+}
 async function icon() {
   const page = await open(180, 180, '/robots.txt')
   // A phone rounds the corners itself.
@@ -48,6 +54,11 @@ await Promise.all([
   card('social', '/site.html', 'yeoul 여울', english, 640, 1280),
   card('card-ko', '/ko.html', '여울 yeoul', '웹, Swift, Flutter, Android, Go 앱에 넣습니다', 630, 1200),
   korean(),
+  words('card-hangul', 'Safari와 Tauri 터미널에서<br>한글이 깨지는 이유', 'ㅇㄴㅎ세요 → 안녕하세요'),
+  words('card-xterm', 'An xterm.js alternative,<br>and when to stay', 'Korean input · many terminals · moving'),
+  words('card-tauri', 'How to add a terminal<br>to a Tauri app', 'portable-pty · Channel · yeoul'),
+  words('card-electron', 'How to add a terminal<br>to an Electron app', 'node-pty · preload · yeoul'),
+  words('card-swiftui', 'A terminal view for<br>SwiftUI and AppKit', 'Swift package · macOS 14 · no web view'),
   icon(),
 ])
 await browser.close()

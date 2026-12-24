@@ -1,0 +1,42 @@
+<!--{
+"lang": "en", "date": "2026-12-24", "changed": "2026-12-25", "other": "hangul", "card": "card-korean", "script": "korean.js", "short": "Korean input",
+"title": "Korean input in web terminals: Safari, WKWebView, Tauri",
+"description": "Why Korean (Hangul) IME input loses letters in xterm.js in Safari, WKWebView and Tauri on macOS, with a replay of the browser's events in xterm.js and in yeoul, and how to fix it.",
+"shown": "Korean input in web terminals: why Safari and Tauri lose letters",
+"alt": "The same Korean keys in Safari: xterm.js gets ㅇㄴㅎ세요, and yeoul gets 안녕하세요"
+}-->
+<h1>Korean input in web terminals: why Safari, WKWebView and Tauri lose letters</h1>
+<p>With macOS's own Korean input method, WebKit fires <b>no composition events</b>. It inserts the first letter of a syllable, and then replaces it in
+  place while the syllable grows (<code>insertReplacementText</code>). A terminal that waits for <code>compositionend</code>, or forwards only
+  <code>insertText</code>, gives the program <code>ㅇㄴㅎ세요</code> for <code>안녕하세요</code>.</p>
+
+<h2>See it in any browser</h2>
+<p>The button plays the events that Safari 26.2 fired for <code>안녕하세요</code> and Enter, as recorded in
+  <a href="https://github.com/xtermjs/xterm.js/issues/6284">xterm.js #6284</a>, to both terminals. In Safari you can also type yourself.</p>
+<button id="play" class="go">Play the events</button>
+<div class="sides">
+  <div class="side"><h3>xterm.js 6.0.0</h3><div id="xterm"></div><p>The program got: <output id="xterm-got">nothing yet</output></p></div>
+  <div class="side"><h3>yeoul <span id="version"></span></h3><div id="yeoul"></div><p>The program got: <output id="yeoul-got">nothing yet</output></p></div>
+</div>
+
+<h2>How to handle it in any terminal</h2>
+<p>Take what is <i>in the field</i> as the truth, and not the events: keep the part of the field's value that the program has, and after each
+  <code>input</code> send the difference, a DEL (<code>0x7f</code>) for each character that is gone and then the new ones. As a syllable that
+  still grows would be sent and taken back over and over, hold back the last one, show it at the cursor, and send it with the next key.</p>
+<pre>const old = [...sent], now = [...field.value]
+let same = 0
+while (same &lt; old.length &amp;&amp; old[same] === now[same]) same++
+send('\x7f'.repeat(old.length - same) + now.slice(same).join(''))
+sent = field.value</pre>
+<p>That is what <a href="https://github.com/midagedev/yeoul/blob/main/web/view/src/input.ts">yeoul's input</a> does (MIT). To use it:
+  <code>npm install yeoul</code>. There are guides for <a href="tauri-terminal.html">Tauri</a> and <a href="electron-terminal.html">Electron</a>, and <a href="https://github.com/midagedev/yeoul/tree/main/web/package#readme">wrappers for React and Svelte</a>.</p>
+
+<h2>What was tried in yeoul</h2>
+<table>
+  <tr><th>Where</th><th>Input method</th><th>How</th></tr>
+  <tr><td>macOS, WKWebView</td><td>Korean, Apple's</td><td>typed with the real one</td></tr>
+  <tr><td>Linux, Chromium and WebKit</td><td>ibus-hangul, mozc</td><td>the real ones, by a script</td></tr>
+  <tr><td>Chromium, Firefox, WebKit</td><td>events as recorded</td><td>tests on each change</td></tr>
+  <tr><td>Windows, iOS, Firefox's own</td><td></td><td>not yet</td></tr>
+</table>
+<p>In xterm.js the fix is proposed in <a href="https://github.com/xtermjs/xterm.js/pull/5704">#5704</a>. This page has the released version, 6.0.0.</p>

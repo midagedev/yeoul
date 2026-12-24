@@ -3,7 +3,7 @@
 > A terminal emulator component for web pages and web views (Electron, Tauri, Wails), with React and Svelte wrappers. The engine is
 > Rust in WebAssembly, embedded in the JavaScript: nothing to serve or to configure. MIT. No dependencies.
 
-Install: `npm install yeoul`. For Swift (macOS) and C the same engine is in the repository, under `swift/` and `native/`.
+Install: `npm install yeoul`. The same engine has views for Swift, Flutter, Android and Go, see the end.
 
 ## The usual way
 
@@ -34,6 +34,11 @@ React: `import { Terminal } from 'yeoul/react'`. Svelte: `import { terminal } fr
 
 - [Korean input in Safari, WKWebView and Tauri](https://yeoul.midagedev.com/korean.html): why web terminals lose letters, a replay in
   xterm.js and yeoul, and how to handle it
+- [Tauri, step by step](https://yeoul.midagedev.com/tauri-terminal.html), and [Electron](https://yeoul.midagedev.com/electron-terminal.html)
+- [Compared with xterm.js](https://yeoul.midagedev.com/xterm-alternative.html), and how to move from it
+- [SwiftUI and AppKit](https://yeoul.midagedev.com/swiftui-terminal.html): a Swift package, `https://github.com/midagedev/yeoul` from `0.2.1`
+- [Flutter](https://pub.dev/packages/yeoul): `flutter pub add yeoul`
+- [Android](https://github.com/midagedev/yeoul/blob/main/android/README.md): `io.github.midagedev:yeoul-android`
 - [README](https://github.com/midagedev/yeoul/blob/main/web/package/README.md): options, wrappers, moving from xterm.js, measurements
 - [A whole Electron app](https://github.com/midagedev/yeoul/tree/main/examples/electron)
 - [A whole Tauri app](https://github.com/midagedev/yeoul/tree/main/examples/tauri)

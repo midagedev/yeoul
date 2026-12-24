@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-test('the page about Korean plays what Safari does', async ({ page }) => {
-  await page.goto('/korean.html')
+for (const name of ['korean', 'hangul']) test(`${name}.html plays what Safari does`, async ({ page }) => {
+  await page.goto(`/${name}.html`)
   await expect(page.locator('#version')).not.toBeEmpty()
   for (let time = 0; time < 2; time++) {
     await page.click('#play')

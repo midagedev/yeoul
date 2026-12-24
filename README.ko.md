@@ -1,14 +1,18 @@
-# 여울 · yeoul
+# 여울 · yeoul: 앱에 넣는 터미널
 
 [![ci](https://github.com/midagedev/yeoul/actions/workflows/ci.yml/badge.svg)](https://github.com/midagedev/yeoul/actions/workflows/ci.yml)
 [![rattle](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml/badge.svg)](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-2b7a78)](LICENSE)
 
-[**브라우저에서 써 보기**](https://yeoul.midagedev.com/ko.html) · [웹뷰 터미널의 한글 입력](https://yeoul.midagedev.com/korean.html) · [비교](#비교) · [English](README.md)
+[**브라우저에서 써 보기**](https://yeoul.midagedev.com/ko.html) · [웹 터미널에서 한글이 깨지는 이유](https://yeoul.midagedev.com/hangul.html) · [비교](#비교) · [English](README.md)
 
 [![사이트의 터미널에 글자로 그린 블랙홀, 협곡의 급류, 다섯 봉우리. 마우스로 돌립니다](https://raw.githubusercontent.com/midagedev/yeoul/media/site.webp)](https://yeoul.midagedev.com/)
 
-터미널 엔진입니다. 프로그램이 출력한 바이트를 넣으면 화면이 나옵니다. 입출력도, 의존성도, `unsafe`도 없습니다. 같은
+웹 페이지, Electron, Tauri 앱과 Swift, Flutter, Kotlin, Go 앱에 터미널을 넣습니다. Rust 엔진 하나에 플랫폼마다 화면이 있습니다.
+안내(영문): [Tauri](https://yeoul.midagedev.com/tauri-terminal.html) · [Electron](https://yeoul.midagedev.com/electron-terminal.html) ·
+[SwiftUI](https://yeoul.midagedev.com/swiftui-terminal.html) · [xterm.js와 비교](https://yeoul.midagedev.com/xterm-alternative.html)
+
+엔진은 프로그램이 출력한 바이트를 받아 화면으로 만듭니다. 입출력도, 의존성도, `unsafe`도 없습니다. 같은
 소스가 안정판 `rustc`와 [Rattle](https://github.com/anthropics/rattle) 양쪽에서 컴파일됩니다.
 
 여울은 강이나 개울에서 물살이 빠르게 흐르는 얕은 곳입니다. 위 그림은 [사이트](https://yeoul.midagedev.com/ko.html)의 첫 화면입니다. 글자만
@@ -46,9 +50,9 @@ yeoul = "0.1"
 <tr><td width="50%"><a href="go/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/go.webp" alt="Go"></a><br><b>Go</b></td><td></td></tr>
 </table>
 
-[![같은 한글 입력을 xterm.js는 ㅇㄴㅎ세요로, 여울은 안녕하세요로 받습니다](https://raw.githubusercontent.com/midagedev/yeoul/media/korean.webp)](https://yeoul.midagedev.com/korean.html)
+[![같은 한글 입력을 xterm.js는 ㅇㄴㅎ세요로, 여울은 안녕하세요로 받습니다](https://raw.githubusercontent.com/midagedev/yeoul/media/korean.webp)](https://yeoul.midagedev.com/hangul.html)
 
-Safari를 비롯한 애플 웹뷰가 한글을 보내는 방식을 양쪽에 똑같이 재생한 것입니다. [글자가 사라지는 이유와 해결 방법](https://yeoul.midagedev.com/korean.html)
+Safari를 비롯한 애플 웹뷰가 한글을 보내는 방식을 양쪽에 똑같이 재생한 것입니다. [글자가 사라지는 이유와 해결 방법](https://yeoul.midagedev.com/hangul.html)
 
 [![Go 화면에서 도는 Bubble Tea 프로그램: 마우스로 끄는 창, 불꽃, 그러데이션](https://raw.githubusercontent.com/midagedev/yeoul/media/charm.webp)](go/README.md#with-charm)
 

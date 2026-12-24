@@ -1,0 +1,54 @@
+<!--{
+"lang": "en", "date": "2026-12-25", "changed": "2026-12-25", "card": "card-swiftui", "short": "SwiftUI",
+"title": "A terminal view for SwiftUI and AppKit on macOS",
+"description": "Add a terminal emulator view to a Mac app with a Swift package: a local shell in a few lines of SwiftUI, SSH output, AppKit, Korean input, and what doesn't work yet. No web view.",
+"shown": "A terminal view for SwiftUI and AppKit",
+"alt": "The words: A terminal view for SwiftUI and AppKit"
+}-->
+<h1>A terminal view for SwiftUI and AppKit</h1>
+<p>yeoul is a Swift package with a terminal view for Mac apps, from macOS 14 on. It draws with Core Text and has no web view in it. The engine is Rust behind a C interface and comes built, so you don't need Rust.</p>
+<img src="https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Swift view" loading="lazy" width="1280" height="768">
+
+<h2>1. Add the package</h2>
+<p>In Xcode with File &gt; Add Package Dependencies and <code>https://github.com/midagedev/yeoul</code>, or in <code>Package.swift</code>:</p>
+<pre>dependencies: [.package(url: "https://github.com/midagedev/yeoul", from: "0.2.1")],
+targets: [.executableTarget(name: "App", dependencies: [.product(name: "Yeoul", package: "yeoul")])]</pre>
+
+<h2>2. A shell in SwiftUI</h2>
+<pre>import SwiftUI
+import Yeoul
+
+struct ShellView: View {
+    var body: some View {
+        TerminalSurface { view in
+            guard let shell = try? LocalProcess() else { return }
+            view.connect(shell)
+            shell.onExit = { status in print("ended with \(status)") }
+        }
+    }
+}</pre>
+<p>An app in the App Sandbox can't start a shell that sees the user's files, whichever terminal it has.</p>
+
+<h2>SSH, or any other source</h2>
+<p>Without a local process, give the view the bytes that come, and send what it gives:</p>
+<pre>TerminalSurface { view in
+    view.onData = { data in session.write(data) }
+    view.onResize = { cols, rows in session.resize(cols, rows) }
+    session.onOutput = { data in view.write(data) }
+}</pre>
+<p><code>session</code> is your connection. Call <code>write</code> on the main thread.</p>
+
+<h2>AppKit</h2>
+<p><code>TerminalView</code> is the same as an <code>NSView</code>, with <code>font</code>, <code>theme</code>, <code>lineHeight</code> and <code>selectedText</code>. <code>Terminal</code> is the engine alone, also for iOS 17: <code>terminal.feed(data)</code>, <code>terminal.text()</code>.</p>
+
+<h2>What works, and what doesn't yet</h2>
+<table>
+  <tr><td>Input methods</td><td>Text that is being composed is shown at the cursor and sent once. Tested with calls as AppKit makes them, not yet by hand in this view</td></tr>
+  <tr><td>Keys</td><td>The keyboard protocol of kitty, and modifyOtherKeys</td></tr>
+  <tr><td>Drawing</td><td>True colour, all underlines, wide characters, emoji, lines and blocks without seams. Only the rows that changed</td></tr>
+  <tr><td>Selecting</td><td>By cell, word, line and block, and in the scrollback</td></tr>
+  <tr><td>A view for iOS</td><td>Not yet, only the engine</td></tr>
+  <tr><td>Pictures in the terminal</td><td>Not yet in this view</td></tr>
+</table>
+<p>The same engine has views for <a href="https://pub.dev/packages/yeoul">Flutter</a>, <a href="https://github.com/midagedev/yeoul/blob/main/android/README.md">Android</a>, <a href="https://github.com/midagedev/yeoul/blob/main/go/README.md">Go</a> and <a href="./">the web</a>.
+  More about this one is in <a href="https://github.com/midagedev/yeoul/blob/main/swift/README.md">its README</a>.</p>

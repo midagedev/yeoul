@@ -1,4 +1,4 @@
-# yeoul · 여울
+# yeoul · 여울: a terminal emulator for your app
 
 [![ci](https://github.com/midagedev/yeoul/actions/workflows/ci.yml/badge.svg)](https://github.com/midagedev/yeoul/actions/workflows/ci.yml)
 [![rattle](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml/badge.svg)](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml)
@@ -8,7 +8,11 @@
 
 [![A black hole, a river gorge and five peaks, drawn with characters in a terminal of the site, and turned with the mouse](https://raw.githubusercontent.com/midagedev/yeoul/media/site.webp)](https://yeoul.midagedev.com/)
 
-A terminal engine: bytes in, screen out. It has no I/O, no dependencies and no `unsafe`, and its one source compiles with
+Put a terminal into a web page, an Electron or Tauri app, or an app in Swift, Flutter, Kotlin or Go: one engine in Rust, and a view for each.
+Guides: [Tauri](https://yeoul.midagedev.com/tauri-terminal.html) · [Electron](https://yeoul.midagedev.com/electron-terminal.html) ·
+[SwiftUI](https://yeoul.midagedev.com/swiftui-terminal.html) · [compared with xterm.js](https://yeoul.midagedev.com/xterm-alternative.html).
+
+The engine by itself takes bytes and gives a screen. It has no I/O, no dependencies and no `unsafe`, and its one source compiles with
 a stable `rustc` and with [Rattle](https://github.com/anthropics/rattle).
 
 *Yeoul* (여울) is Korean for the shallows where a stream runs fast. The picture is the first screen of [the site](https://yeoul.midagedev.com/), a terminal with

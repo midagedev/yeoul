@@ -1,0 +1,12 @@
+/* What the guides have over site.css. */
+header{position:static;border-bottom:1px solid var(--line)}header a{text-shadow:none}
+article{width:min(760px,100% - 40px);margin:0 auto;padding:clamp(40px,7vw,88px) 0 clamp(56px,8vw,104px)}
+article h1{font-size:clamp(32px,4.6vw,50px);line-height:1.1;margin-bottom:28px}:lang(ko) article h1{line-height:1.22}
+article h2{font-size:clamp(22px,2.6vw,28px);line-height:1.25;letter-spacing:-.02em;margin:56px 0 16px}article h3{font-size:17px;margin:28px 0 8px}
+article p{max-width:none}article b{color:var(--ink);font-weight:600}article p code,article td code,article h3 code{color:var(--ink);font-size:.86em;overflow-wrap:anywhere}
+article pre{background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:16px 18px}article img{margin:8px 0 24px;border:1px solid var(--line)}
+article table{width:100%;border-collapse:collapse;margin:8px 0 24px;font-size:15px;line-height:1.5}article td,article th{text-align:left;vertical-align:top;padding:10px 18px 10px 0;border-bottom:1px solid var(--line)}article th{color:var(--dim);font-weight:500;font-size:13px}
+.numbers{font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}.scroll .numbers{min-width:560px}
+article .sides{margin:24px 0}article .side h3{margin:0 0 10px;font-size:13px}article .side output{font-family:var(--mono)}
+.more{border-top:1px solid var(--line);margin-top:64px;padding-top:24px}.more h2{margin:0 0 12px;font-size:17px}.more ul{list-style:none;margin:0;padding:0}.more li{margin:8px 0}
+@media(max-width:800px){header a:nth-child(n){display:inline}}

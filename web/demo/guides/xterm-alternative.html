@@ -1,0 +1,61 @@
+<!--{
+"lang": "en", "date": "2026-12-25", "changed": "2026-12-25", "card": "card-xterm", "short": "Instead of xterm.js",
+"title": "An xterm.js alternative: when yeoul fits, and when it doesn't",
+"description": "yeoul compared with xterm.js 6: Korean input in Safari and Tauri, 24 terminals on a page without WebGL contexts, measured frames and memory, what is missing, and how to move your code.",
+"shown": "An xterm.js alternative, and when to stay",
+"alt": "The words: An xterm.js alternative, and when to stay with xterm.js"
+}-->
+<h1>An alternative to xterm.js, and when to stay with it</h1>
+<p>yeoul is a terminal emulator for web pages and web views: a Rust engine in WebAssembly, and a view that draws on a canvas. xterm.js is older, has far more users, and
+  does things that yeoul doesn't. This page is by yeoul's author, so the measurements come with the code that made them.</p>
+
+<h2>Which one to take</h2>
+<table>
+  <tr><th>If you need</th><th>Take</th></tr>
+  <tr><td>Korean input on a Mac in Safari, Tauri or Wails</td><td>yeoul. xterm.js 6.0.0 <a href="korean.html">loses letters there</a></td></tr>
+  <tr><td>More than 16 terminals on one page</td><td>yeoul: no WebGL contexts, of which Chrome keeps only 16</td></tr>
+  <tr><td>A few terminals, and mostly English</td><td>either one</td></tr>
+  <tr><td>Addons, <code>serialize</code>, the <code>buffer</code> or <code>parser</code> interface, decorations</td><td>xterm.js: yeoul has none of these</td></tr>
+  <tr><td>Something that many apps have run for years</td><td>xterm.js: yeoul is new, and its interface will still change</td></tr>
+</table>
+
+<h2>Many terminals on one page</h2>
+<p>Every row of every terminal changes with each frame, and all are in view, 100 by 30 cells each, in Chromium on an M4 Pro.</p>
+<table class="numbers">
+  <tr><th>Terminals</th><th></th><th>Frames/s</th><th>Main thread</th><th>Memory</th><th>Lost</th></tr>
+  <tr><td>4</td><td>yeoul</td><td>120</td><td>22 %</td><td>102 MB</td><td>0</td></tr>
+  <tr><td></td><td>xterm.js 6.0, WebGL</td><td>120</td><td>24 %</td><td>172 MB</td><td>0</td></tr>
+  <tr><td></td><td>xterm.js 6.0</td><td>120</td><td>52 %</td><td>117 MB</td><td>0</td></tr>
+  <tr><td>16</td><td>yeoul</td><td>120</td><td>59 %</td><td>143 MB</td><td>0</td></tr>
+  <tr><td></td><td>xterm.js 6.0, WebGL</td><td>120</td><td>56 %</td><td>263 MB</td><td>0</td></tr>
+  <tr><td></td><td>xterm.js 6.0</td><td>54</td><td>95 %</td><td>288 MB</td><td>0</td></tr>
+  <tr><td>24</td><td>yeoul</td><td>119</td><td>85 %</td><td>268 MB</td><td>0</td></tr>
+  <tr><td></td><td>xterm.js 6.0, WebGL</td><td>120</td><td>74 %</td><td>302 MB</td><td>8</td></tr>
+  <tr><td></td><td>xterm.js 6.0</td><td>35</td><td>97 %</td><td>314 MB</td><td>0</td></tr>
+</table>
+<p class="small">Medians of three runs, on a Mac that did other work too. Memory is of all the browser's processes, over that with an empty page. Lost terminals show a broken picture; xterm.js can go
+  back to its elements there if the app asks for it. <a href="https://github.com/midagedev/yeoul/blob/main/web/bench/many.mjs">The script that measures it</a></p>
+<img src="https://raw.githubusercontent.com/midagedev/yeoul/media/many.webp" alt="24 terminals each: all of yeoul's are drawn, 8 of xterm.js with WebGL are white" loading="lazy">
+
+<h2>Moving from xterm.js</h2>
+<div class="line"><code id="i-npm">npm install yeoul</code><button data-copy="i-npm">Copy</button></div>
+<pre>import { createTerminal } from 'yeoul'
+
+const terminal = await createTerminal(element, { fontFamily: 'Menlo, monospace', fontSize: 13 })
+terminal.onData((text) =&gt; socket.send(text))
+socket.onmessage = ({ data }) =&gt; terminal.write(new Uint8Array(data))  // binaryType = 'arraybuffer'</pre>
+<table>
+  <tr><th>xterm.js</th><th>yeoul</th></tr>
+  <tr><td><code>new Terminal(options)</code>, <code>open(element)</code></td><td><code>await createTerminal(element, options)</code></td></tr>
+  <tr><td>the fit addon</td><td>built in</td></tr>
+  <tr><td>the web links addon</td><td><code>registerLinks</code></td></tr>
+  <tr><td><code>options.theme = …</code></td><td><code>setTheme(…)</code>, <code>setFont(…)</code></td></tr>
+  <tr><td><code>write</code>, <code>onData</code>, <code>onResize</code>, <code>onTitleChange</code>, <code>onBell</code>, <code>getSelection</code>, <code>paste</code>, <code>focus</code>, <code>reset</code>, <code>dispose</code></td><td>the same</td></tr>
+  <tr><td><code>buffer</code>, <code>parser</code>, markers, decorations, other addons</td><td>none</td></tr>
+</table>
+<p>Three things to know: making a terminal is asynchronous, the element needs a height, and a content security policy has to allow <code>'wasm-unsafe-eval'</code>.
+  There are wrappers for <a href="https://github.com/midagedev/yeoul/tree/main/web/package#react">React</a> and <a href="https://github.com/midagedev/yeoul/tree/main/web/package#svelte">Svelte</a>, and guides for
+  <a href="tauri-terminal.html">Tauri</a> and <a href="electron-terminal.html">Electron</a>.</p>
+
+<h2>What hasn't been tried</h2>
+<p>Input methods on Windows and iOS, and Japanese ones on a Mac. If you use yeoul there, <a href="https://github.com/midagedev/yeoul/issues">an issue</a> about how it went helps.</p>

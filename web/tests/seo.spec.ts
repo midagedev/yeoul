@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+const guides = ['electron-terminal', 'hangul', 'korean', 'swiftui-terminal', 'tauri-terminal', 'xterm-alternative']
+
 for (const [name, address, lang] of [['site', '', 'en'], ['ko', 'ko.html', 'ko']]) { // prettier-ignore
   test(`what search engines get from ${name}.html`, async ({ page, request }) => {
     const html = await (await request.get(`/${name}.html`)).text()
@@ -20,7 +22,7 @@ for (const [name, address, lang] of [['site', '', 'en'], ['ko', 'ko.html', 'ko']
   })
 }
 
-for (const name of ['site', 'ko', 'index', 'korean']) {
+for (const name of ['site', 'ko', 'index', ...guides]) {
   test(`what a link to ${name}.html shows`, async ({ request }) => {
     const html = await (await request.get(`/${name}.html`)).text()
     const says = (key: string) => html.match(new RegExp(`<meta (?:property|name)="${key}" content="([^"]+)"`))?.[1]
@@ -30,5 +32,32 @@ for (const name of ['site', 'ko', 'index', 'korean']) {
     // The size, as a PNG has it.
     expect([image.readUInt32BE(16), image.readUInt32BE(20)].map(String)).toEqual([says('og:image:width'), says('og:image:height')])
     for (const [, icon] of html.matchAll(/<link rel="(?:apple-touch-)?icon" href="([^"]+)"/g)) expect((await request.get(`/${icon}`)).ok()).toBe(true)
+  })
+}
+
+for (const name of guides) {
+  test(`the guide ${name}.html`, async ({ page, request }) => {
+    const url = `https://yeoul.midagedev.com/${name}.html`
+    const html = await (await request.get(`/${name}.html`)).text()
+    const sitemap = await (await request.get('/sitemap.xml')).text()
+    expect(html).toContain(`rel="canonical" href="${url}"`)
+    expect(sitemap).toContain(`<loc>${url}</loc>`)
+    const data = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)![1]!)
+    expect(data['@graph'].map((it: { '@type': string }) => it['@type'])).toEqual(['TechArticle', 'BreadcrumbList'])
+    // Its links lead to pages that are published, and one of the first pages leads here.
+    for (const [, to] of html.matchAll(/<a href="([\w-]+\.html)/g)) expect(sitemap).toContain(`<loc>https://yeoul.midagedev.com/${to}</loc>`)
+    expect(sitemap.match(/<lastmod>/g)).toHaveLength(guides.length)
+    const first = await Promise.all(['/site.html', '/ko.html'].map(async (at) => (await request.get(at)).text()))
+    expect(first.some((text) => text.includes(`href="${name}.html"`))).toBe(true)
+    // Those in two languages say so of each other.
+    for (const [, lang, to] of html.matchAll(/<link rel="alternate" hreflang="(\w+)" href="[^"]*\/([\w-]+\.html)"/g)) {
+      const other = await (await request.get(`/${to}`)).text()
+      expect(other).toContain(`<html lang="${lang}">`)
+      expect(other).toContain(`href="${url}"`)
+    }
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.goto(`/${name}.html`)
+    await expect(page.locator('h1')).toHaveCount(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   })
 }

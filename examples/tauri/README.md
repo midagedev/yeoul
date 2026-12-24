@@ -1,5 +1,7 @@
 # A shell in a Tauri window
 
+[Explained step by step](https://yeoul.midagedev.com/tauri-terminal.html).
+
 ```sh
 web/tools/build-wasm.sh web/out/yeoul.wasm        # from the root of the repository
 (cd web && npm ci && node tools/pack.mjs)

@@ -1,0 +1,63 @@
+<!--{
+"lang": "en", "date": "2026-12-25", "changed": "2026-12-25", "card": "card-tauri", "short": "Tauri",
+"title": "How to add a terminal to a Tauri 2 app: PTY, output, input",
+"description": "A working terminal in a Tauri 2 window with portable-pty and yeoul: send output as bytes through a Channel, hold back a program that prints too fast, set the CSP, and keep Korean input whole.",
+"shown": "How to add a terminal to a Tauri app",
+"alt": "The words: How to add a terminal to a Tauri app"
+}-->
+<h1>How to add a terminal to a Tauri app</h1>
+<p>A terminal in Tauri has two halves. In Rust, a pseudoterminal runs the shell. In the page, a terminal emulator shows what the shell prints and sends back the keys.
+  Here the first is <a href="https://crates.io/crates/portable-pty">portable-pty</a> and the second is yeoul. The code is from
+  <a href="https://github.com/midagedev/yeoul/tree/main/examples/tauri">a whole example app</a> that you can run or copy.</p>
+
+<h2>1. Install</h2>
+<div class="line"><code id="i-npm">npm install yeoul @tauri-apps/api</code><button data-copy="i-npm">Copy</button></div>
+<div class="line"><code id="i-cargo">cargo add portable-pty</code><button data-copy="i-cargo">Copy</button></div>
+<p>The second one in <code>src-tauri</code>. The engine is WebAssembly inside the JavaScript, so the content security policy in <code>tauri.conf.json</code> has to allow it:</p>
+<pre>"csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline';
+        img-src 'self' blob:; connect-src ipc: http://ipc.localhost"</pre>
+
+<h2>2. The page</h2>
+<pre>import { Channel, invoke } from '@tauri-apps/api/core'
+import { createTerminal } from 'yeoul'
+
+const terminal = await createTerminal(document.getElementById('terminal')!, { fontSize: 13 })
+
+const output = new Channel&lt;ArrayBuffer&gt;()
+const id = await invoke&lt;number&gt;('open', { cols: terminal.cols, rows: terminal.rows, output })
+const link = terminal.connect({
+  write: (text) =&gt; void invoke('write', { id, text }),
+  resize: (cols, rows) =&gt; void invoke('resize', { id, cols, rows }),
+  acknowledge: (bytes) =&gt; void invoke('acknowledge', { id, bytes }),
+})
+output.onmessage = (bytes) =&gt; link.output(bytes)
+terminal.focus()</pre>
+<p>The element needs a height. The terminal fills it and follows its size.</p>
+
+<h2>3. The shell, in Rust</h2>
+<pre>let pair = native_pty_system().openpty(PtySize { cols, rows, pixel_width: 0, pixel_height: 0 })?;
+let mut command = CommandBuilder::new_default_prog();
+command.env("TERM", "xterm-256color");
+command.env("COLORTERM", "truecolor");
+let child = pair.slave.spawn_command(command)?;
+drop(pair.slave); // or the output never ends
+let reader = pair.master.try_clone_reader()?;
+let writer = pair.master.take_writer()?;</pre>
+<p>A thread reads from <code>reader</code> and sends to the page. The commands <code>open</code>, <code>write</code>, <code>resize</code> and <code>acknowledge</code>, with their threads, are in
+  <a href="https://github.com/midagedev/yeoul/blob/main/examples/tauri/src-tauri/src/pty.rs">pty.rs</a>, about 150 lines that you can take as they are.</p>
+
+<h2>What goes wrong otherwise</h2>
+<h3>Broken characters</h3>
+<p>A read from the pseudoterminal can end in the middle of a character. Send bytes, as <code>InvokeResponseBody::Raw</code> through a <code>Channel</code>, and let the terminal put them together. Bytes
+  also don't become a JSON list of numbers on the way.</p>
+<h3>A slow window when a program prints a lot</h3>
+<p>Each message costs more than what is in it. Put what comes within about 4 ms into one, but send the first bytes after a rest at once, so that a key's echo doesn't wait.</p>
+<h3>Memory that grows with <code>yes</code></h3>
+<p>Stop reading while the page has more than 1 MiB that it hasn't acknowledged. The program then waits, as it would for any slow terminal. <code>connect</code> calls <code>acknowledge</code> for you.</p>
+<h3>Korean that loses its vowels on a Mac</h3>
+<p>Tauri uses WKWebView there, which sends no composition events for Apple's Korean input method. yeoul was made for that. <a href="korean.html">See the events, and the fix for any terminal</a>.</p>
+
+<h2>How fast it is</h2>
+<p>On an Apple M4 Pro that was busy with other work, a program that wrote 99 MB of coloured lines was done after 0.9 s, in one run. That is until the terminal has the output, not until it is on the screen.
+  The example hasn't been tried on Windows and Linux.</p>
+<p>For Electron there is <a href="electron-terminal.html">a guide of its own</a>. If you use xterm.js now, see <a href="xterm-alternative.html">how the two differ</a>.</p>

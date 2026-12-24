@@ -83,6 +83,7 @@ pty.onOutput((bytes) => link.output(bytes))
   the memory with messages.
 
 Whole examples do all three: [for Electron](https://github.com/midagedev/yeoul/tree/main/examples/electron), [for Tauri](https://github.com/midagedev/yeoul/tree/main/examples/tauri).
+Step by step: [Electron](https://yeoul.midagedev.com/electron-terminal.html), [Tauri](https://yeoul.midagedev.com/tauri-terminal.html).
 
 A content security policy has to allow WebAssembly: `script-src 'self' 'wasm-unsafe-eval'`.
 

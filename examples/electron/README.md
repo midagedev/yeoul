@@ -1,5 +1,7 @@
 # A shell in an Electron window
 
+[Explained step by step](https://yeoul.midagedev.com/electron-terminal.html).
+
 ```sh
 cd examples/electron && npm install && npm start
 ```

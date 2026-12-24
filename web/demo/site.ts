@@ -195,9 +195,10 @@ for (const [at, tab] of tabs.entries()) {
   }
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+  const says = button.textContent
   button.onclick = async () => {
     await navigator.clipboard.writeText($(button.dataset.copy!).textContent!.trim())
-    button.textContent = 'Copied'
-    setTimeout(() => (button.textContent = 'Copy'), 1500)
+    button.textContent = document.documentElement.lang === 'ko' ? '복사됨' : 'Copied'
+    setTimeout(() => (button.textContent = says), 1500)
   }
 }

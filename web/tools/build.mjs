@@ -1,9 +1,10 @@
 // node build.mjs: puts the demo, the benchmark and the npm package into web/out. The module has to be there already, see build-wasm.sh. If
 // yeoul-rustc.wasm is there too, the demo takes yeoul.wasm for Rattle's and offers both.
 import { build } from 'esbuild'
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { compile } from 'svelte/compiler'
+import { guides } from './guides.mjs'
 
 const web = resolve(import.meta.dirname, '..')
 const out = resolve(web, 'out')
@@ -47,7 +48,7 @@ for (const name of ['site', 'ko']) {
 cpSync(`${web}/demo/robots.txt`, `${out}/robots.txt`)
 // A public key, by which https://www.indexnow.org knows that who tells of a change has the site.
 cpSync(`${web}/demo/indexnow.txt`, `${out}/indexnow.txt`)
-cpSync(`${web}/demo/sitemap.xml`, `${out}/sitemap.xml`)
+guides(web, out)
 // The npm package, and a page for its tests.
 await import('./pack.mjs')
 cpSync(`${web}/demo/package.html`, `${out}/package.html`)
@@ -70,10 +71,9 @@ await build({
   ],
 })
 await build({ ...common, entryPoints: [`${web}/demo/korean.ts`], outfile: `${out}/korean.js`, alias: { yeoul: `${out}/npm/index.js` } })
-cpSync(`${web}/demo/korean.html`, `${out}/korean.html`)
 cpSync(`${web}/node_modules/@xterm/xterm/css/xterm.css`, `${out}/xterm.css`)
 cpSync(`${web}/demo/frameworks.html`, `${out}/frameworks.html`)
-for (const name of ['card', 'card-ko', 'card-korean']) cpSync(`${web}/../docs/${name}.png`, `${out}/${name}.png`)
+for (const file of readdirSync(`${web}/../docs`)) if (/^card.*\.png$/.test(file)) cpSync(`${web}/../docs/${file}`, `${out}/${file}`)
 for (const name of ['icon.svg', 'icon.png']) cpSync(`${web}/demo/${name}`, `${out}/${name}`)
 if (existsSync(`${web}/bench/compare.ts`)) {
   await build({ ...common, entryPoints: [`${web}/bench/compare.ts`], outfile: `${out}/compare.js` })

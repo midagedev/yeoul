@@ -1,7 +1,7 @@
 # yeoul for Swift
 
 A terminal view for macOS apps, for AppKit and SwiftUI: a Rust engine behind a C interface, and a view in Swift that draws with Core
-Text. No web view, no other dependencies.
+Text. No web view, no other dependencies. [Step by step](https://yeoul.midagedev.com/swiftui-terminal.html)
 
 ![A stream, colours, underlines, Korean, Japanese and emoji in the Swift view](https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp)
 

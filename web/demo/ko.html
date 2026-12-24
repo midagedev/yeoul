@@ -25,7 +25,7 @@
 <meta name="theme-color" content="#08090c">
 <style>/* site.css */</style>
 <!-- structured data -->
-<header><a href="#top">yeoul</a><a href="#charm">Bubble Tea</a><a href="#install">설치</a><a href="demo.html">데모</a><a href="korean.html">한글 입력</a><a href="./" lang="en" hreflang="en">English</a><a href="https://github.com/midagedev/yeoul">GitHub</a></header>
+<header><a href="#top">yeoul</a><a href="#charm">Bubble Tea</a><a href="#install">설치</a><a href="demo.html">데모</a><a href="hangul.html">한글 입력</a><a href="./" lang="en" hreflang="en">English</a><a href="https://github.com/midagedev/yeoul">GitHub</a></header>
 <main id="top">
 <section class="hero"><div id="stream"></div>
 <div class="over"><p id="live" class="live" data-cells="칸" data-rate="장/초" hidden><b>WebAssembly로 실행 중</b> · <span></span></p><h1>앱에 넣는 터미널</h1>
@@ -96,7 +96,7 @@ assert_eq!(term.row(0).unwrap().text(), &quot;hello&quot;);</code></pre>
 <section class="band"><div class="in two">
 <div><h2>안녕하세요를 치면 안녕하세요가 들어갑니다</h2>
 <p>Safari와 애플 웹뷰는 한글을 터미널이 놓치기 쉬운 방식으로 넣습니다. 그러면 프로그램은 ㅇㄴㅎ세요를 받습니다. Mac의 Tauri 앱도 같은 웹뷰를 씁니다.</p>
-<p>여울은 입력 칸에 실제로 들어 있는 글자를 기준으로 삼아서, 음절마다 온전하게 한 번씩 보냅니다. <a href="korean.html">브라우저의 이벤트를 양쪽에 재생해 보기 (영문)</a></p></div>
+<p>여울은 입력 칸에 실제로 들어 있는 글자를 기준으로 삼아서, 음절마다 온전하게 한 번씩 보냅니다. <a href="hangul.html">브라우저의 이벤트를 양쪽에 재생해 보기 (영문)</a></p></div>
 <div class="sides"><div class="side"><h3>xterm.js 6.0.0</h3><div id="xterm"></div><p>프로그램이 받은 것: <output id="xterm-got">아직 없음</output></p></div><div class="side"><h3>yeoul <span id="version"></span></h3><div id="yeoul"></div><p>프로그램이 받은 것: <output id="yeoul-got">아직 없음</output></p></div><button id="play" class="go">이벤트 재생</button></div>
 </div></section>
 <section class="band walls" id="many"><div class="in top"><div><h2>터미널 24개가 모두 살아 있습니다</h2><p>로그, 전체 화면 프로그램, 한글 출력을 저마다 다른 터미널에서 지금 이 브라우저가 그리고 있습니다.</p></div></div>
@@ -118,10 +118,10 @@ assert_eq!(term.row(0).unwrap().text(), &quot;hello&quot;);</code></pre>
 <section class="band" id="questions"><div class="in">
 <h2>자주 묻는 것</h2>
 <div class="asks">
-<div><h3>xterm.js 대신 쓸 만한 것이 있나요?</h3><p>Mac에서 한글을 치거나, 한 페이지에 터미널을 여럿 띄우거나, 출력이 많다면 여울이 맞습니다. xterm.js의 애드온, buffer, parser가 필요하거나 여러 앱에서 오래 검증된 것이 필요하면 xterm.js를 쓰세요. <a href="https://github.com/midagedev/yeoul/blob/main/web/package/README.md#from-xtermjs">xterm.js에서 옮기기 (영문)</a></p></div>
-<div><h3>Tauri나 Electron 앱에 터미널을 어떻게 넣나요?</h3><p>npm 패키지 yeoul을 설치하고 createTerminal로 터미널을 만든 뒤, connect로 셸 프로세스와 잇습니다. 출력이 너무 빠르면 connect가 속도도 조절합니다. 그대로 가져다 쓸 앱이 <a href="https://github.com/midagedev/yeoul/tree/main/examples/tauri">Tauri</a>와 <a href="https://github.com/midagedev/yeoul/tree/main/examples/electron">Electron</a>용으로 있습니다.</p></div>
-<div><h3>Mac 웹 터미널에서 한글이 왜 깨지나요?</h3><p>WebKit은 macOS 기본 한글 입력기의 조합 이벤트를 알려 주지 않습니다. 첫 자음을 넣은 다음, 음절이 자라는 동안 그 글자를 바꿔 치웁니다. 조합이 끝나기를 기다리는 터미널은 모음을 놓칩니다. <a href="korean.html">자세한 이유와 해결 방법 (영문)</a></p></div>
-<div><h3>SwiftUI, Flutter, Android용 터미널 위젯이 있나요?</h3><p>셋 다 있고 엔진은 같습니다. Swift 패키지에는 macOS용 SwiftUI와 AppKit 화면이, Flutter 패키지에는 데스크톱과 모바일용 위젯이, Android 라이브러리에는 Kotlin 화면이 있습니다. 모두 웹뷰를 쓰지 않습니다.</p></div>
+<div><h3>xterm.js 대신 쓸 만한 것이 있나요?</h3><p>Mac에서 한글을 치거나, 한 페이지에 터미널을 여럿 띄우거나, 출력이 많다면 여울이 맞습니다. xterm.js의 애드온, buffer, parser가 필요하거나 여러 앱에서 오래 검증된 것이 필요하면 xterm.js를 쓰세요. <a href="xterm-alternative.html">xterm.js와 비교, 옮기는 방법 (영문)</a></p></div>
+<div><h3>Tauri나 Electron 앱에 터미널을 어떻게 넣나요?</h3><p>npm 패키지 yeoul을 설치하고 createTerminal로 터미널을 만든 뒤, connect로 셸 프로세스와 잇습니다. 출력이 너무 빠르면 connect가 속도도 조절합니다. <a href="tauri-terminal.html">Tauri</a>와 <a href="electron-terminal.html">Electron</a>에 넣는 순서를 따로 정리했습니다(영문).</p></div>
+<div><h3>Mac 웹 터미널에서 한글이 왜 깨지나요?</h3><p>WebKit은 macOS 기본 한글 입력기의 조합 이벤트를 알려 주지 않습니다. 첫 자음을 넣은 다음, 음절이 자라는 동안 그 글자를 바꿔 치웁니다. 조합이 끝나기를 기다리는 터미널은 모음을 놓칩니다. <a href="hangul.html">자세한 이유와 해결 방법</a></p></div>
+<div><h3>SwiftUI, Flutter, Android용 터미널 위젯이 있나요?</h3><p>셋 다 있고 엔진은 같습니다. Swift 패키지에는 macOS용 SwiftUI와 AppKit 화면이, Flutter 패키지에는 데스크톱과 모바일용 위젯이, Android 라이브러리에는 Kotlin 화면이 있습니다. 모두 웹뷰를 쓰지 않습니다. <a href="swiftui-terminal.html">SwiftUI 터미널 화면 (영문)</a></p></div>
 <div><h3>libghostty와 무엇이 다른가요?</h3><p>둘 다 창이 없는 엔진입니다. 여울은 다섯 플랫폼의 화면까지 함께 제공하고, 보통 글을 담은 줄은 메모리를 덜 씁니다. Ghostty의 라이브러리는 움직이는 그림처럼 여울에 없는 기능이 있습니다. <a href="https://github.com/midagedev/yeoul/blob/main/README.ko.md#비교">측정값</a></p></div>
 <div><h3>지금 써도 되나요?</h3><p>만든 사람의 앱에서 쓰고 있습니다. 아직 1.0 전이라 인터페이스가 바뀔 수 있고, 다른 사용자는 적습니다. Windows와 iOS의 입력기는 시험하지 못했습니다. MIT 라이선스라 무료입니다.</p></div>
 </div></div></section>
@@ -130,6 +130,6 @@ assert_eq!(term.row(0).unwrap().text(), &quot;hello&quot;);</code></pre>
 <div><div class="line"><code class="long" id="i-agent">이 앱에 yeoul로 터미널을 넣어 줘. 먼저 https://yeoul.midagedev.com/llms.txt 를 읽어.</code><button data-copy="i-agent">복사</button></div></div>
 </div></section>
 </main>
-<footer><span>여울은 물살이 빠르게 흐르는 얕은 곳입니다. MIT 라이선스.</span><a href="https://github.com/midagedev/yeoul">GitHub</a><a href="./" lang="en" hreflang="en">English</a><a href="demo.html">데모</a><a href="llms.txt">llms.txt</a></footer>
+<footer><span>여울은 물살이 빠르게 흐르는 얕은 곳입니다. MIT 라이선스.</span><a href="https://github.com/midagedev/yeoul">GitHub</a><a href="./" lang="en" hreflang="en">English</a><a href="hangul.html">한글 입력</a><a href="demo.html">데모</a><a href="llms.txt">llms.txt</a></footer>
 <script type="module" src="site.js"></script>
 </html>

@@ -1,0 +1,67 @@
+<!--{
+"lang": "en", "date": "2026-12-25", "changed": "2026-12-25", "card": "card-electron", "short": "Electron",
+"title": "How to add a terminal to an Electron app with node-pty",
+"description": "A working terminal in an Electron window with node-pty and yeoul: a small preload script, output as bytes, flow control for programs that print a lot, and the posix_spawnp error on macOS.",
+"shown": "How to add a terminal to an Electron app",
+"alt": "The words: How to add a terminal to an Electron app"
+}-->
+<h1>How to add a terminal to an Electron app</h1>
+<p>The main process runs the shell in a pseudoterminal with <a href="https://github.com/microsoft/node-pty">node-pty</a>. The page shows it with a terminal emulator, here yeoul. Between them is a preload
+  script with a handful of calls, so that the page gets no Node. The code is from <a href="https://github.com/midagedev/yeoul/tree/main/examples/electron">a whole example app</a>, which has no bundler.</p>
+
+<h2>1. Install</h2>
+<div class="line"><code id="i-npm">npm install yeoul node-pty</code><button data-copy="i-npm">Copy</button></div>
+
+<h2>2. The preload script</h2>
+<pre>const { contextBridge, ipcRenderer } = require('electron')
+
+contextBridge.exposeInMainWorld('shell', {
+  open: (cols, rows) =&gt; ipcRenderer.invoke('open', cols, rows),
+  write: (text) =&gt; ipcRenderer.send('write', text),
+  resize: (cols, rows) =&gt; ipcRenderer.send('resize', cols, rows),
+  acknowledge: (bytes) =&gt; ipcRenderer.send('acknowledge', bytes),
+  onOutput: (listener) =&gt; ipcRenderer.on('output', (_, bytes) =&gt; listener(bytes)),
+})</pre>
+
+<h2>3. The page</h2>
+<pre>import { createTerminal } from 'yeoul'
+
+const terminal = await createTerminal(document.getElementById('terminal'), { fontSize: 13 })
+const { shell } = window
+const link = terminal.connect({
+  write: (text) =&gt; shell.write(text),
+  resize: (cols, rows) =&gt; shell.resize(cols, rows),
+  acknowledge: (bytes) =&gt; shell.acknowledge(bytes),
+})
+shell.onOutput((bytes) =&gt; link.output(bytes))
+await shell.open(terminal.cols, terminal.rows)
+terminal.focus()</pre>
+<p>The element needs a height. A content security policy has to allow WebAssembly: <code>script-src 'self' 'wasm-unsafe-eval'</code>.</p>
+
+<h2>4. The main process</h2>
+<pre>const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
+// encoding: null gives bytes, as a piece can end in the middle of a character
+const pty = spawn(process.env.SHELL ?? '/bin/sh', ['-l'], { cols, rows, cwd: homedir(), env, encoding: null })
+
+pty.onData((data) =&gt; {
+  pieces.push(Buffer.from(data))
+  behind += data.length
+  if (behind &gt; 1 &lt;&lt; 20) pty.pause()        // resumed when the page has acknowledged half of it
+  timer ??= setTimeout(flush, 4)           // one message for all that comes within 4 ms
+})</pre>
+<p>The rest, with <code>flush</code>, the end of the shell and the end of the window, is in <a href="https://github.com/midagedev/yeoul/blob/main/examples/electron/main.js">main.js</a>.</p>
+
+<h2>What goes wrong otherwise</h2>
+<h3><code>posix_spawnp failed</code> on macOS</h3>
+<p>node-pty 1.1.0 comes without the right to run its own helper. Give it that once, before the first shell:</p>
+<pre>chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper</pre>
+<p>The example does it <a href="https://github.com/midagedev/yeoul/blob/main/examples/electron/pty.cjs">in a few lines of script</a>.</p>
+<h3>Broken characters</h3>
+<p>By default node-pty gives strings. With <code>encoding: null</code> the bytes reach the terminal as the program wrote them, and it puts characters together itself.</p>
+<h3>A window that stops, or memory that grows</h3>
+<p>A program can print faster than any page draws. Join what comes close together into one message, and pause the pseudoterminal while the page is more than 1 MiB behind.</p>
+<h3>Terminals that turn white</h3>
+<p>Chromium keeps only 16 WebGL contexts for a page, and a terminal that draws with WebGL takes one each. yeoul takes none. <a href="xterm-alternative.html">The measurement with 24 terminals</a></p>
+
+<h2>What was tried</h2>
+<p>53 MB of Korean and ASCII text came through whole, on an Apple M4 Pro with macOS 27 and Electron 45. The example hasn't been tried on Windows and Linux. For Tauri there is <a href="tauri-terminal.html">a guide of its own</a>.</p>

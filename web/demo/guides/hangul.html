@@ -1,0 +1,50 @@
+<!--{
+"lang": "ko", "date": "2026-12-25", "changed": "2026-12-25", "other": "korean", "card": "card-hangul", "script": "korean.js", "short": "한글 입력",
+"title": "맥 Safari·Tauri 웹 터미널에서 한글이 깨지는 이유와 해결법",
+"description": "xterm.js 터미널에 한글을 치면 Safari, WKWebView, Tauri에서 자음만 남거나 글자가 빠지는 이유와 고치는 방법입니다. 실제 이벤트를 xterm.js와 여울에 재생해 볼 수 있습니다.",
+"shown": "맥 Safari·Tauri 터미널에서 한글이 깨지는 이유",
+"alt": "Safari에서 같은 한글 키를 쳤을 때 xterm.js는 ㅇㄴㅎ세요, 여울은 안녕하세요를 받는다"
+}-->
+<h1>맥 Safari와 Tauri의 터미널에서 한글이 깨지는 이유</h1>
+<p>웹 터미널에 <code>안녕하세요</code>를 쳤는데 <code>ㅇㄴㅎ세요</code>가 들어갈 때가 있습니다. macOS 기본 한글 입력기로 치면 WebKit이 <b>조합 이벤트를 보내지 않기</b> 때문입니다.
+  WebKit은 첫 자음을 그냥 넣고, 글자가 자라는 동안 그 자리에서 바꿉니다(<code>insertReplacementText</code>). <code>compositionend</code>를 기다리거나 <code>insertText</code>만 전달하는 터미널은 그 사이의 모음과 받침을 놓칩니다.</p>
+<p>Safari만의 문제가 아닙니다. Mac의 Tauri와 Wails 앱도 같은 WKWebView를 씁니다. Electron은 Chromium이라서 조합 이벤트가 옵니다.</p>
+
+<h2>어느 브라우저에서나 확인하기</h2>
+<p>버튼을 누르면 Safari 26.2에서 <code>안녕하세요</code>와 Enter를 쳤을 때 나온 이벤트를 두 터미널에 똑같이 재생합니다. 이벤트 기록은
+  <a href="https://github.com/xtermjs/xterm.js/issues/6284">xterm.js #6284</a>에 있습니다. Safari라면 직접 쳐 봐도 됩니다.</p>
+<button id="play" class="go">이벤트 재생</button>
+<div class="sides">
+  <div class="side"><h3>xterm.js 6.0.0</h3><div id="xterm"></div><p>프로그램이 받은 것: <output id="xterm-got">아직 없음</output></p></div>
+  <div class="side"><h3>yeoul <span id="version"></span></h3><div id="yeoul"></div><p>프로그램이 받은 것: <output id="yeoul-got">아직 없음</output></p></div>
+</div>
+
+<h2>고치는 방법</h2>
+<p>이벤트 대신 <b>입력 칸에 지금 들어 있는 값</b>을 기준으로 삼으면 됩니다. 프로그램에 이미 보낸 값을 기억해 두고, <code>input</code>이 올 때마다 달라진 만큼만 보냅니다.
+  없어진 글자 수만큼 DEL(<code>0x7f</code>)을 보내고 새 글자를 이어 보냅니다.</p>
+<pre>const old = [...sent], now = [...field.value]
+let same = 0
+while (same &lt; old.length &amp;&amp; old[same] === now[same]) same++
+send('\x7f'.repeat(old.length - same) + now.slice(same).join(''))
+sent = field.value</pre>
+<p>이대로면 조합 중인 글자를 보냈다가 지우는 일이 되풀이됩니다. 그래서 마지막 글자는 바로 보내지 않고 커서 자리에 보여 주기만 하다가, 다음 키가 오면 보내는 편이 좋습니다.
+  <a href="https://github.com/midagedev/yeoul/blob/main/web/view/src/input.ts">여울의 입력 코드</a>가 이렇게 합니다(MIT).</p>
+
+<h2>고쳐진 터미널 쓰기</h2>
+<div class="line"><code id="i-hangul">npm install yeoul</code><button data-copy="i-hangul">복사</button></div>
+<pre>import { createTerminal } from 'yeoul'
+
+const terminal = await createTerminal(element, { fontSize: 13 })
+terminal.onData((text) =&gt; program.write(text))
+program.onOutput((bytes) =&gt; terminal.write(bytes))</pre>
+<p>앱에 넣는 방법은 <a href="tauri-terminal.html">Tauri</a>, <a href="electron-terminal.html">Electron</a> 안내(영문)에 있습니다. 지금 xterm.js를 쓰고 있다면 <a href="xterm-alternative.html">차이와 옮기는 방법(영문)</a>을 먼저 보세요.
+  xterm.js에는 <a href="https://github.com/xtermjs/xterm.js/pull/5704">#5704</a>로 수정이 제안되어 있고, 이 페이지의 xterm.js는 출시된 6.0.0입니다.</p>
+
+<h2>여울에서 확인한 범위</h2>
+<table>
+  <tr><th>환경</th><th>입력기</th><th>방법</th></tr>
+  <tr><td>macOS, WKWebView</td><td>Apple 한글 입력기</td><td>실제 입력기로 직접 침</td></tr>
+  <tr><td>Linux, Chromium과 WebKit</td><td>ibus-hangul, mozc</td><td>실제 입력기를 스크립트로 조작</td></tr>
+  <tr><td>Chromium, Firefox, WebKit</td><td>기록해 둔 이벤트</td><td>바뀔 때마다 자동 시험</td></tr>
+  <tr><td>Windows, iOS, Firefox의 실제 입력기</td><td></td><td>아직 확인하지 못함</td></tr>
+</table>
