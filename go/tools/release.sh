@@ -6,9 +6,12 @@ set -euo pipefail
 version=v${1#v} libs=$(cd "$2" && pwd) to=${3:-origin}
 cd "$(dirname "$0")/../.."
 [ -z "$(git status --porcelain)" ] || { echo 'commit first'; exit 1; }
+common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
 folder=$(mktemp -d) work=$folder/yeoul
 git worktree add -q --detach "$work" HEAD
 end() {
+    cd "$folder"
+    export GIT_DIR=$common
     git worktree remove --force "$work"
     [ "$to" = origin ] || git tag -d "go/$version" "go/fyne/$version" "go/gio/$version" "go/charm/$version" > /dev/null
     rm -rf "${folder:?}"

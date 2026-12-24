@@ -78,8 +78,8 @@ terminalView.terminal = terminal
 terminal.write(bytes)</code></pre>
 <p><a href="https://github.com/midagedev/yeoul/blob/main/android/README.md">Android 더 보기</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Android view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-go" aria-labelledby="t-go" class="panel" hidden>
-<div><p>아직 모듈로 출시하지 않았습니다. 지금은 레포를 받아 Rust로 엔진을 빌드해서 씁니다. Fyne과 Gio 위젯, 다른 툴킷용 화면이 있습니다. Bubble Tea 프로그램은 의사 터미널 없이 창에서 바로 돕니다.</p>
-<div class="line"><code id="i-go">git clone https://github.com/midagedev/yeoul &amp;&amp; yeoul/go/tools/lib.sh</code><button data-copy="i-go">복사</button></div>
+<div><p>엔진이 모듈 안에 들어 있어 cgo만 있으면 되고 Rust는 필요 없습니다. Fyne과 Gio 위젯, 다른 툴킷용 화면이 있습니다. Bubble Tea 프로그램은 의사 터미널 없이 창에서 바로 돕니다.</p>
+<div class="line"><code id="i-go">go get github.com/midagedev/yeoul/go/fyne github.com/midagedev/yeoul/go/gio</code><button data-copy="i-go">복사</button></div>
 <pre><code>terminal := yeoul.New(80, 24, 10_000)
 widget := yeoulfyne.New(terminal, view.Options{})
 terminal.Start(yeoul.Command{}) // the user&#x27;s shell

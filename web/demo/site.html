@@ -78,8 +78,8 @@ terminalView.terminal = terminal
 terminal.write(bytes)</code></pre>
 <p><a href="https://github.com/midagedev/yeoul/blob/main/android/README.md">Read more about Android</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Android view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-go" aria-labelledby="t-go" class="panel" hidden>
-<div><p>Not released as a module yet: this builds the engine, with Rust, for use from the clone. Widgets for Fyne and Gio, and a view for any other toolkit. Bubble Tea programs run in a window, without a pseudoterminal.</p>
-<div class="line"><code id="i-go">git clone https://github.com/midagedev/yeoul &amp;&amp; yeoul/go/tools/lib.sh</code><button data-copy="i-go">Copy</button></div>
+<div><p>The engine is in the module: it needs cgo, but no Rust. Widgets for Fyne and Gio, and a view for any other toolkit. Bubble Tea programs run in a window, without a pseudoterminal.</p>
+<div class="line"><code id="i-go">go get github.com/midagedev/yeoul/go/fyne github.com/midagedev/yeoul/go/gio</code><button data-copy="i-go">Copy</button></div>
 <pre><code>terminal := yeoul.New(80, 24, 10_000)
 widget := yeoulfyne.New(terminal, view.Options{})
 terminal.Start(yeoul.Command{}) // the user&#x27;s shell

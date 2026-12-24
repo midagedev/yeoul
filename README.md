@@ -39,7 +39,7 @@ It is version 0.1, and its interface will still change.
 | macOS apps in Swift, with a view for AppKit and SwiftUI | [`swift/`](swift/README.md), a Swift package |
 | Flutter, for desktops and phones | [`flutter pub add yeoul`](flutter/README.md) |
 | Android, a view in Kotlin | [`io.github.midagedev:yeoul-android`](android/README.md) |
-| Go, widgets for Fyne and Gio | [`go/`](go/README.md), not released yet |
+| Go, widgets for Fyne and Gio | `go get github.com/midagedev/yeoul/go/fyne` or `.../go/gio`, [more](go/README.md) |
 | C, and all that can call it | [`native/`](native/README.md) |
 
 The same bytes in each view, [drawn by its platform](docs/scene/README.md):

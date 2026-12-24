@@ -37,6 +37,6 @@ React: `import { Terminal } from 'yeoul/react'`. Svelte: `import { terminal } fr
 - [README](https://github.com/midagedev/yeoul/blob/main/web/package/README.md): options, wrappers, moving from xterm.js, measurements
 - [A whole Electron app](https://github.com/midagedev/yeoul/tree/main/examples/electron)
 - [A whole Tauri app](https://github.com/midagedev/yeoul/tree/main/examples/tauri)
-- [Go](https://github.com/midagedev/yeoul/tree/main/go): widgets for Fyne and Gio, not released yet
+- [Go](https://github.com/midagedev/yeoul/tree/main/go): widgets for Fyne and Gio, `go get github.com/midagedev/yeoul/go/fyne` or `.../go/gio`, and a view for any other toolkit. `.../go/charm` runs Bubble Tea programs in a window. Needs cgo, not Rust
 - [How the engine compares](https://github.com/midagedev/yeoul#how-it-compares) with alacritty_terminal and libghostty-vt
 - [What is proved about it, and under which assumptions](https://github.com/midagedev/yeoul/blob/main/docs/proofs.md)

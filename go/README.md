@@ -7,6 +7,10 @@ there is a package that gives you images of the rows and takes the keys and the 
 
 The programs in the picture are [examples of Bubble Tea](https://github.com/charmbracelet/bubbletea/tree/main/examples), as they are.
 
+```sh
+go get github.com/midagedev/yeoul/go/fyne   # or .../go/gio, or .../go for another toolkit
+```
+
 ```go
 import (
 	"github.com/midagedev/yeoul/go"

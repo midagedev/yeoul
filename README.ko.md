@@ -33,7 +33,7 @@ yeoul = "0.1"
 | Swift로 만드는 macOS 앱 (AppKit, SwiftUI 화면 포함) | [`swift/`](swift/README.md), Swift 패키지 |
 | Flutter (데스크톱, 모바일) | [`flutter pub add yeoul`](flutter/README.md) |
 | Android (Kotlin 화면) | [`io.github.midagedev:yeoul-android`](android/README.md) |
-| Go (Fyne, Gio 위젯) | [`go/`](go/README.md), 아직 출시 전 |
+| Go (Fyne, Gio 위젯) | `go get github.com/midagedev/yeoul/go/fyne` 또는 `.../go/gio`, [안내](go/README.md) |
 | C, 그리고 C를 부를 수 있는 모든 언어 | [`native/`](native/README.md) |
 
 같은 바이트를 플랫폼마다 [자기 방식으로 그린 화면](docs/scene/README.md)입니다.
