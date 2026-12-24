@@ -265,6 +265,19 @@ const SEQUENCES: Record<string, [Step[], string]> = {
     ],
     '한그 이\r',
   ],
+  // The last letter of a syllable moves to the next one, which then comes whole. As recorded in Safari 26.2, in xterm.js's issue 6284.
+  'a web view of macOS, 하세요, where a letter moves on': [
+    [
+      ['input', 'insertText', 'ㅎ', 'ㅎ'], ['key', 'ㅎ', 229],
+      ['input', 'insertReplacementText', '하', '하'], ['key', 'ㅏ', 229],
+      ['input', 'insertReplacementText', '핫', '핫'], ['key', 'ㅅ', 229],
+      ['input', 'insertReplacementText', '하', '하'], ['input', 'insertText', '세', '하세'], ['key', 'ㅔ', 229],
+      ['input', 'insertReplacementText', '셍', '하셍'], ['key', 'ㅇ', 229],
+      ['input', 'insertReplacementText', '세', '하세'], ['input', 'insertText', '요', '하세요'], ['key', 'ㅛ', 229],
+      ['input', 'insertReplacementText', '요', '하세요'], ['key', 'Enter', 13],
+    ],
+    '하세요\r',
+  ],
   'a syllable that grows stays with the terminal': [
     [['input', 'insertText', 'ㅎ', 'ㅎ'], ['key', 'ㅎ', 229], ['input', 'insertReplacementText', '하', '하'], ['key', 'ㅏ', 229]],
     '',

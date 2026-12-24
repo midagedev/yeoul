@@ -36,6 +36,9 @@ await build({
     },
   ],
 })
+await build({ ...common, entryPoints: [`${web}/demo/korean.ts`], outfile: `${out}/korean.js`, alias: { yeoul: `${out}/npm/index.js` } })
+cpSync(`${web}/demo/korean.html`, `${out}/korean.html`)
+cpSync(`${web}/node_modules/@xterm/xterm/css/xterm.css`, `${out}/xterm.css`)
 cpSync(`${web}/demo/frameworks.html`, `${out}/frameworks.html`)
 cpSync(`${web}/../docs/card.png`, `${out}/card.png`)
 if (existsSync(`${web}/bench/compare.ts`)) {

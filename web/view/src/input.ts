@@ -120,7 +120,8 @@ export class TextInput {
   /** Whether this put a Korean syllable at the end of the field that the next key may change. */
   #grows({ inputType, data }: InputEvent): boolean {
     if (!data || !this.field.value.endsWith(data)) return false
-    if (inputType === 'insertText') return LETTER.test(data) || (this.#took && SYLLABLE.test(data))
+    // After one that grew, a whole syllable has taken its last letter, and grows as well.
+    if (inputType === 'insertText') return LETTER.test(data) || ((this.#took || this.#held) && SYLLABLE.test(data))
     return inputType === 'insertReplacementText' && SYLLABLE.test(data)
   }
 

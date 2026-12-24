@@ -6,6 +6,7 @@ canvas. It has keyboard and mouse, input methods, selection, links, pictures and
 **Take it if**
 
 - people type Korean in it, in Tauri, Wails or Safari. Apple's web views replace a syllable while it grows and tell of no composition.
+  [See what other terminals lose](https://midagedev.github.io/yeoul/korean.html).
   This view was made for that, and tried with macOS's own Korean input method in such a web view.
 - there are many terminals on one page. Each has a 2D canvas that the browser draws on the GPU, and no WebGL context, of which Chrome
   keeps only 16. See [the measurement](#many-terminals).

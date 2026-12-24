@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Korean input in web terminals: Safari, WKWebView, Tauri</title>
+<meta name="description" content="Why Korean (Hangul) IME input loses letters in xterm.js in Safari, WKWebView and Tauri on macOS, with a replay of the browser's events in xterm.js and in yeoul. 사파리와 타우리 터미널에서 한글이 깨지는 이유.">
+<link rel="stylesheet" href="xterm.css">
+<style>
+  :root { color-scheme: dark; font: 15px/1.6 system-ui, sans-serif; background: #15181b; color: #c9cccb }
+  body { margin: 0 auto; max-width: 900px; padding: 24px 20px }
+  h1 { font-size: 24px; line-height: 1.3; color: #f0f2f1 } h2 { font-size: 18px; color: #f0f2f1; margin-top: 32px }
+  a { color: #7dc1ff } code { font: 13px Menlo, monospace }
+  button { font: inherit; background: #22262a; color: inherit; border: 1px solid #363c42; border-radius: 6px; padding: 6px 14px; cursor: pointer }
+  .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin: 16px 0 }
+  .side > div { height: 120px; background: #101214; border: 1px solid #2c3136; border-radius: 8px; overflow: hidden; padding: 6px }
+  .side h3 { font-size: 15px; margin: 0 0 6px } .side p { margin: 6px 0 }
+  output { color: #f0f2f1; font-family: Menlo, monospace }
+  table { border-collapse: collapse } td, th { text-align: left; padding: 3px 14px 3px 0; border-bottom: 1px solid #2c3136 }
+  pre { font: 13px/1.5 Menlo, monospace; background: #101214; padding: 12px; border-radius: 8px; overflow: auto }
+</style>
+<h1>Korean input in web terminals: why Safari, WKWebView and Tauri lose letters</h1>
+<p>With macOS's own Korean input method, WebKit fires <b>no composition events</b>. It inserts the first letter of a syllable, and then replaces it in
+  place while the syllable grows (<code>insertReplacementText</code>). A terminal that waits for <code>compositionend</code>, or forwards only
+  <code>insertText</code>, gives the program <code>ㅇㄴㅎ세요</code> for <code>안녕하세요</code>.</p>
+<p lang="ko">macOS 기본 한글 입력기로 치면 WebKit은 조합 이벤트를 보내지 않고, 이미 넣은 글자를 제자리에서 바꿉니다. 그래서 Safari, WKWebView, Tauri 앱의 터미널에서 한글이 빠지거나 자음만 남습니다.</p>
+
+<h2>See it in any browser</h2>
+<p>The button plays the events that Safari 26.2 fired for <code>안녕하세요</code> and Enter, as recorded in
+  <a href="https://github.com/xtermjs/xterm.js/issues/6284">xterm.js #6284</a>, to both terminals. In Safari you can also type yourself.</p>
+<button id="play">Play the events</button>
+<div class="sides">
+  <div class="side"><h3>xterm.js 6.0.0</h3><div id="xterm"></div><p>The program got: <output id="xterm-got">nothing yet</output></p></div>
+  <div class="side"><h3>yeoul <span id="version"></span></h3><div id="yeoul"></div><p>The program got: <output id="yeoul-got">nothing yet</output></p></div>
+</div>
+
+<h2>How to handle it in any terminal</h2>
+<p>Take what is <i>in the field</i> as the truth, and not the events: keep the part of the field's value that the program has, and after each
+  <code>input</code> send the difference, a DEL (<code>0x7f</code>) for each character that is gone and then the new ones. As a syllable that
+  still grows would be sent and taken back over and over, hold back the last one, show it at the cursor, and send it with the next key.</p>
+<pre>const old = [...sent], now = [...field.value]
+let same = 0
+while (same &lt; old.length &amp;&amp; old[same] === now[same]) same++
+send('\x7f'.repeat(old.length - same) + now.slice(same).join(''))
+sent = field.value</pre>
+<p>That is what <a href="https://github.com/midagedev/yeoul/blob/main/web/view/src/input.ts">yeoul's input</a> does (MIT). To use it:
+  <code>npm install yeoul</code>, also with <a href="https://github.com/midagedev/yeoul/tree/main/web/package#readme">React, Svelte, Tauri, Electron and Wails</a>.</p>
+
+<h2>What was tried in yeoul</h2>
+<table>
+  <tr><th>Where</th><th>Input method</th><th>How</th></tr>
+  <tr><td>macOS, WKWebView</td><td>Korean, Apple's</td><td>typed with the real one</td></tr>
+  <tr><td>Linux, Chromium and WebKit</td><td>ibus-hangul, mozc</td><td>the real ones, by a script</td></tr>
+  <tr><td>Chromium, Firefox, WebKit</td><td>events as recorded</td><td>tests on each change</td></tr>
+  <tr><td>Windows, iOS, Firefox's own</td><td></td><td>not yet</td></tr>
+</table>
+<p>In xterm.js the fix is proposed in <a href="https://github.com/xtermjs/xterm.js/pull/5704">#5704</a>. This page has the released version, 6.0.0.</p>
+<script type="module" src="korean.js"></script>

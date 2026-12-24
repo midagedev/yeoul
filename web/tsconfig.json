@@ -11,7 +11,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": [],
-    "paths": { "yeoul/react": ["./package/react.ts"], "yeoul/svelte": ["./package/svelte.ts"] }
+    "paths": { "yeoul": ["./package/index.ts"], "yeoul/react": ["./package/react.ts"], "yeoul/svelte": ["./package/svelte.ts"] }
   },
   "include": ["view/src", "package", "demo", "tests", "bench"]
 }

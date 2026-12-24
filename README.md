@@ -4,7 +4,7 @@
 [![rattle](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml/badge.svg)](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-2b7a78)](LICENSE)
 
-[**Try it in your browser**](https://midagedev.github.io/yeoul/) · [How it compares](#how-it-compares) · [Rattle](#rattle-and-webassembly) · [한국어](README.ko.md)
+[**Try it in your browser**](https://midagedev.github.io/yeoul/) · [Korean input in web views](https://midagedev.github.io/yeoul/korean.html) · [How it compares](#how-it-compares) · [Rattle](#rattle-and-webassembly) · [한국어](README.ko.md)
 
 [![A stream drawn with coloured characters, Korean typed letter by letter, then Vim, all in yeoul's view](https://raw.githubusercontent.com/midagedev/yeoul/media/yeoul.webp)](https://midagedev.github.io/yeoul/)
 

@@ -4,7 +4,7 @@
 [![rattle](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml/badge.svg)](https://github.com/midagedev/yeoul/actions/workflows/rattle.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-2b7a78)](LICENSE)
 
-[**브라우저에서 써 보기**](https://midagedev.github.io/yeoul/) · [비교](#비교) · [English](README.md)
+[**브라우저에서 써 보기**](https://midagedev.github.io/yeoul/) · [웹뷰 터미널의 한글 입력](https://midagedev.github.io/yeoul/korean.html) · [비교](#비교) · [English](README.md)
 
 [![색 글자로 그린 물, 한 글자씩 조합되는 한글, 그리고 Vim. 모두 여울의 화면입니다](https://raw.githubusercontent.com/midagedev/yeoul/media/yeoul.webp)](https://midagedev.github.io/yeoul/)
 
