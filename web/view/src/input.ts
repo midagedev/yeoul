@@ -99,8 +99,9 @@ export class TextInput {
     const value = this.field.value
     const data = difference(this.#sent, value)
     this.#sent = value
-    if (data) this.#on.send(data)
+    // First this, as what is sent may come back from the program at once, which ends the wait for it.
     this.#on.draft('', composed ? data.replaceAll(DEL, '') : '')
+    if (data) this.#on.send(data)
   }
 
   #start(): void {
@@ -131,8 +132,8 @@ export class TextInput {
     const data = difference(this.#sent, before)
     this.#sent = before
     this.#held = true
-    if (data) this.#on.send(data)
     this.#on.draft(last, data.replaceAll(DEL, ''))
+    if (data) this.#on.send(data)
   }
 
   #end(): void {

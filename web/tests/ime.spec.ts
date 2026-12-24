@@ -340,3 +340,38 @@ test('a syllable that grows without a composition comes before what is pasted, a
   await page.mouse.click(400, 300)
   expect(await sent(page)).toBe('한x\r한\x03한')
 })
+
+test('Korean: a syllable that the program echoes at once is never on the screen twice', async ({ page }) => {
+  await page.goto('/package.html')
+  await page.waitForFunction(() => window.yeoul)
+  const same = await page.evaluate(async () => {
+    const host = document.getElementById('terminal')!
+    /** What is on the screen in the frame after ㄴ is typed behind 안, with an echo at once, or with one that came before the ㄴ. */
+    const look = async (atOnce: boolean) => {
+      const terminal = await window.yeoul.createTerminal(host, { cursorBlink: false } as never)
+      terminal.write('$ ')
+      const field = host.querySelector('textarea')!
+      field.focus()
+      const type = (inputType: string, data: string, value: string) => {
+        field.value = value
+        field.dispatchEvent(new InputEvent('input', { inputType, data, bubbles: true }))
+      }
+      const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      if (atOnce) {
+        terminal.onData((data) => terminal.write(data))
+        for (const [how, data] of [['insertText', 'ㅇ'], ['insertReplacementText', '아'], ['insertReplacementText', '안']] as const) type(how, data, data)
+        type('insertText', 'ㄴ', '안ㄴ')
+      } else {
+        terminal.write('안')
+        type('insertText', 'ㄴ', 'ㄴ')
+      }
+      await frame()
+      const picture = [...host.querySelectorAll('canvas')].map((it) => it.toDataURL()).join()
+      terminal.dispose()
+      host.replaceChildren()
+      return picture
+    }
+    return (await look(true)) === (await look(false))
+  })
+  expect(same).toBe(true)
+})
