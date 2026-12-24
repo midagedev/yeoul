@@ -26,7 +26,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci && node tools/compare-keys.mjs
+      - run: npm ci && node tools/compare-keys.mjs && node tools/compare-boxes.mjs
         working-directory: web
   swift:
     runs-on: macos-latest

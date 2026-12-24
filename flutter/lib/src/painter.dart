@@ -21,7 +21,7 @@ ui.Color opaque(int rgb) => ui.Color(0xff000000 | rgb);
 /// A cell is where the grid says it is, whatever the advance of the font that has the character. Runs of ASCII are drawn at once, with
 /// the spacing that makes them fill their cells, and all other characters one by one.
 class RowPainter {
-  RowPainter(this.style, double ratio) {
+  RowPainter(this.style, this.ratio) {
     final line = _layout('M' * 20, 0, const ui.Color(0xffffffff), 0);
     final advance = line.maxIntrinsicWidth / 20;
     // Whole pixels, so that neighbours touch.
@@ -29,16 +29,25 @@ class RowPainter {
     cell = ui.Size(whole(advance), whole(line.height));
     _spacing = cell.width - advance;
     _baseline = line.alphabeticBaseline;
+    _light = ((style.fontSize ?? 13) * ratio / 14).round().clamp(1, 512);
     line.dispose();
   }
 
   final TextStyle style;
+
+  /// Pixels of the screen for each of these.
+  final double ratio;
+  late final int _light;
   late final ui.Size cell;
   late final double _spacing, _baseline;
   final palette = Uint32List(259);
   final _single = <(int, int, int), ui.Paragraph>{};
   final _pictures = <ui.Picture>[];
+
+  /// The one whose rows are drawn just now.
+  late native.Handle _terminal;
   static final Pointer<native.NativeRow> _row = malloc();
+  static final Pointer<Pointer<native.NativeBoxPart>> _parts = malloc();
 
   ui.Paragraph _layout(String text, int attributes, ui.Color color, double spacing) {
     final builder = ui.ParagraphBuilder(
@@ -69,6 +78,7 @@ class RowPainter {
     while (_pictures.length > rows) {
       _pictures.removeLast().dispose();
     }
+    _terminal = terminal.handle;
     for (var at = 0; at < rows; at++) {
       if (native.row(terminal.handle, at, _row) == 0) break;
       final missing = at >= _pictures.length;
@@ -152,11 +162,27 @@ class RowPainter {
         final line = _layout(utf8.decode((place + 1).asTypedList(place.value)), kind, color, 0);
         _place(canvas, line, col, value & _wide != 0 ? 2 : 1);
         line.dispose();
-      } else {
+      } else if (!_box(canvas, value & _character, col, ink)) {
         _place(canvas, _one(value & _character, kind, ink), col, value & _wide != 0 ? 2 : 1);
       }
       col++;
     }
+  }
+
+  /// Draws a character that has to meet its neighbours. False if the font has to do it.
+  bool _box(ui.Canvas canvas, int character, int col, int ink) {
+    if (character < 0x2500 || (character >= 0x2900 && character < 0xe0b0)) return false;
+    final (width, height) = ((cell.width * ratio).round(), (cell.height * ratio).round());
+    final count = native.box(_terminal, character, width, height, _light, _parts);
+    if (_parts.value == nullptr) return false;
+    final x = col * cell.width;
+    final paint = ui.Paint()..isAntiAlias = false;
+    for (var at = 0; at < count; at++) {
+      final part = _parts.value[at];
+      paint.color = ui.Color(part.alpha << 24 | ink);
+      canvas.drawRect(ui.Rect.fromLTRB(x + part.left / ratio, part.top / ratio, x + part.right / ratio, part.bottom / ratio), paint);
+    }
+    return true;
   }
 
   ui.Paragraph _one(int character, int kind, int ink) {
@@ -226,6 +252,7 @@ class RowPainter {
   /// The character under a cursor, in another colour.
   void under(ui.Canvas canvas, Terminal terminal, int at, int col, int ink) {
     if (native.row(terminal.handle, at, _row) == 0 || col >= _row.ref.cellCount) return;
+    _terminal = terminal.handle;
     final row = _row.ref;
     final runs = row.runs.asTypedList(row.runCount * 5);
     var run = 0;

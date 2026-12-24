@@ -32,7 +32,7 @@ yeoul = "0.1"
 | Electron, Tauri, Wails, 웹 페이지, React, Svelte | [`npm install yeoul`](web/package/README.md) |
 | Swift로 만드는 macOS 앱 (AppKit, SwiftUI 화면 포함) | [`swift/`](swift/README.md), Swift 패키지 |
 | Flutter (데스크톱, 모바일) | [`flutter pub add yeoul`](flutter/README.md) |
-| Android (Kotlin 화면) | [`android/`](android/README.md), 아직은 레포를 받아서 |
+| Android (Kotlin 화면) | [`io.github.midagedev:yeoul-android`](android/README.md) |
 | C, 그리고 C를 부를 수 있는 모든 언어 | [`native/`](native/README.md) |
 
 ## 비교

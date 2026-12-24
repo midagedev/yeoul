@@ -73,6 +73,10 @@ internal class RowPainter(typeface: Typeface, size: Float, lineHeight: Float) {
     private val baseline: Float
     val palette = IntArray(259)
     private val letters = CharArray(1024)
+    private val light = max(1, (size / 14).roundToInt())
+
+    /** The parts of lines and blocks, by the character and the width of its cell. */
+    private val boxes = HashMap<Int, IntArray?>()
     private val path = Path()
 
     init {
@@ -113,7 +117,7 @@ internal class RowPainter(typeface: Typeface, size: Float, lineHeight: Float) {
         canvas.drawRect(x(from), 0f, x(to), height.toFloat(), fill)
     }
 
-    fun draw(canvas: Canvas, row: Row) {
+    fun draw(canvas: Canvas, terminal: Terminal, row: Row) {
         val runs = row.runs
         var start = 0
         for (at in 0 until row.runCount * 5 step 5) {
@@ -124,13 +128,13 @@ internal class RowPainter(typeface: Typeface, size: Float, lineHeight: Float) {
         start = 0
         for (at in 0 until row.runCount * 5 step 5) {
             val ink = ink(runs, at)
-            if (runs[at + 4] and HIDDEN == 0) text(canvas, row, start, runs[at], ink, runs[at + 4])
+            if (runs[at + 4] and HIDDEN == 0) text(canvas, terminal, row, start, runs[at], ink, runs[at + 4])
             decorate(canvas, start, runs[at], runs[at + 4], ink, resolve(runs[at + 3], ink))
             start = runs[at]
         }
     }
 
-    private fun text(canvas: Canvas, row: Row, start: Int, end: Int, ink: Int, attributes: Int) {
+    private fun text(canvas: Canvas, terminal: Terminal, row: Row, start: Int, end: Int, ink: Int, attributes: Int) {
         val paint = fonts[(attributes and BOLD) or (if (attributes and ITALIC != 0) 2 else 0)]
         paint.color = opaque(ink)
         val cells = row.cells
@@ -146,11 +150,27 @@ internal class RowPainter(typeface: Typeface, size: Float, lineHeight: Float) {
                     col++
                 }
                 canvas.drawText(letters, 0, col - first, first * width, baseline, paint)
-            } else {
+            } else if (value and CLUSTER != 0 || !box(canvas, terminal, value and CHARACTER, col, ink)) {
                 place(canvas, row.text(col), col, if (value and WIDE != 0) 2 else 1, paint)
+                col++
+            } else {
                 col++
             }
         }
+    }
+
+    /** Draws a character that has to meet its neighbours. False if the font has to do it. */
+    private fun box(canvas: Canvas, terminal: Terminal, character: Int, col: Int, ink: Int): Boolean {
+        if (character < 0x2500 || character in 0x2900..0xe0af) return false
+        val left = x(col)
+        val wide = (x(col + 1) - left).toInt()
+        // No cell is wider than 512 pixels there.
+        val parts = boxes.getOrPut(character shl 10 or (wide and 1023)) { Native.box(terminal.handle, character, wide, height, light) } ?: return false
+        for (at in parts.indices step 5) {
+            fill.color = (parts[at + 4] shl 24) or ink
+            canvas.drawRect(left + parts[at], parts[at + 1].toFloat(), left + parts[at + 2], parts[at + 3].toFloat(), fill)
+        }
+        return true
     }
 
     /** In the middle of its columns: another font's advance is a different one. */
@@ -169,11 +189,11 @@ internal class RowPainter(typeface: Typeface, size: Float, lineHeight: Float) {
     }
 
     /** The character under a cursor, in another colour. */
-    fun under(canvas: Canvas, row: Row, col: Int, ink: Int) {
+    fun under(canvas: Canvas, terminal: Terminal, row: Row, col: Int, ink: Int) {
         if (col >= row.cols) return
         var at = 0
         while (at + 5 < row.runCount * 5 && row.runs[at] <= col) at += 5
-        text(canvas, row, col, col + 1, ink, row.runs[at + 4])
+        text(canvas, terminal, row, col, col + 1, ink, row.runs[at + 4])
     }
 
     private fun decorate(canvas: Canvas, start: Int, end: Int, attributes: Int, ink: Int, under: Int) {

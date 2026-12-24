@@ -2,6 +2,7 @@
 //!
 //! What they point to belongs to the terminal and is valid until the next call with it.
 
+use crate::boxes::{Boxes, Part};
 use crate::host::{COLORS, Host, PLACE, Shown};
 use crate::keys::{self, Encoded, Encoding, Key, Kind, Pointer, Settings};
 use std::ffi::{CStr, c_char};
@@ -9,6 +10,7 @@ use std::ffi::{CStr, c_char};
 /// A terminal.
 pub struct Terminal {
     host: Host,
+    boxes: Boxes,
 }
 
 /// Bytes in the terminal's memory.
@@ -131,7 +133,10 @@ pub extern "C" fn yeoul_abi_version() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn yeoul_new(cols: u32, rows: u32, scrollback: u32) -> *mut Terminal {
     let host = Host::new(cols as usize, rows as usize, scrollback as usize);
-    Box::into_raw(Box::new(Terminal { host }))
+    Box::into_raw(Box::new(Terminal {
+        host,
+        boxes: Boxes::default(),
+    }))
 }
 
 /// # Safety
@@ -603,4 +608,24 @@ pub unsafe extern "C" fn yeoul_picture(
     // SAFETY: the caller sees to it.
     unsafe { put(out, data) }
     1
+}
+
+/// # Safety
+///
+/// `terminal` is as for [`get`], and `out` can be written.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yeoul_box(
+    terminal: *mut Terminal,
+    character: u32,
+    width: u32,
+    height: u32,
+    line: u32,
+    out: *mut *const Part,
+) -> usize {
+    // SAFETY: the caller sees to it.
+    let boxes = unsafe { &mut (*terminal).boxes };
+    let parts = boxes.get(character, width, height, line);
+    // SAFETY: the caller sees to it.
+    unsafe { put(out, parts.map_or(std::ptr::null(), <[Part]>::as_ptr)) };
+    parts.map_or(0, <[Part]>::len)
 }

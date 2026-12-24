@@ -6,7 +6,9 @@ import CYeoul
 /// Draws rows. A cell is where the grid says it is, whatever the advance of the font that has the character.
 final class RowPainter {
     let cell: CGSize
-    private let ascent: CGFloat
+    private let ascent, scale: CGFloat
+    /// Pixels of a light line.
+    private let light: UInt32
     private let fonts: [CTFont]
     var theme: Theme
     /// 259 colours of the frame.
@@ -28,8 +30,10 @@ final class RowPainter {
 
     init(font: NSFont, scale: CGFloat, lineHeight: CGFloat, theme: Theme) {
         self.theme = theme
+        self.scale = scale
         let base = font as CTFont
         let size = CTFontGetSize(base)
+        light = UInt32(max(1, (size * scale / 14).rounded()))
         fonts = (0..<4).map { style in
             var traits: CTFontSymbolicTraits = []
             if style & 1 != 0 { traits.insert(.traitBold) }
@@ -104,7 +108,7 @@ final class RowPainter {
     }
 
     /// Draws a row at `y`, from the top, in a flipped context.
-    func draw(_ row: yeoul_row_t, y: CGFloat, selected: Range<Int>, block cursor: Int?, in context: CGContext) {
+    func draw(_ row: yeoul_row_t, of terminal: OpaquePointer, y: CGFloat, selected: Range<Int>, block cursor: Int?, in context: CGContext) {
         let (cells, runs) = (UnsafeBufferPointer(start: row.cells, count: row.cell_count), UnsafeBufferPointer(start: row.runs, count: row.run_count))
         let (foreground, background) = (palette[256], palette[257])
         context.saveGState()
@@ -160,6 +164,8 @@ final class RowPainter {
                         let at = Int(character)
                         let text = UnsafeBufferPointer(start: row.clusters + at + 1, count: Int(row.clusters[at]))
                         line(String(decoding: text, as: UTF8.self), style, rgb, x, in: context)
+                    } else if character >= 0x2500, box(character, of: terminal, rgb, x, in: context) {
+                        continue
                     } else if let glyph = glyph(character, style) {
                         if glyph.font != batchFont || rgb != batchColor { flush(context) }
                         (batchFont, batchColor) = (glyph.font, rgb)
@@ -179,6 +185,21 @@ final class RowPainter {
             start = end
         }
         context.restoreGState()
+    }
+
+    /// Draws a character that has to meet its neighbours. False if the font has to do it.
+    private func box(_ character: UInt32, of terminal: OpaquePointer, _ rgb: UInt32, _ x: CGFloat, in context: CGContext) -> Bool {
+        guard character < 0x2900 || (0xe0b0...0xe0b3).contains(character) || (0x1fb00...0x1fb3b).contains(character) else { return false }
+        var parts: UnsafePointer<yeoul_box_part>?
+        let count = yeoul_box(terminal, character, UInt32((cell.width * scale).rounded()), UInt32((cell.height * scale).rounded()), light, &parts)
+        guard let parts else { return false }
+        for part in UnsafeBufferPointer(start: parts, count: count) {
+            context.setFillColor(part.alpha == 255 ? color(rgb) : color(rgb).copy(alpha: CGFloat(part.alpha) / 255)!)
+            let (left, right) = (CGFloat(part.left) / scale, CGFloat(part.right) / scale)
+            let (top, bottom) = (CGFloat(part.top) / scale, CGFloat(part.bottom) / scale)
+            context.fill(CGRect(x: x + left, y: ascent - bottom, width: right - left, height: bottom - top))
+        }
+        return true
     }
 
     private func line(_ text: String, _ style: Int, _ rgb: UInt32, _ x: CGFloat, in context: CGContext) {

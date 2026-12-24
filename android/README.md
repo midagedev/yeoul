@@ -21,7 +21,12 @@ AndroidView(factory = { TerminalView(it).apply { this.terminal = terminal } }, m
 
 ## Getting it
 
-It isn't on Maven Central yet. It is built with the NDK, Gradle 9.5 and [Rust](https://rustup.rs) with Android's targets:
+```kotlin
+dependencies { implementation("io.github.midagedev:yeoul-android:0.1.1") }
+```
+
+It is on Maven Central, with the engine for all three processors in 0.9 MB. To build it takes the NDK, Gradle 9.5 and
+[Rust](https://rustup.rs) with Android's targets:
 
 ```sh
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android

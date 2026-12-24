@@ -61,6 +61,29 @@ final class ViewTests: XCTestCase {
         XCTAssertGreaterThan(count(picture, view, rows: 1..<2, cols: 9..<14, view.theme.foreground), 50)
     }
 
+    /// For the picture in the README: see docs/scene/README.md.
+    func testTheSceneFillsTheView() throws {
+        let scene = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../docs/scene/scene.ansi")
+        let view = make()
+        view.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
+        view.setFrameSize(NSSize(width: ceil(view.cellSize.width * 80), height: view.cellSize.height * 24))
+        view.write(try Data(contentsOf: scene))
+        _ = picture(view)
+        XCTAssertEqual(view.terminal.info().cols, 80)
+        XCTAssertEqual(view.terminal.info().rows, 24)
+    }
+
+    func testBlocksFillTheirCells() {
+        let view = make()
+        view.write("\u{1b}[?25l\u{1b}[38;2;0;220;0;48;2;200;0;0m▀▀\r\n▀▀")
+        let picture = picture(view)
+        let (upper, lower) = (count(picture, view, rows: 0..<2, cols: 0..<2, 0x00dc00), count(picture, view, rows: 0..<2, cols: 0..<2, 0xc80000))
+        let scale = CGFloat(picture.pixelsWide) / view.bounds.width
+        let area = Int(view.cellSize.width * scale * 2) * Int(view.cellSize.height * scale * 2)
+        XCTAssertEqual(upper + lower, Int(CGFloat(area) * 4 / (scale * scale)))
+        XCTAssertLessThanOrEqual(abs(upper - lower) * 20, area)
+    }
+
     func testAChangeIsDrawnLikeEverything() {
         let view = make()
         view.write("one\r\ntwo\r\nthree")

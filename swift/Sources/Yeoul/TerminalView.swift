@@ -200,7 +200,7 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
             let here = frameInfo.cursorVisible && frameInfo.cursor.row == at && marked.isEmpty
             context.saveGState()
             context.clip(to: area)
-            painter.draw(row, y: area.minY, selected: selected(in: at), block: here && focused && shape == .block ? frameInfo.cursor.col : nil, in: context)
+            painter.draw(row, of: terminal.handle, y: area.minY, selected: selected(in: at), block: here && focused && shape == .block ? frameInfo.cursor.col : nil, in: context)
             context.restoreGState()
             if here && !(focused && shape == .block) { cursor(shape, focused, area, in: context) }
             if !marked.isEmpty && frameInfo.cursor.row == at { painter.draft(marked, col: frameInfo.cursor.col, y: area.minY, in: context) }

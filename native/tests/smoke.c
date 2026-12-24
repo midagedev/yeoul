@@ -40,6 +40,9 @@ int main(void) {
     const uint8_t *cluster = row.clusters + (row.cells[6] & YEOUL_CHARACTER);
     CHECK(cluster[0] == 3 && memcmp(cluster + 1, "e\xcc\x81", 3) == 0);
     CHECK(yeoul_row(terminal, 3, &row) == 0);
+    const yeoul_box_part *parts;
+    CHECK(yeoul_box(terminal, 0x2580, 8, 16, 1, &parts) == 1 && parts->right == 8 && parts->bottom == 8 && parts->alpha == 255);
+    CHECK(yeoul_box(terminal, 'a', 8, 16, 1, &parts) == 0 && parts == NULL);
     yeoul_drawn(terminal);
     yeoul_look(terminal, 0);
     CHECK(yeoul_row(terminal, 0, &row) == 1 && row.changed == 0);

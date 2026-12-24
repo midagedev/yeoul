@@ -4,6 +4,7 @@
 //! mouse send. [`abi`] is the thin layer that C calls, and `pty` runs programs.
 
 pub mod abi;
+pub mod boxes;
 #[path = "../../web/binding/src/host.rs"]
 pub mod host;
 pub mod keys;

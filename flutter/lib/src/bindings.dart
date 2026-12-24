@@ -39,7 +39,15 @@ final class NativeRow extends Struct {
   external int wrapped, changed;
 }
 
-typedef _T = Pointer<NativeTerminal>;
+final class NativeBoxPart extends Struct {
+  @Uint16()
+  external int left, top, right, bottom;
+  @Uint32()
+  external int alpha;
+}
+
+typedef Handle = Pointer<NativeTerminal>;
+typedef _T = Handle;
 
 @Native<Uint32 Function()>(symbol: 'yeoul_abi_version', isLeaf: true)
 external int abiVersion();
@@ -69,6 +77,8 @@ external int takeCopy(_T terminal, Pointer<NativeText> out);
 external void scrollTo(_T terminal, int offset);
 @Native<Uint32 Function(_T, Uint32)>(symbol: 'yeoul_look', isLeaf: true)
 external int look(_T terminal, int insist);
+@Native<Size Function(_T, Uint32, Uint32, Uint32, Uint32, Pointer<Pointer<NativeBoxPart>>)>(symbol: 'yeoul_box', isLeaf: true)
+external int box(_T terminal, int character, int width, int height, int line, Pointer<Pointer<NativeBoxPart>> out);
 @Native<Void Function(_T)>(symbol: 'yeoul_drawn', isLeaf: true)
 external void drawn(_T terminal);
 @Native<Void Function(_T, Pointer<NativeInfo>)>(symbol: 'yeoul_info', isLeaf: true)

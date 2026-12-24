@@ -101,15 +101,47 @@ class TerminalTest {
         view.textSize = 48 / instrumentation.targetContext.resources.displayMetrics.scaledDensity
         terminal.write("\u001b[?25l\u001b[48;2;200;0;0m  \u001b[0m \u001b[38;2;0;220;0m여울 abc █\u001b[0m\r\ne\u0301 \u001b[4:3;58;2;255;160;0mcurly\u001b[0m \u001b[7mback")
         val picture = picture(view)
-        // Gradle takes it from there, for people to look at.
-        InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { folder ->
-            java.io.File(folder, "screen.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
+        save(picture, "screen")
         assertTrue(count(picture, view, 0, 0..1, 0xc80000) > 100)
         assertEquals(0, count(picture, view, 0, 3..12, 0xc80000))
         for (cols in listOf(3..4, 5..6, 8..8, 12..12)) assertTrue("$cols", count(picture, view, 0, cols, 0x00dc00) > 5)
         assertTrue(count(picture, view, 1, 2..6, 0xffa000) > 5)
         assertTrue(count(picture, view, 1, 8..11, 0xd8dbe2) > 100)
+        terminal.close()
+    }
+
+    /** Gradle takes it from there, for people to look at. */
+    private fun save(picture: Bitmap, name: String) {
+        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        java.io.File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun blocksFillTheirCells() = onMain {
+        val (view, terminal) = view()
+        terminal.write("\u001b[?25l\u001b[38;2;0;220;0;48;2;200;0;0m" + "▀▀▀▀▀\r\n".repeat(3))
+        val picture = picture(view)
+        val seen = (0 until 3 * RowPainter(view.typeface, view.textSize * instrumentation.targetContext.resources.displayMetrics.scaledDensity, 1.1f).height)
+            .map { picture.getPixel(12, it) and 0xffffff }
+        assertEquals(listOf(0x00dc00, 0xc80000, 0x00dc00, 0xc80000, 0x00dc00, 0xc80000), seen.filterIndexed { at, color -> at == 0 || seen[at - 1] != color })
+        terminal.close()
+    }
+
+    @Test
+    fun theScene() = onMain {
+        val terminal = Terminal()
+        val view = TerminalView(instrumentation.targetContext)
+        view.lineHeight = 1f
+        view.textSize = 28 / instrumentation.targetContext.resources.displayMetrics.scaledDensity
+        view.terminal = terminal
+        val painter = RowPainter(view.typeface, 28f, 1f)
+        val (width, height) = painter.x(80).toInt() + 1 to painter.height * 24
+        view.layout(0, 0, width, height)
+        assertEquals(80 to 24, terminal.info().let { it.cols to it.rows })
+        terminal.write(instrumentation.context.assets.open("scene.ansi").readBytes())
+        view.layout(0, 0, width, height - 1)
+        view.layout(0, 0, width, height)
+        save(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }, "scene")
         terminal.close()
     }
 

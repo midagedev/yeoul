@@ -22,6 +22,7 @@ internal object Native {
     @JvmStatic external fun palette(t: Long, out: IntArray)
     @JvmStatic external fun measure(t: Long, line: Int, frame: Boolean, out: IntArray): Boolean
     @JvmStatic external fun row(t: Long, line: Int, frame: Boolean, cells: IntArray, runs: IntArray, clusters: ByteArray)
+    @JvmStatic external fun box(t: Long, character: Int, width: Int, height: Int, line: Int): IntArray?
     @JvmStatic external fun copy(t: Long, fromLine: Int, fromCol: Int, toLine: Int, toCol: Int, block: Boolean): ByteArray
     @JvmStatic external fun link(t: Long, line: Int, col: Int): ByteArray?
     @JvmStatic external fun key(t: Long, key: ByteArray, code: ByteArray, modifiers: Int, event: Int): ByteArray?

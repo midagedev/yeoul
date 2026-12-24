@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "io.github.midagedev"
-version = "0.1.0"
+version = "0.1.1"
 
 /** What Android calls a processor, and what Rust does. */
 val targets = mapOf("arm64-v8a" to "aarch64-linux-android", "armeabi-v7a" to "armv7-linux-androideabi", "x86_64" to "x86_64-linux-android")
@@ -19,6 +19,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += targets.keys }
     }
+    // For the picture in the README: see docs/scene/README.md.
+    sourceSets["androidTest"].assets.srcDir(rootDir.resolve("../docs/scene"))
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

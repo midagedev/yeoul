@@ -153,16 +153,16 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
         canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
         for (at in 0 until info.rows) {
             if (!row.read(terminal, at, frame = true)) break
-            painter.draw(canvas, row)
+            painter.draw(canvas, terminal, row)
             selected(at, info)?.let { painter.rect(canvas, it.first, it.last + 1, theme.selection or (0x8c shl 24)) }
             if (at == info.cursorRow) {
-                if (draft.isNotEmpty()) painter.draft(canvas, draft, info.cursorCol) else if (info.cursorVisible) cursor(canvas, info)
+                if (draft.isNotEmpty()) painter.draft(canvas, draft, info.cursorCol) else if (info.cursorVisible) cursor(canvas, terminal, info)
             }
             canvas.translate(0f, painter.height.toFloat())
         }
     }
 
-    private fun cursor(canvas: Canvas, info: Terminal.Info) {
+    private fun cursor(canvas: Canvas, terminal: Terminal, info: Terminal.Info) {
         val col = info.cursorCol
         val end = col + if (col < row.cols && row.cells[col] and WIDE != 0) 2 else 1
         val (left, right) = painter.x(col) to painter.x(end)
@@ -177,7 +177,7 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
             info.cursorShape == 3 -> canvas.drawRect(left, 0f, left + thin, height, paint)
             else -> {
                 canvas.drawRect(left, 0f, right, height, paint)
-                painter.under(canvas, row, col, painter.palette[257])
+                painter.under(canvas, terminal, row, col, painter.palette[257])
             }
         }
     }

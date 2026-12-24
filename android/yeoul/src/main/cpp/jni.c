@@ -79,6 +79,20 @@ FUNCTION(void, row, jlong t, jint line, jboolean frame, jintArray cells, jintArr
     (*env)->SetByteArrayRegion(env, clusters, 0, (jsize)row.cluster_length, (const jbyte *)row.clusters);
 }
 
+/* Of each part the left, top, right, bottom, and how opaque it is. Null if the font has to draw the character. */
+FUNCTION(jintArray, box, jlong t, jint character, jint width, jint height, jint line) {
+    const yeoul_box_part *parts;
+    size_t count = yeoul_box(T(t), (uint32_t)character, (uint32_t)width, (uint32_t)height, (uint32_t)line, &parts);
+    if (parts == NULL) return NULL;
+    jintArray all = (*env)->NewIntArray(env, (jsize)count * 5);
+    if (all == NULL) return NULL;
+    for (size_t at = 0; at < count; at++) {
+        jint part[] = {parts[at].left, parts[at].top, parts[at].right, parts[at].bottom, (jint)parts[at].alpha};
+        (*env)->SetIntArrayRegion(env, all, (jsize)at * 5, 5, part);
+    }
+    return all;
+}
+
 FUNCTION(jbyteArray, copy, jlong t, jint from_line, jint from_col, jint to_line, jint to_col, jboolean block) {
     yeoul_text text;
     yeoul_copy(T(t), from_line, (uint32_t)from_col, to_line, (uint32_t)to_col, block, &text);

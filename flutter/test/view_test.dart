@@ -87,6 +87,21 @@ void main() {
     return found;
   }
 
+  testWidgets('blocks fill their cells', (tester) async {
+    await show(tester);
+    terminal.writeText('\x1b[?25l\x1b[38;2;0;220;0;48;2;200;0;0m${('▀' * 10 + '\r\n') * 3}');
+    await tester.pump();
+    final data = await picture(tester, 'blocks');
+    // Down a column: each colour in turn, and nothing between them.
+    final seen = <int>[];
+    for (var y = 0; y < 90; y++) {
+      final at = (y * 960 + 21) * 4;
+      final color = data.getUint8(at) << 16 | data.getUint8(at + 1) << 8 | data.getUint8(at + 2);
+      if (seen.isEmpty || seen.last != color) seen.add(color);
+    }
+    expect(seen, [0x00dc00, 0xc80000, 0x00dc00, 0xc80000, 0x00dc00, 0xc80000]);
+  });
+
   testWidgets('it fits, draws, and tells the program its size', (tester) async {
     (int, int)? size;
     terminal.onResize = (cols, rows) => size = (cols, rows);

@@ -167,6 +167,17 @@ uint32_t yeoul_wheel(yeoul_terminal *terminal, int32_t rows, uint32_t col, uint3
 /* What a new focus sends. */
 void yeoul_focus(yeoul_terminal *terminal, uint32_t focused, yeoul_text *out);
 
+/* A part of a cell to fill with the colour of the text: pixels from the left upper corner of the cell, and how opaque, up to 255. */
+typedef struct {
+    uint16_t left, top, right, bottom;
+    uint32_t alpha;
+} yeoul_box_part;
+
+/* Lines, blocks, braille and the arrows of prompts, which have to meet those in the next cells, as no font's glyphs do. Gives how many
+ * parts there are for a character in a cell of so many pixels, where a light line has `line`. `out` gets NULL if the font has to draw
+ * it. What yeoul_row gave stays valid. Only U+2500 to U+259F, U+2800 to U+28FF, U+E0B0 to U+E0B3 and U+1FB00 to U+1FB3B are such. */
+size_t yeoul_box(yeoul_terminal *terminal, uint32_t character, uint32_t width, uint32_t height, uint32_t line, const yeoul_box_part **out);
+
 /* A place of a picture in view. */
 typedef struct {
     uint32_t picture; /* Its number, for yeoul_picture. No other picture gets it. */
