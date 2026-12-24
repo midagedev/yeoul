@@ -8,7 +8,10 @@ import { finger } from './finger'
 import { korean, tea, wall } from './live'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+/** Who wants less motion gets pictures that stand still, until the button is pressed. So does who has a slow machine. */
+let moves = !matchMedia('(prefers-reduced-motion: reduce)').matches
+/** By the button, so that slowness doesn't change it. */
+let asked = false
 const host = $('stream')
 
 const font = 'Menlo, "DejaVu Sans Mono", Consolas, monospace'
@@ -70,7 +73,18 @@ function fit(): void {
   view.write('\x1b[?25l\x1b[?7l\x1b[?1003h\x1b[?1006h\x1b[2J')
   draw()
 }
+let seen = true
+/** That it runs here and now: what the terminal's size is, and how many pictures it got in the last second. */
+const live = $('live')
+let pictures = 0
+function tell(): void {
+  const rate = moves && seen && pictures ? ` · ${pictures} ${live.dataset.rate}` : ''
+  live.lastElementChild!.textContent = `${view.cols}×${view.rows} ${live.dataset.cells}${rate}`
+  live.hidden = false
+  pictures = 0
+}
 function draw(): void {
+  pictures++
   if (!shows) return view.write(flat(seconds, touches))
   let scatter = 0
   if (coming) {
@@ -86,13 +100,15 @@ function draw(): void {
 }
 new ResizeObserver(fit).observe(host)
 fit()
+tell()
+setInterval(tell, 1000)
 
 const chosen = [...document.querySelectorAll<HTMLButtonElement>('[data-scene]')]
 function show(name: string): void {
   if (name === scene && !coming) return
   coming = { name, at: seconds }
   for (const button of chosen) button.setAttribute('aria-pressed', String(button.dataset.scene === name))
-  if (still) {
+  if (!moves) {
     scene = name
     coming = null
     draw()
@@ -103,20 +119,19 @@ for (const button of chosen) {
   button.onclick = () => show(button.dataset.scene!)
 }
 
-let seen = true
-new IntersectionObserver(([entry]) => (seen = entry!.isIntersecting)).observe(host)
+new IntersectionObserver((all) => (seen = all.at(-1)!.isIntersecting)).observe(host)
 /** What a picture takes, in milliseconds, and the scene that was drawn last. */
-let cost = 0, last = '', slow = false // prettier-ignore
+let cost = 0, last = '' // prettier-ignore
 let before = performance.now(), drawn = 0 // prettier-ignore
 function next(now: number): void {
   requestAnimationFrame(next)
   const passed = Math.min(0.1, (now - before) / 1000)
   before = now
-  if (!seen || document.hidden) return
+  // Without motion it still follows a drag, and ends a change of scene.
+  if (!seen || document.hidden || (!moves && !grabbed && !coming)) return
   seconds += passed
   const world = shows?.worlds[scene]
   if (world && !grabbed && seconds - idle > 1.5) world.turn += passed * world.spin
-  if (slow && !grabbed && !coming) return
   if (shows && !grabbed && !coming && seconds - since > 14) show(names[(names.indexOf(scene) + 1) % names.length]!)
   // Where that is slow, most of the time is left for the reader.
   if (now - drawn < Math.max(30, cost * 4)) return
@@ -130,15 +145,29 @@ function next(now: number): void {
   if (cost > 12) drawn = performance.now()
   if (!shows || cost < 45) return
   // Still too slow: a picture that stands still, but for the changes of scene and a drag.
-  if (shows.coarse) slow = true
+  if (shows.coarse && !asked) move(false)
   shows.coarse = true
   cost = 0
   fit()
 }
-if (!still) requestAnimationFrame(next)
+requestAnimationFrame(next)
+
+const motion = $<HTMLButtonElement>('motion')
+function move(on: boolean): void {
+  moves = on
+  motion.toggleAttribute('data-on', on)
+  // As text, not as an emoji.
+  motion.textContent = on ? '❚❚' : `▶\ufe0e ${motion.dataset.play}`
+  motion.setAttribute('aria-label', (on ? motion.dataset.pause : motion.dataset.play)!)
+}
+motion.onclick = () => {
+  asked = true
+  move(!moves)
+}
+move(moves)
 
 tea(module)
-wall(module, still)
+wall(module, () => moves)
 korean()
 
 // The platforms.

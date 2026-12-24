@@ -74,7 +74,7 @@ export function tea(module: Engine): void {
   })
 }
 
-export function wall(module: Engine, still: boolean): void {
+export function wall(module: Engine, moves: () => boolean): void {
   const host = element('wall')
   whenNear(host, () => {
     const count = 24
@@ -107,7 +107,7 @@ export function wall(module: Engine, still: boolean): void {
     }).observe(host)
     const next = (now: number) => {
       requestAnimationFrame(next)
-      if (!seen) return
+      if (!seen || !moves()) return
       frames++
       for (const one of all) if (now >= one.due) (one.due = now + one.every), step(one)
       if (now - since > 1000) {
@@ -116,7 +116,7 @@ export function wall(module: Engine, still: boolean): void {
         since = now
       }
     }
-    if (!still) requestAnimationFrame(next)
+    requestAnimationFrame(next)
   })
 }
 

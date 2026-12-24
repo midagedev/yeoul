@@ -15,7 +15,7 @@ const open = async (width, height, path) => {
 async function card(name, path, title, says, height, width) {
   const page = await open(width, height, path)
   await page.addStyleTag({
-    content: `.scenes,header,.over p.small,.over .line{display:none!important}.hero{min-height:0!important;height:${height}px!important}
+    content: `.scenes,header,.over p.small,.over #live,.over .line{display:none!important}.hero{min-height:0!important;height:${height}px!important}
 .over h1{font-size:76px!important}.over{width:480px!important;bottom:56px!important}.over p{font-size:22px!important;line-height:1.45!important}
 .name{font-size:34px;font-weight:700;color:#ff5c39;margin-bottom:18px}`,
   })
@@ -23,7 +23,7 @@ async function card(name, path, title, says, height, width) {
     const head = document.querySelector('.over h1')
     head.insertAdjacentHTML('beforebegin', '<div class="name"></div>')
     head.previousElementSibling.textContent = title
-    head.parentElement.querySelector('p').textContent = says
+    head.parentElement.querySelector('h1 ~ p').textContent = says
   }, [title, says]) // prettier-ignore
   await page.waitForTimeout(3000)
   await page.screenshot({ path: `${web}/../docs/${name}.png` })
