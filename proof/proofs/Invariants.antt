@@ -5,6 +5,10 @@ from Rattle.yeoul.specs use
     Behind,
     Blank,
     Extends,
+    Fills,
+    HasCells,
+    MarksIn,
+    Midway,
     Clear,
     Good,
     Halves,
@@ -81,6 +85,7 @@ from Rattle.yeoul.crate.given use
     reflow-reflow-given,
     reflow-wrap-given,
     row-impl-Line-content_end-given,
+    row-impl-Line-from_packed-given,
     row-impl-Line-text_end-given,
     row-impl-Line-erase_unprotected-given,
     row-impl-Line-mark-given,
@@ -138,7 +143,7 @@ from native.List use
     get_or,
     replicate,
     take
-from std.List use ◌++◌
+from std.List use List, [], ◌++◌
 
 abbrev pub utf8-ascii_run {𝓁} : utf8-ascii_run-given {𝓁, _}
 utf8-ascii_run = record {
@@ -233,16 +238,25 @@ row-impl-Line-mark = record {
   loop-first-measure = λ now. now.first;
 }
 
+abbrev pub row-impl-Line-from_packed {𝓁} : row-impl-Line-from_packed-given {𝓁, _}
+row-impl-Line-from_packed = record {
+  loop-ch = λ now. ⊤;
+  loop-line = λ now. now.line.text ≡ now.packed.now.text.now ++ replicate (now.for-counter - now.width) 32;
+}
+
 abbrev pub row-impl-Line-spread_out {𝓁} : row-impl-Line-spread_out-given {𝓁, _}
 row-impl-Line-spread_out = record {
   loop-ch = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true) × (now.self.old.used ≡ now.args.self.old.used)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
       × (now.col ≤ now.self.old.cols) × (now.self.old.clusters ≡ now.args.self.old.clusters)
-      × Halves false 0 now.self.old.chars × Solid (drop now.col now.self.old.chars);
+      × Halves false 0 now.self.old.chars × Solid (drop now.col now.self.old.chars)
+      × ((characters : List ℕ) → Fills characters now.args.self.old.text now.self.old.cols → now.args.self.old.marks ≡ []
+        → Midway characters now.ch-iterator now.col now.base now.self.old.cols now.self.old.chars now.self.old.marks);
   loop-run = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true) × (now.self.old.used ≡ now.args.self.old.used)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
       × (now.start ≤ now.self.old.cols) × (now.self.old.clusters ≡ now.args.self.old.clusters)
-      × Halves false 0 now.self.old.chars;
+      × Halves false 0 now.self.old.chars
+      × ((characters : List ℕ) → Fills characters now.args.self.old.text now.self.old.cols → now.args.self.old.marks ≡ [] → HasCells now.self.old characters);
 }
 
 abbrev pub row-impl-Line-erase_unprotected {𝓁} : row-impl-Line-erase_unprotected-given {𝓁, _}
@@ -283,7 +297,7 @@ packed-marked_cell = record {
 
 abbrev pub packed-first_cell {𝓁} : packed-first_cell-given {𝓁, _}
 packed-first_cell = record {
-  loop-text = λ now. (now.len ≤ now.end) × (now.end ≤ length now.text.now);
+  loop-text = λ now. (now.len ≤ now.end) × (now.end ≤ length now.text.now) × MarksIn (take (now.end - now.len) (drop now.len now.text.now));
   loop-text-measure = λ now. length now.text - now.end;
 }
 

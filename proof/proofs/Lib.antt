@@ -19,6 +19,7 @@ pub mod Row
 pub mod Rows
 pub mod Sixel
 pub mod Spelling
+pub mod Unpacking
 pub mod Utf8
 pub mod Wide
 pub mod Widths

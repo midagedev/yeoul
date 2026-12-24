@@ -68,6 +68,8 @@ from std.Option use
     some
 
 from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.core.specs.Text.Utf8 use AreScalars, encode_all
+from Rattle.core.specs.Text.Utf8 use IsUtf8 as IsText
 
 -- An iterator gives only so many items.
 pub from Rattle.core.specs.Traits.Iterator.Ending use IsFinite
@@ -452,3 +454,60 @@ Alike _ _ = ⊥
 
 abbrev pub IsCopy : (grid copy : Grid) → Type 0
 IsCopy grid copy = Kept grid copy × Alike grid.screen copy.screen
+
+-- back
+
+abbrev pub Utf8 : List ℕ → Type 0
+Utf8 text = IsText text
+
+-- The columns that these characters take one after the other, and the cells: each character that takes any, with a second half
+-- if it takes 2.
+unfoldable pub columns : List ℕ → ℕ
+columns [] = 0
+columns (c ∷ rest) = width c + columns rest
+
+unfoldable pub cells : List ℕ → List ℕ
+cells [] = []
+cells (c ∷ rest) = cond (eqb (width c) 0) (cells rest) (c ∷ cond (eqb (width c) 2) (0 ∷ cells rest) (cells rest))
+
+-- The others are marks of the last one that takes a column, which is at `base`. The next one is at `col`.
+unfoldable pub marks_of : (col base : ℕ) → List ℕ → List (ℕ × ℕ)
+marks_of col base [] = []
+marks_of col base (c ∷ rest) =
+    cond (eqb (width c) 0) ((base , c) ∷ marks_of col base rest) (marks_of (col + width c) col rest)
+
+-- None is the character 0, which stands for a second half, and none takes more than 2 columns.
+unfoldable pub AreCells : List ℕ → Type 0
+AreCells [] = ⊤
+AreCells (c ∷ rest) = (1 ≤ c) × (width c ≤ 2) × AreCells rest
+
+-- The first one is no mark, as it would have no cell.
+abbrev pub IsLed : List ℕ → Type 0
+IsLed [] = ⊤
+IsLed (c ∷ _) = eqb (width c) 0 ≡ false
+
+-- `text` is these characters, and they are cells of a row with `cols` columns.
+unfoldable pub Fills : (characters text : List ℕ) (cols : ℕ) → Type 0
+Fills characters text cols = AreScalars characters × (text ≡ encode_all characters) × AreCells characters × (columns characters ≤ cols)
+
+abbrev pub HasCells : Line → (characters : List ℕ) → Type 0
+HasCells line characters = (line.chars ≡ cells characters ++ replicate (line.cols - columns characters) 32) × (line.marks ≡ marks_of 0 0 characters)
+
+-- While a row is spread out: `left` is the text that is still to come, and what is there goes on to be all of it.
+unfoldable pub Midway : (characters left : List ℕ) (col base cols : ℕ) (chars : List ℕ) (marks : List (ℕ × ℕ)) → Type 0
+Midway characters left col base cols chars marks = (front rest : List ℕ) × AreScalars rest × (left ≡ encode_all rest) × AreCells rest
+    × (length front ≡ col) × (chars ≡ front ++ replicate (cols - col) 32) × (front ++ cells rest ≡ cells characters)
+    × (marks ++ marks_of col base rest ≡ marks_of 0 0 characters) × (col + columns rest ≡ columns characters) × (columns characters ≤ cols)
+
+-- The first cell of a text: a character that takes `width` columns, its marks, which take none, and what follows. Or the text
+-- starts with nothing that can be read, or with what stands before a cell of mode 2027.
+unfoldable pub AreMarks : List ℕ → Type 0
+AreMarks [] = ⊤
+AreMarks (c ∷ rest) = (width c ≡ 0) × AreMarks rest
+
+unfoldable pub MarksIn : List ℕ → Type 0
+MarksIn text = (marks : List ℕ) × AreMarks marks × (text ≡ encode_all marks)
+
+unfoldable pub IsFirstCell : (text : List ℕ) (ch columns : ℕ) (marks rest : List ℕ) → Type 0
+IsFirstCell text ch columns marks rest = ((text ≡ encode ch ++ marks ++ rest) × (columns ≡ width ch) × MarksIn marks)
+    ⊎ (((ch ≡ 32) × (marks ≡ []) × (rest ≡ [])) ⊎ (Starts text 128 2 ⊎ Starts text 129 2))

@@ -14,9 +14,6 @@ use Rattle.yeoul.crate.needs {𝓁} as needs
 pub row-put_wide-loop-ch-init : needs.row-put_wide-loop-ch-init-goal
 row-put_wide-loop-ch-init known = grind halves
 
-pub row-impl-Line-spread_out-loop-ch-init : needs.row-impl-Line-spread_out-loop-ch-init-goal
-row-impl-Line-spread_out-loop-ch-init known = grind halves
-
 pub row-impl-Line-spread_out-invariant_of-self : needs.row-impl-Line-spread_out-invariant_of-self-goal
 row-impl-Line-spread_out-invariant_of-self known = grind halves
 
@@ -61,9 +58,6 @@ row-put_ascii-returns known = grind (auto, solid_short)
 
 pub row-put_wide-loop-ch-preserved : needs.row-put_wide-loop-ch-preserved-goal
 row-put_wide-loop-ch-preserved known = grind (auto, lengths, one_halves, one_rest, two_halves, two_rest)
-
-pub row-impl-Line-spread_out-loop-ch-preserved-2 : needs.row-impl-Line-spread_out-loop-ch-preserved-2-goal
-row-impl-Line-spread_out-loop-ch-preserved-2 known = grind (auto, lengths, one_halves, one_rest, two_halves, two_rest)
 
 pub row-impl-Line-is_continuation-returns-clause-otherwise : needs.row-impl-Line-is_continuation-returns-clause-otherwise-goal
 row-impl-Line-is_continuation-returns-clause-otherwise known = grind (auto, at_inside, halves_first)

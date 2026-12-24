@@ -153,3 +153,7 @@ cell@@self.colors == other.colors && self.rest == other.rest@@self.colors == oth
 width@@if table[at + half].0 <= point {@@if table[at + half].0 < point {
 width@@point <= table[at].1@@point < table[at].1
 width@@(point % 32 * 2) & 3@@(point % 32) & 3
+# These give back other cells from the scrollback than its text has.
+row@@self.marks.push((base, ch));@@self.marks.push((col, ch));
+row@@line.text.push(b' ');@@line.text.push(b'x');
+packed@@if char_width(mark) == 0 => end += len,@@if char_width(ch) == 0 => end += len,

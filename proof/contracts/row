@@ -14,6 +14,7 @@ pub(crate) struct Line
 pub(crate) fn blank(cols: usize) -> Line
     requires { cols < 2 ^ 31 }
     ensures { (result.cols ≡ cols) × (result.spread ≡ false) × (result.used ≡ 0) × (length result.chars ≡ 0) }
+    ensures empty { (result.text ≡ []) × (result.runs ≡ []) × (result.marks ≡ []) × (result.clusters ≡ false) }
 
 pub(crate) fn from_cells(cols: usize, chars: &[char], styles: &[Style], clusters: bool) -> Line
     requires { (cols < 2 ^ 31) × (length chars.now ≤ cols) × (length styles.now ≡ length chars.now) }
@@ -30,6 +31,13 @@ pub(crate) fn spread(&mut self)
 fn spread_out(&mut self)
     requires { self.old.spread ≡ false }
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ true) × (self.new.used ≡ self.old.used) × (self.new.clusters ≡ self.old.clusters) }
+    ensures cells {
+        (characters : List ℕ) → specs.Fills characters self.old.text self.old.cols → self.old.marks ≡ [] → specs.HasCells self.new characters
+    }
+    ensures text {
+        (characters : List ℕ) → specs.Fills characters self.old.text self.old.cols → specs.IsLed characters → self.old.marks ≡ []
+            → specs.spelled 0 self.new.chars self.new.marks ≡ specs.joined self.old.text (specs.filled (self.old.cols - specs.columns characters) 32)
+    }
 
 fn takes_text(&self, col: usize) -> bool
     ensures { result ≡ true → (self.now.spread ≡ false) × (self.now.used ≤ col) }
@@ -50,6 +58,8 @@ pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId)
 pub(crate) fn from_packed(packed: &Packed, cols: usize) -> Line
     requires { cols < 2 ^ 31 }
     ensures { result.cols ≡ cols }
+    ensures row { packed.now.clusters ≡ false → specs.IsOf result (Some (specs.as_stored packed.now)) }
+    ensures text { (result.spread ≡ false) × (result.clusters ≡ false) × (result.marks ≡ []) }
 
 pub(crate) fn is_continuation(&self, col: usize) -> bool
     ensures { result ≡ true → (0 < col) × (col < length self.now.chars) × specs.Half col self.now.chars }

@@ -31,3 +31,6 @@ pub(crate) fn last(text: &[u8]) -> Option<char>
 
 fn last_of_any(text: &[u8]) -> Option<char>
     ensures { elim result [ None ↦ ⊤ | Some _ ↦ 1 ≤ length text.now ] }
+
+pub(crate) fn checked(text: &[u8]) -> &str
+    ensures { specs.Utf8 text.now → result.now ≡ text.now }
