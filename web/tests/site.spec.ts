@@ -128,6 +128,8 @@ test('first pictures that take long do not stop the motion', async ({ page }) =>
     }
   })
   await page.goto('/site.html')
+  // By then the page knows whether there is WebGL.
+  await expect(page.locator('#live')).toHaveText(/\d+×\d+/)
   test.skip(await page.locator('[data-scene=peaks]').isHidden(), 'no WebGL here')
   await expect.poll(() => page.evaluate(() => (window as unknown as { read: number }).read), { timeout: 20000 }).toBeGreaterThan(24)
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()

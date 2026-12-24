@@ -6,6 +6,9 @@ const url = `http://127.0.0.1:${port}`
 
 export default defineConfig({
   testDir: 'tests',
+  // The machines of CI draw WebGL on the processor, several pages at once.
+  expect: { timeout: 15000 },
+  timeout: 60000,
   fullyParallel: true,
   workers: 4,
   reporter: 'list',
