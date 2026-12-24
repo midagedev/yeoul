@@ -4,7 +4,7 @@ mod Ends where
 from Prim.Native.Nat use bit_or, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
 from Rattle.yeoul.crate.proofs.Kept use join_all, join_none, stored_same
 from Rattle.yeoul.crate.proofs.Rows use rising_less, rising_start, rising_wider
-from Rattle.yeoul.specs use Adds, Extends, IsOf, IsShown, KeptRuns, Rising, Shows, Stored, added, in_blocks, start, stored
+from Rattle.yeoul.specs use Adds, Extends, IsOf, IsShown, KeptRuns, Rising, Shows, Stored, added, all_parts, in_blocks, painted, start, stored
 from Rattle.yeoul.types use packed-Block as Block, packed-Entry as Entry, packed-History as History, packed-Run as Run, row-Line as Line
 from native.Bits use bit_or-eq-zero_iff
 from native.List use drop, drop_left, get_elem?, length, length-append, length-take, replicate, take, take-append, take-append-drop, take-append_of_le, take-take, take_left, take_of_length-le
@@ -85,15 +85,16 @@ pushed_row line old new it text more runs more' is texts runss at at' text-is ru
     rw (there, first, second) (text-is , runs-is , refl , refl , refl)
 
 -- What `push` adds of a row that was spread out is what its cells show.
-pub pushed_shown : (line : Line) (old new : List Stored) (it : History) (text : List ℕ)
+pub pushed_shown : (line : Line) (old new : List Stored) (it : History) (text : List ℕ) (runs : List Run)
     → new ≡ old ++ (added it line.wrapped line.pushed_wide false ∷ [])
-    → start (λ row. row.text) 0 it.rows (length it.rows) ≡ length text → Shows line (drop (length text) it.text)
+    → start (λ row. row.text) 0 it.rows (length it.rows) ≡ length text → start (λ row. row.runs) 0 it.rows (length it.rows) ≡ length runs
+    → Shows line (drop (length text) it.text) → painted 0 (drop (length runs) it.runs) line.used ≡ all_parts (take line.used line.styles)
     → IsShown line (get_elem? new (length old))
 unfolding IsShown
-pushed_shown line old new it text is at shows =
+pushed_shown line old new it text runs is at at' shows styles =
     let there : get_elem? new (length old) ≡ some (added it line.wrapped line.pushed_wide false) =
       grind_qf (elem_last old (added it line.wrapped line.pushed_wide false)) in
-    rw (there, at) (shows , refl , refl , refl)
+    rw (there, at, at') (shows , styles , refl , refl , refl)
 
 pub all_runs : (runs : List Run) → KeptRuns runs runs
 unfolding KeptRuns

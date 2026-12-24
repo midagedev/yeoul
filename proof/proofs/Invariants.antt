@@ -10,6 +10,8 @@ from Rattle.yeoul.specs use
     IsWithin,
     Kept,
     Level,
+    Painted,
+    SameStyle,
     Shaped,
     Solid,
     Tight,
@@ -22,6 +24,7 @@ from Rattle.yeoul.specs use
     marks_after,
     marks_here,
     rows,
+    since,
     spelled,
     unwrapped
 from Prim.Native.Nat use
@@ -286,8 +289,12 @@ packed-impl-History-push_runs = record {
   loop-styles = λ now. (now.self.old.full ≡ now.args.self.old.full) × (now.self.old.text ≡ now.args.self.old.text)
       × (now.self.old.rows ≡ now.args.self.old.rows) × (now.self.old.gone ≡ now.args.self.old.gone)
       × Extends now.args.self.old.runs now.self.old.runs
-      × (now.start ≤ length now.styles.now) × (length now.self.old.runs ≤ length now.args.self.old.runs + now.start);
+      × (now.start ≤ length now.styles.now) × (length now.self.old.runs ≤ length now.args.self.old.runs + now.start)
+      × (length now.styles.now < 4294967296
+        → Painted (since now.args.self.old.runs now.self.old.runs) now.start now.styles.now);
   loop-styles-measure = λ now. length now.styles - now.start;
+  loop-end = λ now. (now.start < now.end) × (now.end ≤ length now.styles.now) × SameStyle now.start now.end now.style now.styles.now;
+  loop-end-measure = λ now. length now.styles - now.end;
 }
 
 abbrev pub packed-impl-Packed-unpack {𝓁} : packed-impl-Packed-unpack-given {𝓁, _}

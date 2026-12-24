@@ -12,6 +12,9 @@ pub(crate) struct History
     ghost count: { length full < 2 ^ 26 },
     ghost blocks: { specs.AreFull full },
 
+pub(crate) fn new(end: usize, style: Style) -> Run
+    ensures { (end < 4294967296 → result.end ≡ end) × (result.style ≡ specs.parts style) }
+
 pub(crate) fn is_plain(&self) -> bool
     ensures { result ≡ true → self.now.style ≡ 0 ∷ 0 ∷ 0 ∷ 0 ∷ [] }
 
@@ -108,6 +111,8 @@ fn push_spread(&mut self, line: &Line) -> bool
     ensures text {
         line.now.clusters ≡ false → (result ≡ false) × specs.Shows line.now (specs.since self.old.text self.new.text)
             × (length self.new.runs ≤ length self.old.runs + length line.now.styles)
+            × (line.now.used < 4294967296 → specs.painted 0 (specs.since self.old.runs self.new.runs) line.now.used
+                ≡ specs.all_parts (take line.now.used line.now.styles))
     }
 
 fn open_block(&mut self)
@@ -133,6 +138,10 @@ fn push_runs(&mut self, styles: &[Style])
             × (self.new.gone ≡ self.old.gone) × specs.Extends self.old.runs self.new.runs
     }
     ensures few { length self.new.runs ≤ length self.old.runs + length styles.now }
+    ensures styles {
+        length styles.now < 4294967296
+            → specs.painted 0 (specs.since self.old.runs self.new.runs) (length styles.now) ≡ specs.all_parts styles.now
+    }
 
 fn empty_last(&mut self)
     requires { self.old.gone ≤ length self.old.full * 64 }

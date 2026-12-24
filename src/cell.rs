@@ -308,6 +308,12 @@ impl Style {
         self.colors | self.rest == 0
     }
 
+    /// What `==` says, for which Rattle has no contract.
+    #[inline]
+    pub(crate) fn is(self, other: Style) -> bool {
+        self.colors == other.colors && self.rest == other.rest
+    }
+
     /// The same in parts of 32 bits.
     #[inline]
     pub(crate) fn parts(self) -> [u32; 4] {

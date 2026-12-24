@@ -256,9 +256,11 @@ impl History {
     fn push_runs(&mut self, styles: &[Style]) {
         let mut start = 0;
         while let Some(&style) = styles.get(start) {
-            let len = styles[start + 1..].iter().position(|other| *other != style);
-            let end = len.map_or(styles.len(), |len| start + 1 + len);
-            if end < styles.len() || style != Style::default() {
+            let mut end = start + 1;
+            while end < styles.len() && styles[end].is(style) {
+                end += 1;
+            }
+            if end < styles.len() || !style.is_default() {
                 self.runs.push(Run::new(end, style));
             }
             start = end;

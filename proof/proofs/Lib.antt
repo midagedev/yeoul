@@ -13,6 +13,7 @@ pub mod Kept
 pub mod Lists
 pub mod Packed
 pub mod Places
+pub mod Painting
 pub mod Reflow
 pub mod Row
 pub mod Rows

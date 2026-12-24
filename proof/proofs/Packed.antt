@@ -30,9 +30,6 @@ packed-impl-History-get-checked_subslice-2-allowed known = grind rows
 pub packed-impl-History-get-checked_subslice-3-allowed : needs.packed-impl-History-get-checked_subslice-3-allowed-goal
 packed-impl-History-get-checked_subslice-3-allowed known = grind rows
 
-pub packed-impl-History-push_runs-invariant_of-self : needs.packed-impl-History-push_runs-invariant_of-self-goal
-packed-impl-History-push_runs-invariant_of-self known = grind rows
-
 pub packed-impl-History-change_links-checked_subslice-allowed :
     ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ ⦃queues : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → needs.packed-impl-History-change_links-checked_subslice-allowed-goal
 packed-impl-History-change_links-checked_subslice-allowed known = grind rows
@@ -150,12 +147,6 @@ packed-impl-History-push_spread-returns-then-clusters-clause-others known = grin
 pub packed-impl-History-push_spread-returns-clause-others : needs.packed-impl-History-push_spread-returns-clause-others-goal
 packed-impl-History-push_spread-returns-clause-others known = grind (auto, lengths, kept_extended)
 
-pub packed-impl-History-push_runs-loop-styles-init : needs.packed-impl-History-push_runs-loop-styles-init-goal
-packed-impl-History-push_runs-loop-styles-init known = grind (auto, lengths, extends_joined, extends_more, extends_self)
-
-pub packed-impl-History-push_runs-loop-styles-preserved : needs.packed-impl-History-push_runs-loop-styles-preserved-goal
-packed-impl-History-push_runs-loop-styles-preserved known = grind (auto, lengths, extends_joined, extends_more, extends_self)
-
 pub packed-push_marked-loop-col-init : needs.packed-push_marked-loop-col-init-goal
 packed-push_marked-loop-col-init known = grind (auto, lengths, extends_joined, extends_more, extends_self)
 
@@ -258,7 +249,10 @@ packed-impl-History-push-returns-clause-shown known few tight spread plain room 
       let all : known.borrow-keep_short.new ≡ middle = known.keep_short.ensures.all there ∙ way.self-is in
       let same : kept known.args.self.new ≡ kept before ++ (added known.borrow-keep_short.new line.wrapped line.pushed_wide false ∷ []) =
         grind (auto, lengths, way, said, kept_extended) in
-      pushed_shown line (kept before) (kept known.args.self.new) known.borrow-keep_short.new before.text same
-        (grind (auto, all, way, tight)) (rw (all) said.1)
+      pushed_shown line (kept before) (kept known.args.self.new) known.borrow-keep_short.new before.text before.runs same
+        (grind (auto, all, way, tight)) (grind (auto, all, way, tight)) (rw (all) said.1) (rw (all) (said.3 (grind (auto, lengths, known, room))))
     | inr way ↦ grind (auto, way)
     ]
+
+pub packed-impl-History-push_runs-invariant_of-self : needs.packed-impl-History-push_runs-invariant_of-self-goal
+packed-impl-History-push_runs-invariant_of-self known = grind rows

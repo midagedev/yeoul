@@ -145,3 +145,7 @@ packed@@line.push_bytes(&mut self.text);@@line.push_bytes(&mut self.text); self.
 image@@if places.len() <= MAX_PLACES {@@if places.len() <= MAX_PLACES + 1 {
 image@@places.split_off(places.len() - MAX_PLACES)@@places.split_off(places.len() - MAX_PLACES - 1)
 image@@self.set_places(parts);@@self.places = parts;
+# These keep other styles of a row than its cells have.
+packed@@styles[end].is(style)@@!styles[end].is(style)
+packed@@Run::new(end, style)@@Run::new(start, style)
+cell@@self.colors == other.colors && self.rest == other.rest@@self.colors == other.colors
