@@ -3,6 +3,8 @@
 A terminal for a page or a web view: a [Rust engine](https://github.com/midagedev/yeoul) in WebAssembly, and a view that draws on a
 canvas. It has keyboard and mouse, input methods, selection, links, pictures and text for screen readers. No dependencies.
 
+![A stream, colours, underlines, Korean, Japanese and emoji in the web view](https://raw.githubusercontent.com/midagedev/yeoul/media/web.webp)
+
 **Take it if**
 
 - people type Korean in it, in Tauri, Wails or Safari. Apple's web views replace a syllable while it grows and tell of no composition.
@@ -99,6 +101,8 @@ Every row of every terminal changes with each frame, all are in view, 100 by 30 
 | 24 | yeoul | 119 | 85 % | 268 MB | 0 |
 | | xterm.js 6.0 with WebGL | 120 | 74 % | 302 MB | **8** |
 | | xterm.js 6.0 | 35 | 97 % | 314 MB | 0 |
+
+![24 terminals each: all of yeoul's are drawn, 8 of xterm.js with WebGL are white](https://raw.githubusercontent.com/midagedev/yeoul/media/many.webp)
 
 Medians of three runs, on a Mac that did other work too. Memory is of all the browser's processes, over that with an empty page. "Lost" terminals show a broken picture: xterm.js can go back to its
 elements there if the app asks for it. Up to 16 terminals the WebGL renderer is as fast as this view.

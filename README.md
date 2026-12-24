@@ -41,6 +41,19 @@ It is version 0.1, and its interface will still change.
 | Android, a view in Kotlin | [`io.github.midagedev:yeoul-android`](android/README.md) |
 | C, and all that can call it | [`native/`](native/README.md) |
 
+The same bytes in each view, [drawn by its platform](docs/scene/README.md):
+
+<table>
+<tr><td width="50%"><a href="web/package/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/web.webp" alt="Web, Electron, Tauri"></a><br><b>Web, Electron, Tauri</b></td>
+<td width="50%"><a href="swift/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp" alt="Swift"></a><br><b>Swift</b></td></tr>
+<tr><td width="50%"><a href="flutter/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/flutter.webp" alt="Flutter"></a><br><b>Flutter</b></td>
+<td width="50%"><a href="android/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp" alt="Android"></a><br><b>Android</b></td></tr>
+</table>
+
+[![The same Korean keys in xterm.js, which gets ㅇㄴㅎ세요, and in yeoul, which gets 안녕하세요](https://raw.githubusercontent.com/midagedev/yeoul/media/korean.webp)](https://midagedev.github.io/yeoul/korean.html)
+
+What Safari and other web views of Apple do with Korean, played to both. [Why letters get lost, and how to handle it](https://midagedev.github.io/yeoul/korean.html).
+
 ## How it compares
 
 Against alacritty_terminal 0.26.0 and libghostty-vt 1.1.0.

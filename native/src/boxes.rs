@@ -237,7 +237,9 @@ fn lines(mask: &mut Mask, code: u32, light: i32) {
             let upright = n & 2 != 0;
             let long = if upright { h } else { w };
             // In two steps, as there.
-            let gap = (f64::from(long) / f64::from(count) / 3.0 + 0.5).floor().max(1.0) as i32;
+            let gap = (f64::from(long) / f64::from(count) / 3.0 + 0.5)
+                .floor()
+                .max(1.0) as i32;
             for at in 0..count {
                 let from = round(long * at, count) + (gap >> 1);
                 let to = round(long * (at + 1), count) - (gap - (gap >> 1));
@@ -255,7 +257,8 @@ fn lines(mask: &mut Mask, code: u32, light: i32) {
             let (cx, cy) = (mx as f32 + half, my as f32 + half);
             let to_right = matches!(code, 0x256d | 0x2570);
             let to_bottom = code <= 0x256e;
-            let long = |middle: f32, size: i32, far: bool| if far { size as f32 - middle } else { middle };
+            let long =
+                |middle: f32, size: i32, far: bool| if far { size as f32 - middle } else { middle };
             let radius = long(cx, w, to_right).min(long(cy, h, to_bottom));
             mask.shape(|x, y| {
                 let u = if to_right { x - cx } else { cx - x };
@@ -341,24 +344,50 @@ fn crossing(mask: &mut Mask, [up, right, down, left]: [i32; 4], mx: i32, my: i32
         }
     };
     // The same from the other side.
-    let end = |middle: i32, size: i32, a: i32, b: i32, opposite: i32| 2 * middle + light - start(middle, size, a, b, opposite);
+    let end = |middle: i32, size: i32, a: i32, b: i32, opposite: i32| {
+        2 * middle + light - start(middle, size, a, b, opposite)
+    };
     let single = |arm: i32| arm == 1 || arm == 2;
     let edge = |middle: i32, arm: i32| middle - ((thickness(arm) - light) >> 1);
     if single(up) {
         let at = edge(mx, up);
-        mask.fill(at, 0, at + thickness(up), end(my, across_y, left, right, down), 255);
+        mask.fill(
+            at,
+            0,
+            at + thickness(up),
+            end(my, across_y, left, right, down),
+            255,
+        );
     }
     if single(down) {
         let at = edge(mx, down);
-        mask.fill(at, start(my, across_y, left, right, up), at + thickness(down), h, 255);
+        mask.fill(
+            at,
+            start(my, across_y, left, right, up),
+            at + thickness(down),
+            h,
+            255,
+        );
     }
     if single(left) {
         let at = edge(my, left);
-        mask.fill(0, at, end(mx, across_x, up, down, right), at + thickness(left), 255);
+        mask.fill(
+            0,
+            at,
+            end(mx, across_x, up, down, right),
+            at + thickness(left),
+            255,
+        );
     }
     if single(right) {
         let at = edge(my, right);
-        mask.fill(start(mx, across_x, up, down, left), at, w, at + thickness(right), 255);
+        mask.fill(
+            start(mx, across_x, up, down, left),
+            at,
+            w,
+            at + thickness(right),
+            255,
+        );
     }
 }
 
@@ -418,15 +447,30 @@ mod tests {
     #[test]
     fn all_stay_in_the_cell_and_none_overlap() {
         let mut parts = Vec::new();
-        for code in (0x2500..0x2600).chain(0x2800..0x2900).chain(0xe0b0..0xe0b4).chain(0x1fb00..0x1fb3c) {
-            for (w, h, light) in [(1, 1, 1), (2, 3, 4), (7, 15, 1), (16, 33, 2), (40, 80, 5), (512, 512, 9)] {
+        for code in (0x2500..0x2600)
+            .chain(0x2800..0x2900)
+            .chain(0xe0b0..0xe0b4)
+            .chain(0x1fb00..0x1fb3c)
+        {
+            for (w, h, light) in [
+                (1, 1, 1),
+                (2, 3, 4),
+                (7, 15, 1),
+                (16, 33, 2),
+                (40, 80, 5),
+                (512, 512, 9),
+            ] {
                 if !draw(code, w, h, light, &mut parts) {
                     assert!((0x25a0..0x2600).contains(&code));
                     continue;
                 }
                 let mut seen = vec![false; (w * h) as usize];
                 for part in &parts {
-                    assert!(u32::from(part.right) <= w && u32::from(part.bottom) <= h && (1..=255).contains(&part.alpha));
+                    assert!(
+                        u32::from(part.right) <= w
+                            && u32::from(part.bottom) <= h
+                            && (1..=255).contains(&part.alpha)
+                    );
                     for y in part.top..part.bottom {
                         for x in part.left..part.right {
                             let at = usize::from(y) * w as usize + usize::from(x);
@@ -434,7 +478,10 @@ mod tests {
                         }
                     }
                 }
-                assert!(!parts.is_empty() || code == 0x2800 || w < 7, "{code:x} {w} {h}");
+                assert!(
+                    !parts.is_empty() || code == 0x2800 || w < 7,
+                    "{code:x} {w} {h}"
+                );
             }
         }
         assert!(!draw(0xac00, 8, 16, 1, &mut parts));
@@ -446,7 +493,12 @@ mod tests {
     fn neighbours_meet() {
         let mut parts = Vec::new();
         // Each of these goes to all of the sides that it names: up, right, down, left.
-        for (code, sides) in [(0x253c, [1, 1, 1, 1]), (0x256d, [0, 1, 1, 0]), (0x2557, [0, 0, 1, 1]), (0x2503, [1, 0, 1, 0])] {
+        for (code, sides) in [
+            (0x253c, [1, 1, 1, 1]),
+            (0x256d, [0, 1, 1, 0]),
+            (0x2557, [0, 0, 1, 1]),
+            (0x2503, [1, 0, 1, 0]),
+        ] {
             draw(code, 9, 18, 1, &mut parts);
             let touches = [
                 parts.iter().any(|it| it.top == 0),

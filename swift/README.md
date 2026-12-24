@@ -3,6 +3,8 @@
 A terminal view for macOS apps, for AppKit and SwiftUI: a Rust engine behind a C interface, and a view in Swift that draws with Core
 Text. No web view, no other dependencies.
 
+![A stream, colours, underlines, Korean, Japanese and emoji in the Swift view](https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp)
+
 ```swift
 import SwiftUI
 import Yeoul
@@ -47,7 +49,7 @@ The engine comes built, for macOS 14 on both processors and iOS 17. `swift run Y
 
 ## What doesn't yet
 
-- A view for iOS. Pictures. Box characters come from the font, so lines can have gaps if `lineHeight` isn't 1.
+- A view for iOS. Pictures.
 - It has been tested by calls as AppKit makes them, and on the Mac's own input methods only by hand in the web view, not in this one.
 - It draws with the processor. A window of 125 by 45 cells in which every cell changes took 2.1 ms a frame on an M4 Pro, into a picture
   and not on the screen. Metal will come if that turns out to be too slow somewhere.

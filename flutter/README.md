@@ -3,6 +3,8 @@
 A terminal widget: a Rust engine by FFI, and a view in Dart. It shows a local shell on macOS and Linux, and what comes over SSH or from
 anywhere else on every platform but the web.
 
+![A stream, colours, underlines, Korean, Japanese and emoji in the Flutter view](https://raw.githubusercontent.com/midagedev/yeoul/media/flutter.webp)
+
 ```dart
 final terminal = Terminal();
 final shell = await LocalProcess.start();

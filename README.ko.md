@@ -35,6 +35,19 @@ yeoul = "0.1"
 | Android (Kotlin 화면) | [`io.github.midagedev:yeoul-android`](android/README.md) |
 | C, 그리고 C를 부를 수 있는 모든 언어 | [`native/`](native/README.md) |
 
+같은 바이트를 플랫폼마다 [자기 방식으로 그린 화면](docs/scene/README.md)입니다.
+
+<table>
+<tr><td width="50%"><a href="web/package/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/web.webp" alt="Web, Electron, Tauri"></a><br><b>Web, Electron, Tauri</b></td>
+<td width="50%"><a href="swift/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/swift.webp" alt="Swift"></a><br><b>Swift</b></td></tr>
+<tr><td width="50%"><a href="flutter/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/flutter.webp" alt="Flutter"></a><br><b>Flutter</b></td>
+<td width="50%"><a href="android/README.md"><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp" alt="Android"></a><br><b>Android</b></td></tr>
+</table>
+
+[![같은 한글 입력을 xterm.js는 ㅇㄴㅎ세요로, 여울은 안녕하세요로 받습니다](https://raw.githubusercontent.com/midagedev/yeoul/media/korean.webp)](https://midagedev.github.io/yeoul/korean.html)
+
+Safari를 비롯한 애플 웹뷰가 한글을 보내는 방식을 양쪽에 똑같이 재생한 것입니다. [글자가 사라지는 이유와 해결 방법](https://midagedev.github.io/yeoul/korean.html)
+
 ## 비교
 
 alacritty_terminal 0.26.0, libghostty-vt 1.1.0과 비교했습니다. 속도는 초당 MiB입니다.

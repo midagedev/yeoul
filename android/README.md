@@ -2,6 +2,8 @@
 
 A terminal view in Kotlin over a Rust engine, for SSH clients and what else shows a terminal. From Android 7 on, for arm64, arm and x86-64.
 
+![A stream, colours, underlines, Korean, Japanese and emoji in the Android view](https://raw.githubusercontent.com/midagedev/yeoul/media/android.webp)
+
 ```kotlin
 val terminal = Terminal()
 terminal.onData = { bytes -> session.write(bytes) }              // keys, pastes, and answers to the program

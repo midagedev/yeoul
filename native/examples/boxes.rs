@@ -8,7 +8,10 @@ fn main() {
     let mut parts = Vec::new();
     for line in std::io::stdin().lock().lines() {
         let line = line.expect("a line");
-        let it: Vec<u32> = line.split(' ').map(|text| text.parse().expect("a number")).collect();
+        let it: Vec<u32> = line
+            .split(' ')
+            .map(|text| text.parse().expect("a number"))
+            .collect();
         assert!(boxes::draw(it[0], it[1], it[2], it[3], &mut parts));
         let mut mask = vec![0; (it[1] * it[2]) as usize];
         for part in &parts {
