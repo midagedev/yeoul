@@ -60,7 +60,7 @@ ${pair.map(({ lang, name }) => `<link rel="alternate" hreflang="${lang}" href="$
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#08090c">
-${it.script === 'korean.js' ? '<link rel="stylesheet" href="xterm.css">\n' : ''}<style>${css}</style>
+${it.script ? '<link rel="stylesheet" href="xterm.css">\n' : ''}<style>${css}</style>
 <script type="application/ld+json">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>
 <header><a href="${say.home}">yeoul</a><a href="${say.home}#install">${say.install}</a>${other ? `<a href="${other.name}.html" lang="${other.lang}" hreflang="${other.lang}">${other.lang === 'ko' ? '한국어' : 'English'}</a>` : ''}<a href="${source}">GitHub</a></header>
 <main><article>
