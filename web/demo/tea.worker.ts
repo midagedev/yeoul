@@ -50,10 +50,10 @@ onmessage = async ({ data }: MessageEvent) => {
     waiting?.()
     return
   }
-  importScripts(new URL('wasm_exec.js', data.url).href)
-  const go = new Go()
-  go.env = { TERM: 'xterm-256color', COLORTERM: 'truecolor', TTY_FORCE: '1', COLUMNS: String(data.cols), LINES: String(data.rows), HOME: '/' }
   try {
+    importScripts(new URL('wasm_exec.js', data.url).href)
+    const go = new Go()
+    go.env = { TERM: 'xterm-256color', COLORTERM: 'truecolor', TTY_FORCE: '1', COLUMNS: String(data.cols), LINES: String(data.rows), HOME: '/' }
     // Not instantiateStreaming, for servers that don't know the type.
     const { instance } = await WebAssembly.instantiate(await (await fetch(data.url)).arrayBuffer(), go.importObject)
     post('started')
