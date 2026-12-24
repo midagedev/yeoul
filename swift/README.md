@@ -19,7 +19,8 @@ struct ShellView: View {
 ```
 
 `TerminalView` is the same for AppKit. Without a `LocalProcess`, for SSH as an example, call `view.write(data)` with what comes from
-the program, and send what `view.onData` gives. `Terminal` is the engine alone, also for iOS.
+the program, and send what `view.onData` gives. `Terminal` is the engine alone, also for iOS:
+`terminal.feed(data)`, `terminal.text()`.
 
 An app in the App Sandbox can't start a shell that sees the user's files, as with any terminal.
 

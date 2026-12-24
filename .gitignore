@@ -12,3 +12,7 @@ test-results
 /flutter/pubspec.lock
 /flutter/example/build
 .dart_tool
+/android/.gradle
+/android/build
+/android/yeoul/build
+/android/yeoul/.cxx
