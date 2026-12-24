@@ -81,7 +81,6 @@ jobs:
         run: |
           mv out/yeoul-rattle.wasm out/yeoul.wasm
           npm ci
-          node tools/pack.mjs
           node tools/build.mjs
           npx playwright install --with-deps chromium firefox webkit
           npm test

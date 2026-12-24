@@ -1,4 +1,4 @@
-// node build.mjs: puts the demo and the benchmark into web/out. The module has to be there already, see build-wasm.sh. If
+// node build.mjs: puts the demo, the benchmark and the npm package into web/out. The module has to be there already, see build-wasm.sh. If
 // yeoul-rustc.wasm is there too, the demo takes yeoul.wasm for Rattle's and offers both.
 import { build } from 'esbuild'
 import { cpSync, existsSync, mkdirSync } from 'node:fs'
@@ -14,7 +14,8 @@ await build({ ...common, define, entryPoints: [`${web}/demo/main.ts`], outfile: 
 // By itself, for its size.
 await build({ ...common, entryPoints: [`${web}/view/src/index.ts`], outfile: `${out}/view.js` })
 cpSync(`${web}/demo/index.html`, `${out}/index.html`)
-// For the tests of the npm package, which pack.mjs makes.
+// The npm package, and a page for its tests.
+await import('./pack.mjs')
 cpSync(`${web}/demo/package.html`, `${out}/package.html`)
 cpSync(`${web}/../docs/card.png`, `${out}/card.png`)
 if (existsSync(`${web}/bench/compare.ts`)) {
