@@ -88,7 +88,14 @@ made parsing faster it was 0.05 and 0.08 ms.
 
 [Try it](https://midagedev.github.io/yeoul/), with the engine compiled by Rattle or by rustc. `web/` has the engine as a WebAssembly module and a view for it in TypeScript:
 a canvas, keyboard and mouse, input methods, selection, links and text for screen readers. The terminal of
-[gadak](https://github.com/midagedev/gadak) is this view. It isn't on npm.
+[gadak](https://github.com/midagedev/gadak) is this view. It is on npm as
+[`yeoul`](https://www.npmjs.com/package/yeoul), with [an example for Tauri](examples/tauri):
+
+```sh
+npm install yeoul
+```
+
+To build it here:
 
 ```text
 web/tools/build-wasm.sh web/out/yeoul.wasm     # needs the target wasm32-unknown-unknown

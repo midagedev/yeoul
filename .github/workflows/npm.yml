@@ -1,0 +1,57 @@
+# The npm package. A tag npm-vX.Y.Z puts it on npm; a run by hand does all but that. npm trusts this file in this repository
+# (trusted publishing), so there is no token. If the file is renamed, the package's settings on npmjs.com have to be told.
+name: npm
+on:
+  push:
+    tags: ["npm-v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BINARYEN: version_134.a
+      BINARYEN_SHA256: 1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          # Trusted publishing takes npm 11.5.1 or later.
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: The tag has the version of the package
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "npm-v$(node -p "require('./web/package/package.json').version")"
+      - name: Binaryen
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN/binaryen-$BINARYEN-x86_64-linux.tar.gz
+          echo "$BINARYEN_SHA256  binaryen-$BINARYEN-x86_64-linux.tar.gz" | sha256sum -c
+          mkdir binaryen && tar xzf binaryen-$BINARYEN-x86_64-linux.tar.gz -C binaryen --strip-components 1
+          echo "$RUNNER_TEMP/binaryen/bin" >> "$GITHUB_PATH"
+      - name: The module
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+          web/tools/build-wasm.sh web/out/yeoul.wasm
+      - name: The package, and its tests and those of the view
+        working-directory: web
+        run: |
+          npm ci
+          node tools/check-abi.mjs out/yeoul.wasm
+          npm run check
+          node tools/build.mjs
+          npx playwright install --with-deps chromium firefox webkit
+          npm test
+      - name: What would go to npm
+        working-directory: web/out/npm
+        run: npm --version && npm publish --access public --provenance --dry-run
+      - name: To npm
+        if: github.ref_type == 'tag'
+        working-directory: web/out/npm
+        run: npm publish --access public --provenance
