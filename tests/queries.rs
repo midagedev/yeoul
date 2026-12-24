@@ -317,6 +317,12 @@ fn capabilities() {
         &ask("524742"),
         &[&format!("\x1bP1+r524742=382F382F38{ST}")],
     );
+    // 24 bits of colour, as tmux has it, and curly underlines, as kitty: they have no value.
+    check(
+        &mut term(),
+        &ask("5463;5375"),
+        &[&format!("\x1bP1+r5463{ST}"), &format!("\x1bP1+r5375{ST}")],
+    );
     check(
         &mut term(),
         &ask("436F;5858;436F"),

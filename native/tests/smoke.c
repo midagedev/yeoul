@@ -40,6 +40,13 @@ int main(void) {
     const uint8_t *cluster = row.clusters + (row.cells[6] & YEOUL_CHARACTER);
     CHECK(cluster[0] == 3 && memcmp(cluster + 1, "e\xcc\x81", 3) == 0);
     CHECK(yeoul_row(terminal, 3, &row) == 0);
+    yeoul_terminal *fresh = yeoul_new(20, 3, 0);
+    yeoul_set_cell_size(fresh, 9, 18);
+    yeoul_feed(fresh, (const uint8_t *)"\x1b[>q\x1b[16t", 9);
+    yeoul_take_replies(fresh, &text);
+    CHECK(text.length > 12 && memcmp(text.bytes, "\x1bP>|yeoul ", 10) == 0);
+    CHECK(memcmp(text.bytes + text.length - 9, "\x1b[6;18;9t", 9) == 0);
+    yeoul_free(fresh);
     const yeoul_box_part *parts;
     CHECK(yeoul_box(terminal, 0x2580, 8, 16, 1, &parts) == 1 && parts->right == 8 && parts->bottom == 8 && parts->alpha == 255);
     CHECK(yeoul_box(terminal, 'a', 8, 16, 1, &parts) == 0 && parts == NULL);

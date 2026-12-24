@@ -1669,13 +1669,21 @@ impl Screen {
 
     /// XTGETTCAP: names and values in hexadecimal, and like DECRQSS nothing from the question.
     fn report_capabilities(&mut self, names: &[u8]) {
-        const KNOWN: [(&str, &str); 3] = [("Co", "256"), ("colors", "256"), ("RGB", "8/8/8")];
+        // Without a value: 24 bits of colour as tmux names it, and underlines of other kinds as kitty does.
+        const KNOWN: [(&str, &str); 5] = [
+            ("Co", "256"),
+            ("colors", "256"),
+            ("RGB", "8/8/8"),
+            ("Tc", ""),
+            ("Su", ""),
+        ];
         for name in names.split(|&byte| byte == b';').take(MAX_ANSWERS) {
             let mut answer = String::from("\x1bP0+r\x1b\\");
             for (known, value) in KNOWN {
                 let known = in_hex(known);
                 if name.eq_ignore_ascii_case(known.as_bytes()) {
-                    answer = format!("\x1bP1+r{known}={}\x1b\\", in_hex(value));
+                    let equals = if value.is_empty() { "" } else { "=" };
+                    answer = format!("\x1bP1+r{known}{equals}{}\x1b\\", in_hex(value));
                 }
             }
             self.reply(answer);

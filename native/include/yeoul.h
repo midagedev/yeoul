@@ -32,8 +32,10 @@ void yeoul_free(yeoul_terminal *terminal);
 void yeoul_reset(yeoul_terminal *terminal);
 void yeoul_resize(yeoul_terminal *terminal, uint32_t cols, uint32_t rows);
 void yeoul_set_scrollback(yeoul_terminal *terminal, uint32_t rows);
-/* The name that programs are told if they ask. Ends in a zero. */
+/* The name that programs are told if they ask, with a version after it. Without this it is yeoul's. Ends in a zero. */
 void yeoul_set_name(yeoul_terminal *terminal, const char *name);
+/* How many pixels a cell has. Programs ask for it to know how large a picture gets. */
+void yeoul_set_cell_size(yeoul_terminal *terminal, uint32_t width, uint32_t height);
 /* 19 colours 0xRRGGBB: 16 of the palette, foreground, background and cursor. */
 void yeoul_set_colors(yeoul_terminal *terminal, const uint32_t *rgb);
 

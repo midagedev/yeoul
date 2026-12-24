@@ -204,6 +204,11 @@ impl Host {
         self.term.set_cell_size(width, height);
     }
 
+    /// Tells programs how many pixels a cell has, and keeps what [`Host::set_pictures`] said about pictures.
+    pub fn set_cell_size(&mut self, width: u16, height: u16) {
+        self.set_pictures(self.pictures.0, width, height);
+    }
+
     /// Lists the pictures in view and in so many rows above and below it, from the back to the front, in `places`.
     pub fn read_pictures(&mut self, above: usize, below: usize) {
         let offset = self.offset() as isize;

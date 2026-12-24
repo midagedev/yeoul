@@ -132,7 +132,9 @@ pub extern "C" fn yeoul_abi_version() -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yeoul_new(cols: u32, rows: u32, scrollback: u32) -> *mut Terminal {
-    let host = Host::new(cols as usize, rows as usize, scrollback as usize);
+    let mut host = Host::new(cols as usize, rows as usize, scrollback as usize);
+    // Programs ask for it, and some wait for the answer.
+    host.set_name(concat!("yeoul ", env!("CARGO_PKG_VERSION")));
     Box::into_raw(Box::new(Terminal {
         host,
         boxes: Boxes::default(),
@@ -166,6 +168,16 @@ pub unsafe extern "C" fn yeoul_feed(terminal: *mut Terminal, bytes: *const u8, l
 pub unsafe extern "C" fn yeoul_set_name(terminal: *mut Terminal, text: *const c_char) {
     // SAFETY: the caller sees to it.
     unsafe { get(terminal).set_name(name(text)) }
+}
+
+/// # Safety
+///
+/// As for [`get`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yeoul_set_cell_size(terminal: *mut Terminal, width: u32, height: u32) {
+    let size = |pixels: u32| u16::try_from(pixels).unwrap_or(u16::MAX);
+    // SAFETY: the caller sees to it.
+    unsafe { get(terminal).set_cell_size(size(width), size(height)) }
 }
 
 /// # Safety
