@@ -21,6 +21,7 @@ fn without(&self, rows: &Range<u64>, cols: &Range<usize>, out: &mut Vec<Place>)
 
 pub(crate) struct Pictures
     ghost few: { length stored ≤ 1024 },
+    ghost fewer: { length places ≤ 1024 },
 
 fn forget(&mut self, at: usize)
     requires { at < length self.old.stored }

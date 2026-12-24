@@ -12,7 +12,7 @@ from std.List use List, [], ◌∷◌
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
 -- What `retain` leaves is not longer.
-retains_few : {State A : Type 0} (gives : State → RefValue A → Bool → State → Type 𝓁) (state : State) (list kept : List A)
+pub retains_few : {State A : Type 0} (gives : State → RefValue A → Bool → State → Type 𝓁) (state : State) (list kept : List A)
     → Retains gives state list kept → length kept ≤ length list
 retains_few _ _ [] kept is = grind_qf is.lower
 retains_few gives state (x ∷ rest) kept (true , next , later , _ , more , is) = grind_qf (retains_few gives next rest later more)

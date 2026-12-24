@@ -55,6 +55,8 @@ from Rattle.yeoul.crate.given use
     grid-impl-Grid-scroll_up-given,
     grid-impl-Grid-set_rows-given,
     grid-impl-Grid-trim_history-given,
+    image-impl-Pictures-push_down-given,
+    image-impl-Pictures-scroll-given,
     image-jpeg_size-given,
     inflate-dynamic-given,
     inflate-impl-Bits-take-given,
@@ -508,6 +510,17 @@ sixel-decode = record {
   loop-parts-measure = λ now. length now.text - now.parts.at;
   loop-line = λ now. length now.data ≡ now.width * now.height * 4;
   loop-dot = λ now. (now.dot-iterator.chunks.size ≡ 4) × (length now.dot-iterator.chunks.rest.old % 4 ≡ 0);
+}
+
+-- `self.old.places` is what the places are once the loop has given back all that it borrows.
+abbrev pub image-impl-Pictures-push_down {𝓁} : image-impl-Pictures-push_down-given {𝓁, _}
+image-impl-Pictures-push_down = record {
+  loop-place = λ now. length now.place-iterator.rest.new ≡ length now.place-iterator.rest.old → length now.self.old.places ≤ 1024;
+}
+
+abbrev pub image-impl-Pictures-scroll {𝓁} : image-impl-Pictures-scroll-given {𝓁, _}
+image-impl-Pictures-scroll = record {
+  loop-place = λ now. length now.place-iterator.rest.new ≡ length now.place-iterator.rest.old → length now.self.old.places ≤ 1024;
 }
 
 -- A segment can end after the data does, by at most its length. Then the next look at the data ends the loop.

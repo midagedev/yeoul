@@ -25,7 +25,6 @@ image@@self.stored.len() == MAX_IMAGES@@self.stored.len() > MAX_IMAGES
 image@@if at >= self.stored.len() {@@if at > self.stored.len() {
 image@@place.row.saturating_add(count as u64);@@place.row + count as u64;
 image@@place.row < row && row < place.end()@@place.row < row && row > place.row
-image@@let more = self.places.len() - MAX_PLACES;@@let more = MAX_PLACES - self.places.len();
 grid@@self.screen.insert(bottom - 1, line);@@self.screen.insert(bottom, line);
 grid@@if count < bottom - top - step {@@if count <= bottom - top - step {
 grid@@saturating_sub(up).min(rows - 1)@@saturating_sub(up)
@@ -142,3 +141,7 @@ row@@utf8::push(out, *ch);@@utf8::push(out, ' ');
 row@@&& *at == col@@&& *at != col
 row@@self.chars[end - 1] == ' ' {@@self.chars[end - 1] != '~' {
 packed@@line.push_bytes(&mut self.text);@@line.push_bytes(&mut self.text); self.text.push(b'x');
+# These show pictures in more places than a screen may have.
+image@@if places.len() <= MAX_PLACES {@@if places.len() <= MAX_PLACES + 1 {
+image@@places.split_off(places.len() - MAX_PLACES)@@places.split_off(places.len() - MAX_PLACES - 1)
+image@@self.set_places(parts);@@self.places = parts;

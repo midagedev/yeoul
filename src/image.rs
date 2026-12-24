@@ -4,6 +4,7 @@
 //! any work here. Only what moves a part of the screen has to say so.
 
 use std::fmt;
+use std::mem;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -306,20 +307,24 @@ impl Pictures {
             self.places
                 .retain(|it| it.key != place.key || it.placement != place.placement);
         }
-        self.places.push(place);
-        self.limit_places();
+        let mut places = mem::take(&mut self.places);
+        places.push(place);
+        self.set_places(places);
     }
 
-    fn limit_places(&mut self) {
-        if self.places.len() > MAX_PLACES {
-            let more = self.places.len() - MAX_PLACES;
-            let mut left = more;
-            self.remove(true, |_, _| {
-                let gone = left > 0;
-                left = left.saturating_sub(1);
-                gone
-            });
+    /// These are the places now, but for the oldest ones if there are too many. A picture that is shown nowhere else goes
+    /// with its place.
+    fn set_places(&mut self, mut places: Vec<Place>) {
+        if places.len() <= MAX_PLACES {
+            self.places = places;
+            return;
         }
+        let left = places.split_off(places.len() - MAX_PLACES);
+        self.stored.retain(|it| {
+            !places.iter().any(|place| place.key == it.key)
+                || left.iter().any(|place| place.key == it.key)
+        });
+        self.places = left;
     }
 
     /// Removes the places that `gone` says. A picture that is shown nowhere else goes with its place if the program has no
@@ -373,10 +378,9 @@ impl Pictures {
                 left.push(place.clone());
             }
         }
-        self.places = left;
+        self.set_places(left);
         // Without a number, nothing can show them again.
         self.remove_unseen(|it| it.id == 0 && Some(it.key) != new);
-        self.limit_places();
     }
 
     /// Cuts what is in cells and in rows on both sides of the edge before `row`.
@@ -397,8 +401,7 @@ impl Pictures {
                 parts.push(place.clone());
             }
         }
-        self.places = parts;
-        self.limit_places();
+        self.set_places(parts);
     }
 
     /// Rows are now `count` further from the first one, from `row` on.

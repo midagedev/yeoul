@@ -29,7 +29,7 @@ one here.
 | `link` | |
 | `base64` | `decode`: the output has at most 3 bytes for 4 of the input. |
 | `inflate` | `inflate`: the output has at most `most` bytes. Each block and symbol takes bits off the input, so reading ends. A `Code` has only symbols that its lengths have. |
-| `image` | `identify`: it is a file, and both sides are from 1 to 10,000. `Place::without`: every piece that is left is in the place that was cut. `Pictures`: each of its places has at most 1000 rows and columns, whatever cuts and moves it, and a screen never keeps more than 1024 pictures. |
+| `image` | `identify`: it is a file, and both sides are from 1 to 10,000. `Place::without`: every piece that is left is in the place that was cut. `Pictures`: each of its places has at most 1000 rows and columns, whatever cuts and moves it, and a screen never keeps more than 1024 pictures nor shows them in more than 1024 places. |
 | `term/graphics` | `load`: the pixels of a picture that kitty's protocol sends are exactly `width * height * 3` or `* 4` bytes, and at most `most`. `source`: a part is inside its picture and not empty. `Extent::cells`: from 1 to 1000. |
 | `sixel` | `decode`: a picture has exactly `width * height * 4` bytes, at most `most`, and no side is longer than 10,000. |
 
@@ -76,7 +76,7 @@ By how bad a mistake would be, what a proof costs, and what tests miss:
 2. What is unpacked from the scrollback is what was packed: between the bytes that it keeps, for which that is proved, and cells.
    Their text is proved on the way in, but not their styles, and neither on the way back.
 3. Wrapping loses no character and doubles none.
-4. That `Pictures` has at most 1024 places.
+4. The oldest places of pictures are those that go when there are too many, and a picture goes with its last place.
 
 ## Running it
 
