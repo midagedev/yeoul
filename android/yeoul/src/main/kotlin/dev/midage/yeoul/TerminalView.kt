@@ -28,6 +28,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.OverScroller
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Shows a [Terminal], and gives it what is typed. As many columns and rows as fit are in it.
@@ -43,6 +44,7 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
             field = value
             selection = null
             info = null
+            pictures.clear()
             if (value == null) return
             value.onChange = ::schedule
             value.setTheme(theme)
@@ -79,6 +81,7 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
     private var painter = fonts()
     private var info: Terminal.Info? = null
     private val row = Row()
+    private val pictures = Pictures()
 
     init {
         isFocusable = true
@@ -128,6 +131,7 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
         this.info = info
         if (before == null || info.paletteChanged) Native.palette(terminal.handle, painter.palette)
         Native.drawn(terminal.handle)
+        pictures.look(terminal)
         // The canvas is one of the GPU's, and records the whole view in any case.
         invalidate()
     }
@@ -138,6 +142,8 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
     }
 
     private fun fit() {
+        // Programs ask how many pixels a cell has, and how many cells a picture takes follows from it.
+        terminal?.let { Native.setPictures(it.handle, PICTURE_LIMIT, painter.width.roundToInt(), painter.height) }
         if (width == 0 || height == 0) return
         val cols = (width - paddingLeft - paddingRight) / painter.width
         val rows = (height - paddingTop - paddingBottom) / painter.height
@@ -151,11 +157,18 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
         val info = info ?: return
         canvas.drawColor(painter.opaque(painter.palette[257]))
         canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
+        pictures.draw(canvas, painter.width, painter.height, behind = true)
         for (at in 0 until info.rows) {
             if (!row.read(terminal, at, frame = true)) break
+            canvas.save()
+            canvas.translate(0f, (at * painter.height).toFloat())
             painter.draw(canvas, terminal, row)
+            canvas.restore()
+        }
+        pictures.draw(canvas, painter.width, painter.height, behind = false)
+        for (at in 0 until info.rows) {
             selected(at, info)?.let { painter.rect(canvas, it.first, it.last + 1, theme.selection or (0x8c shl 24)) }
-            if (at == info.cursorRow) {
+            if (at == info.cursorRow && row.read(terminal, at, frame = true)) {
                 if (draft.isNotEmpty()) painter.draft(canvas, draft, info.cursorCol) else if (info.cursorVisible) cursor(canvas, terminal, info)
             }
             canvas.translate(0f, painter.height.toFloat())

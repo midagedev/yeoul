@@ -93,6 +93,24 @@ FUNCTION(jintArray, box, jlong t, jint character, jint width, jint height, jint 
     return all;
 }
 
+FUNCTION(void, setPictures, jlong t, jint limit, jint width, jint height) {
+    yeoul_set_pictures(T(t), (uint32_t)limit, (uint32_t)width, (uint32_t)height);
+}
+/* 19 numbers for each place, in the order of the struct, with floats as their bits. Null if there is none. */
+_Static_assert(sizeof(yeoul_place) == 19 * sizeof(jint), "a place has 19 numbers");
+FUNCTION(jintArray, pictures, jlong t) {
+    const yeoul_place *places;
+    jsize count = (jsize)yeoul_pictures(T(t), &places) * 19;
+    if (count == 0) return NULL;
+    jintArray all = (*env)->NewIntArray(env, count);
+    if (all != NULL) (*env)->SetIntArrayRegion(env, all, 0, count, (const jint *)places);
+    return all;
+}
+FUNCTION(jbyteArray, picture, jlong t, jint number) {
+    yeoul_text data;
+    return yeoul_picture(T(t), (uint32_t)number, &data) ? copy_of(env, data) : NULL;
+}
+
 FUNCTION(jbyteArray, copy, jlong t, jint from_line, jint from_col, jint to_line, jint to_col, jboolean block) {
     yeoul_text text;
     yeoul_copy(T(t), from_line, (uint32_t)from_col, to_line, (uint32_t)to_col, block, &text);

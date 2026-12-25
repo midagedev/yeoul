@@ -13,6 +13,9 @@ internal const val WIDE = 1 shl 21
 internal const val CONTINUATION = 1 shl 22
 internal const val CLUSTER = 1 shl 23
 internal const val CHARACTER = 0x1fffff
+
+/** Kitty's: the engine has a part of a picture for a cell with this character. */
+private const val PLACEHOLDER = 0x10eeee
 private const val BOLD = 1
 private const val DIM = 2
 private const val ITALIC = 4
@@ -48,6 +51,9 @@ internal class Row {
         Native.row(terminal.handle, line, frame, cells, runs, clusters)
         return true
     }
+
+    /** The first one of the cell. */
+    fun character(col: Int) = if (cells[col] and CLUSTER != 0) text(col).codePointAt(0) else cells[col] and CHARACTER
 
     fun text(col: Int): String {
         val at = cells[col] and CHARACTER
@@ -150,6 +156,8 @@ internal class RowPainter(typeface: Typeface, size: Float, lineHeight: Float) {
                     col++
                 }
                 canvas.drawText(letters, 0, col - first, first * width, baseline, paint)
+            } else if (row.character(col) == PLACEHOLDER) {
+                col++
             } else if (value and CLUSTER != 0 || !box(canvas, terminal, value and CHARACTER, col, ink)) {
                 place(canvas, row.text(col), col, if (value and WIDE != 0) 2 else 1, paint)
                 col++

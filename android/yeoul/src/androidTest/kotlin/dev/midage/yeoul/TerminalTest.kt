@@ -128,6 +128,44 @@ class TerminalTest {
     }
 
     @Test
+    fun pictures() = onMain {
+        val (view, terminal) = view()
+        fun after(output: String): Bitmap {
+            terminal.write(output)
+            return picture(view)
+        }
+        // Two pixels, blue and green, over 2 columns and 2 rows, and a cell of text beside them.
+        var picture = after("\u001b[?25l\u001b[2;2H\u001b_Ga=T,f=24,s=2,v=1,c=2,r=2,C=1;AAD/AP8A\u001b\\\u001b[2;5H█")
+        save(picture, "pictures")
+        val cell = count(picture, view, 1, 4..4, 0xd8dbe2)
+        assertTrue(cell > 100)
+        for (rgb in listOf(0x0000ff, 0x00ff00)) {
+            assertTrue((1..2).sumOf { count(picture, view, it, 1..2, rgb) } > cell)
+            assertEquals(0, listOf(0, 3).sumOf { count(picture, view, it, 0..9, rgb) })
+        }
+        picture = after("\u001b_Ga=d\u001b\\")
+        assertEquals(0, (0..3).sumOf { count(picture, view, it, 0..9, 0x0000ff) })
+        // Behind text.
+        picture = after("\u001b[H\u001b[2J\u001b_Ga=T,z=-1,f=24,s=1,v=1,c=2,r=1,C=1;AAD/\u001b\\█")
+        assertTrue(count(picture, view, 0, 0..0, 0xd8dbe2) > cell * 0.8)
+        assertTrue(count(picture, view, 0, 1..1, 0x0000ff) > cell * 0.8)
+        // With characters as places, which nobody should see where the picture is transparent.
+        val placeholder = String(Character.toChars(0x10eeee))
+        picture = after("\u001bc\u001b[?25l\u001b_Ga=T,U=1,q=2,i=1,f=32,s=1,v=1,c=2,r=1;AAAAAA==\u001b\\\u001b[31m$placeholder\u0305\u0305$placeholder\u001b[m")
+        assertEquals(count(picture, view, 1, 0..3, 0x101214), count(picture, view, 0, 0..3, 0x101214))
+        // A file.
+        val png = java.io.ByteArrayOutputStream()
+        Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888).apply { eraseColor(0xffff0000.toInt()) }.compress(Bitmap.CompressFormat.PNG, 100, png)
+        val text = android.util.Base64.encodeToString(png.toByteArray(), android.util.Base64.NO_WRAP)
+        picture = after("\u001bc\u001b[?25l\u001b_Ga=T,f=100,c=2,r=1;$text\u001b\\")
+        assertTrue(count(picture, view, 0, 0..1, 0xff0000) > cell * 1.6)
+        take()
+        terminal.write("\u001b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\u001b\\")
+        assertEquals("\u001b_Gi=31;OK\u001b\\", take())
+        terminal.close()
+    }
+
+    @Test
     fun theScene() = onMain {
         val terminal = Terminal()
         val view = TerminalView(instrumentation.targetContext)
