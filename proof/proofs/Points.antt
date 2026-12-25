@@ -1,0 +1,334 @@
+-- The bits of the bytes of a character, and the number that they make.
+mod Points where
+
+from Prim.Native.Nat use bit_and, bit_or, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Text.Utf8 use IsScalar, encode
+from Rattle.yeoul.crate.proofs.Runs use each, each_is, one_run, printable_run, run_more
+from Rattle.yeoul.specs use Fitted, IsRun, Printable, Starts, from_table, width
+from Rattle.yeoul.types use width-WIDTHS
+from native.Bits use bit_and-div-two-pow, bit_and-le_right, bit_and-mod-two-pow, bit_and-two-pow-sub-one, bit_and-zero, mul-two-pow-bit_or, two-pow-pos
+from native.Bool use eqb, leb
+from native.List use drop, drop-drop, get_or, length, length-drop, length-take, length-take_of_le, lengths, replicate, take, take-add, take-take, take_left
+from native.Nat use div-div-eq-div-mul, div-one, min-eq_left, mod-add-div, mul-div_left, mul-mod_left, pow-add, zero-div
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+
+-- The bits of the bytes, put together as the code does it.
+pub two_bits : (a b : ℕ) → 194 ≤ a → a ≤ 223 → 128 ≤ b → b ≤ 191
+    → bit_or ((bit_and a 31 * 2 ^ 6) % 2 ^ 32) (bit_and b 63) ≡ (a - 192) * 64 + (b - 128)
+two_bits a b a_low a_high b_low b_high =
+    let one : (bit_and a 31 * 2 ^ 6) % 2 ^ 32 ≡ (a - 192) * 2 ^ 6 = omega (bit_and-two-pow-sub-one 5 a) in
+    let other : bit_and b 63 ≡ b - 128 = omega (bit_and-two-pow-sub-one 6 b) in
+    (λ i. bit_or (one i) (other i)) ∙ mul-two-pow-bit_or 6 (a - 192) (b - 128) omega
+
+pub three_bits : (a b c : ℕ) → 224 ≤ a → a ≤ 239 → 128 ≤ b → b ≤ 191 → 128 ≤ c → c ≤ 191
+    → bit_or (bit_or ((bit_and a 15 * 2 ^ 12) % 2 ^ 32) ((bit_and b 63 * 2 ^ 6) % 2 ^ 32)) (bit_and c 63)
+      ≡ ((a - 224) * 64 + (b - 128)) * 64 + (c - 128)
+three_bits a b c a_low a_high b_low b_high c_low c_high =
+    let one : (bit_and a 15 * 2 ^ 12) % 2 ^ 32 ≡ (a - 224) * 2 ^ 12 = omega (bit_and-two-pow-sub-one 4 a) in
+    let two : (bit_and b 63 * 2 ^ 6) % 2 ^ 32 ≡ (b - 128) * 2 ^ 6 = omega (bit_and-two-pow-sub-one 6 b) in
+    let last : bit_and c 63 ≡ c - 128 = omega (bit_and-two-pow-sub-one 6 c) in
+    let high : bit_or ((bit_and a 15 * 2 ^ 12) % 2 ^ 32) ((bit_and b 63 * 2 ^ 6) % 2 ^ 32) ≡ ((a - 224) * 64 + (b - 128)) * 2 ^ 6 =
+      (λ i. bit_or (one i) (two i)) ∙ mul-two-pow-bit_or 12 (a - 224) ((b - 128) * 2 ^ 6) omega ∙ omega in
+    (λ i. bit_or (high i) (last i)) ∙ mul-two-pow-bit_or 6 ((a - 224) * 64 + (b - 128)) (c - 128) omega
+
+pub four_bits : (a b c d : ℕ) → 240 ≤ a → a ≤ 244 → 128 ≤ b → b ≤ 191 → 128 ≤ c → c ≤ 191 → 128 ≤ d → d ≤ 191
+    → bit_or (bit_or (bit_or ((bit_and a 7 * 2 ^ 18) % 2 ^ 32) ((bit_and b 63 * 2 ^ 12) % 2 ^ 32)) ((bit_and c 63 * 2 ^ 6) % 2 ^ 32))
+        (bit_and d 63)
+      ≡ (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) * 64 + (d - 128)
+four_bits a b c d a_low a_high b_low b_high c_low c_high d_low d_high =
+    let one : (bit_and a 7 * 2 ^ 18) % 2 ^ 32 ≡ (a - 240) * 2 ^ 18 = omega (bit_and-two-pow-sub-one 3 a) in
+    let two : (bit_and b 63 * 2 ^ 12) % 2 ^ 32 ≡ (b - 128) * 2 ^ 12 = omega (bit_and-two-pow-sub-one 6 b) in
+    let three : (bit_and c 63 * 2 ^ 6) % 2 ^ 32 ≡ (c - 128) * 2 ^ 6 = omega (bit_and-two-pow-sub-one 6 c) in
+    let last : bit_and d 63 ≡ d - 128 = omega (bit_and-two-pow-sub-one 6 d) in
+    let high : bit_or ((bit_and a 7 * 2 ^ 18) % 2 ^ 32) ((bit_and b 63 * 2 ^ 12) % 2 ^ 32) ≡ ((a - 240) * 64 + (b - 128)) * 2 ^ 12 =
+      (λ i. bit_or (one i) (two i)) ∙ mul-two-pow-bit_or 18 (a - 240) ((b - 128) * 2 ^ 12) omega ∙ omega in
+    let higher : bit_or (bit_or ((bit_and a 7 * 2 ^ 18) % 2 ^ 32) ((bit_and b 63 * 2 ^ 12) % 2 ^ 32)) ((bit_and c 63 * 2 ^ 6) % 2 ^ 32)
+        ≡ (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) * 2 ^ 6 =
+      (λ i. bit_or (high i) (three i)) ∙ mul-two-pow-bit_or 12 ((a - 240) * 64 + (b - 128)) ((c - 128) * 2 ^ 6) omega ∙ omega in
+    (λ i. bit_or (higher i) (last i)) ∙ mul-two-pow-bit_or 6 (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) (d - 128) omega
+
+-- The bytes of the number that they make.
+pub of_two : (a b p : ℕ) → 194 ≤ a → a ≤ 223 → 128 ≤ b → b ≤ 191 → p ≡ (a - 192) * 64 + (b - 128) → encode p ≡ a ∷ b ∷ []
+of_two a b p a_low a_high b_low b_high is =
+    let first : 192 + p / 64 ≡ a = omega in
+    let second : 128 + p % 64 ≡ b = omega in
+    grind (first, second)
+
+pub of_three : (a b c p : ℕ) → 224 ≤ a → a ≤ 239 → 128 ≤ b → b ≤ 191 → 128 ≤ c → c ≤ 191 → 2048 ≤ p
+    → p ≡ ((a - 224) * 64 + (b - 128)) * 64 + (c - 128) → encode p ≡ a ∷ b ∷ c ∷ []
+of_three a b c p a_low a_high b_low b_high c_low c_high p_low is =
+    let first : 224 + p / 4096 ≡ a = omega in
+    let second : 128 + p / 64 % 64 ≡ b = omega in
+    let third : 128 + p % 64 ≡ c = omega in
+    grind (first, second, third)
+
+pub of_four : (a b c d p : ℕ) → 240 ≤ a → a ≤ 244 → 128 ≤ b → b ≤ 191 → 128 ≤ c → c ≤ 191 → 128 ≤ d → d ≤ 191 → 65536 ≤ p
+    → p ≡ (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) * 64 + (d - 128) → encode p ≡ a ∷ b ∷ c ∷ d ∷ []
+of_four a b c d p a_low a_high b_low b_high c_low c_high d_low d_high p_low is =
+    let first : 240 + p / 262144 ≡ a = omega in
+    let second : 128 + p / 4096 % 64 ≡ b = omega in
+    let third : 128 + p / 64 % 64 ≡ c = omega in
+    let fourth : 128 + p % 64 ≡ d = omega in
+    grind (first, second, third, fourth)
+
+pub starts : (text bytes : List ℕ) (p len : ℕ) → encode p ≡ bytes → len ≡ length bytes → text ≡ bytes ++ drop len text → Starts text p len
+starts text bytes p len is long whole = (long ∙ ap length (sym is), whole ∙ ap (λ it. it ++ drop len text) (sym is))
+
+-- ---- The same from eight bytes in one number, as `fit_any` has them
+
+split_and : (a r m k : ℕ) → a < 256 → m < 256 → bit_and (a + 256 * r) (m + 256 * k) ≡ bit_and a m + 256 * bit_and r k
+split_and a r m k small small' =
+    let whole = bit_and (a + 256 * r) (m + 256 * k) in
+    let al : (a + 256 * r) % 256 ≡ a = omega in
+    let ah : (a + 256 * r) / 256 ≡ r = omega in
+    let ml : (m + 256 * k) % 256 ≡ m = omega in
+    let mh : (m + 256 * k) / 256 ≡ k = omega in
+    let low : whole % 256 ≡ bit_and a m = bit_and-mod-two-pow 8 (a + 256 * r) (m + 256 * k) ∙ (λ i. bit_and (al i) (ml i)) in
+    let high : whole / 256 ≡ bit_and r k = bit_and-div-two-pow 8 (a + 256 * r) (m + 256 * k) ∙ (λ i. bit_and (ah i) (mh i)) in
+    omega (low, high)
+
+mask_is : (a r m k p q : ℕ) → a < 256 → m < 256 → p < 256 → bit_and (a + 256 * r) (m + 256 * k) ≡ p + 256 * q
+    → (bit_and a m ≡ p) × (bit_and r k ≡ q)
+mask_is a r m k p q small small' small'' is =
+    let both = sym (split_and a r m k small small') ∙ is in
+    let less = bit_and-le_right a m in
+    (omega (both, less) , omega (both, less))
+
+abbrev when : (mask is low high : ℕ) → ℕ → Bool
+when mask is low high n = cond (eqb (bit_and n mask) is) (leb low n && leb n high) true
+
+three_first : each 256 (when 240 224 224 239) ≡ true
+three_first = refl
+
+four_first : each 256 (when 248 240 240 247) ≡ true
+four_first = refl
+
+goes_on : each 256 (when 192 128 128 191) ≡ true
+goes_on = refl
+
+lies : (mask is low high n : ℕ) → each 256 (when mask is low high) ≡ true → n < 256 → bit_and n mask ≡ is → (low ≤ n) × (n ≤ high)
+lies mask is low high n all small has = let it = each_is 256 (when mask is low high) n all small in grind (it, has)
+
+abbrev pub Next : ℕ → Type 0
+Next b = (128 ≤ b) × (b ≤ 191)
+
+pub three_masked : (a b c r : ℕ) → a < 256 → b < 256 → c < 256 → bit_and (a + 256 * (b + 256 * (c + 256 * r))) 12632304 ≡ 8421600
+    → (224 ≤ a) × (a ≤ 239) × Next b × Next c
+three_masked a b c r sa sb sc is =
+    let one = mask_is a (b + 256 * (c + 256 * r)) 240 49344 224 32896 sa omega omega is in
+    let two = mask_is b (c + 256 * r) 192 192 128 128 sb omega omega one.1 in
+    let three = mask_is c r 192 0 128 0 sc omega omega two.1 in
+    let first = lies 240 224 224 239 a three_first sa one.0 in
+    (first.0 , first.1 , lies 192 128 128 191 b goes_on sb two.0 , lies 192 128 128 191 c goes_on sc three.0)
+
+pub four_masked : (a b c d r : ℕ) → a < 256 → b < 256 → c < 256 → d < 256
+    → bit_and (a + 256 * (b + 256 * (c + 256 * (d + 256 * r)))) 3233857784 ≡ 2155905264
+    → (240 ≤ a) × (a ≤ 247) × Next b × Next c × Next d
+four_masked a b c d r sa sb sc sd is =
+    let one = mask_is a (b + 256 * (c + 256 * (d + 256 * r))) 248 12632256 240 8421504 sa omega omega is in
+    let two = mask_is b (c + 256 * (d + 256 * r)) 192 49344 128 32896 sb omega omega one.1 in
+    let three = mask_is c (d + 256 * r) 192 192 128 128 sc omega omega two.1 in
+    let four = mask_is d r 192 0 128 0 sd omega omega three.1 in
+    let first = lies 248 240 240 247 a four_first sa one.0 in
+    (first.0 , first.1 , lies 192 128 128 191 b goes_on sb two.0 , lies 192 128 128 191 c goes_on sc three.0 , lies 192 128 128 191 d goes_on sd four.0)
+
+-- Six bits, where they are.
+field : (k n : ℕ) → bit_and n (63 * 2 ^ k) ≡ n / 2 ^ k % 64 * 2 ^ k
+field k n =
+    let it = bit_and n (63 * 2 ^ k) in
+    let low : it % 2 ^ k ≡ 0 = bit_and-mod-two-pow k n (63 * 2 ^ k) ∙ ap (bit_and (n % 2 ^ k)) (mul-mod_left 63 (2 ^ k)) ∙ bit_and-zero (n % 2 ^ k) in
+    let high : it / 2 ^ k ≡ n / 2 ^ k % 64 =
+      bit_and-div-two-pow k n (63 * 2 ^ k) ∙ ap (bit_and (n / 2 ^ k)) (mul-div_left 63 (two-pow-pos k)) ∙ bit_and-two-pow-sub-one 6 (n / 2 ^ k) in
+    sym (mod-add-div it (2 ^ k)) ∙ (λ i. low i + 2 ^ k * high i) ∙ grind
+
+pub three_point : (a b c r word : ℕ) → 224 ≤ a → a ≤ 239 → Next b → Next c → word ≡ a + 256 * (b + 256 * (c + 256 * r))
+    → bit_or (bit_or ((bit_and word 15 * 2 ^ 12) % 2 ^ 64) (bit_and (word / 2 ^ 2) 4032)) (bit_and (word / 2 ^ 16) 63)
+      ≡ ((a - 224) * 64 + (b - 128)) * 64 + (c - 128)
+three_point a b c r word a_low a_high nb nc is =
+    let one : (bit_and word 15 * 2 ^ 12) % 2 ^ 64 ≡ (a - 224) * 2 ^ 12 = omega (bit_and-two-pow-sub-one 4 word) in
+    let two : bit_and (word / 2 ^ 2) 4032 ≡ (b - 128) * 2 ^ 6 = field 6 (word / 2 ^ 2) ∙ omega in
+    let last : bit_and (word / 2 ^ 16) 63 ≡ c - 128 = bit_and-two-pow-sub-one 6 (word / 2 ^ 16) ∙ omega in
+    let high : bit_or ((bit_and word 15 * 2 ^ 12) % 2 ^ 64) (bit_and (word / 2 ^ 2) 4032) ≡ ((a - 224) * 64 + (b - 128)) * 2 ^ 6 =
+      (λ i. bit_or (one i) (two i)) ∙ mul-two-pow-bit_or 12 (a - 224) ((b - 128) * 2 ^ 6) omega ∙ omega in
+    (λ i. bit_or (high i) (last i)) ∙ mul-two-pow-bit_or 6 ((a - 224) * 64 + (b - 128)) (c - 128) omega
+
+pub four_point : (a b c d r word : ℕ) → 240 ≤ a → a ≤ 247 → Next b → Next c → Next d → word < 2 ^ 64
+    → word ≡ a + 256 * (b + 256 * (c + 256 * (d + 256 * r)))
+    → bit_or (bit_or (bit_or ((bit_and word 7 * 2 ^ 18) % 2 ^ 64) (bit_and ((word * 2 ^ 4) % 2 ^ 64) 258048)) (bit_and (word / 2 ^ 10) 4032))
+        (bit_and (word / 2 ^ 24) 63)
+      ≡ (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) * 64 + (d - 128)
+four_point a b c d r word a_low a_high nb nc nd small is =
+    let one : (bit_and word 7 * 2 ^ 18) % 2 ^ 64 ≡ (a - 240) * 2 ^ 18 = omega (bit_and-two-pow-sub-one 3 word) in
+    let two : bit_and ((word * 2 ^ 4) % 2 ^ 64) 258048 ≡ (b - 128) * 2 ^ 12 = field 12 ((word * 2 ^ 4) % 2 ^ 64) ∙ omega in
+    let three : bit_and (word / 2 ^ 10) 4032 ≡ (c - 128) * 2 ^ 6 = field 6 (word / 2 ^ 10) ∙ omega in
+    let last : bit_and (word / 2 ^ 24) 63 ≡ d - 128 = bit_and-two-pow-sub-one 6 (word / 2 ^ 24) ∙ omega in
+    let high : bit_or ((bit_and word 7 * 2 ^ 18) % 2 ^ 64) (bit_and ((word * 2 ^ 4) % 2 ^ 64) 258048) ≡ ((a - 240) * 64 + (b - 128)) * 2 ^ 12 =
+      (λ i. bit_or (one i) (two i)) ∙ mul-two-pow-bit_or 18 (a - 240) ((b - 128) * 2 ^ 12) omega ∙ omega in
+    let higher : bit_or (bit_or ((bit_and word 7 * 2 ^ 18) % 2 ^ 64) (bit_and ((word * 2 ^ 4) % 2 ^ 64) 258048)) (bit_and (word / 2 ^ 10) 4032)
+        ≡ (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) * 2 ^ 6 =
+      (λ i. bit_or (high i) (three i)) ∙ mul-two-pow-bit_or 12 ((a - 240) * 64 + (b - 128)) ((c - 128) * 2 ^ 6) omega ∙ omega in
+    (λ i. bit_or (higher i) (last i)) ∙ mul-two-pow-bit_or 6 (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) (d - 128) omega
+
+-- ---- What the table of the widths has
+
+-- None of the 32 parts of a number is 3.
+abbrev none_three : (count n : ℕ) → Bool
+none_three zero _ = true
+none_three (suc count) n = leb (n % 4) 2 && none_three count (n / 4)
+
+none_three_is : (count n at : ℕ) → none_three count n ≡ true → at < count → n / 2 ^ (at * 2) % 4 ≤ 2
+none_three_is zero n at fine small = absurd omega
+none_three_is (suc count) n zero fine small = grind (div-one n)
+none_three_is (suc count) n (suc at) fine small =
+    let more : suc at * 2 ≡ 2 + at * 2 = omega in
+    let same : n / 2 ^ (suc at * 2) ≡ n / 4 / 2 ^ (at * 2) =
+      ap (λ e. n / 2 ^ e) more ∙ ap (λ m. n / m) (pow-add 2 2 (at * 2)) ∙ sym (div-div-eq-div-mul n 4 (2 ^ (at * 2))) in
+    let rest : none_three count (n / 4) ≡ true = grind in
+    omega (none_three_is count (n / 4) at rest omega, same)
+
+abbrev all_are : (ℕ → Bool) → List ℕ → Bool
+all_are test [] = true
+all_are test (n ∷ rest) = test n && all_are test rest
+
+got_one : (test : ℕ → Bool) (all : List ℕ) (at : ℕ) → test 0 ≡ true → all_are test all ≡ true → test (get_or all at 0) ≡ true
+got_one test [] at zero_is fine = zero_is
+got_one test (n ∷ rest) zero zero_is fine = grind
+got_one test (n ∷ rest) (suc at) zero_is fine = let later : all_are test rest ≡ true = grind in got_one test rest at zero_is later
+
+widths_fine : all_are (none_three 32) width-WIDTHS ≡ true
+unfolding width-WIDTHS
+widths_fine = refl
+
+surrogates : take 64 (drop 1728 width-WIDTHS) ≡ replicate 64 0
+unfolding width-WIDTHS replicate
+surrogates = refl
+
+pub table_most : (point : ℕ) → from_table point ≤ 2
+unfolding from_table
+table_most point = none_three_is 32 (get_or width-WIDTHS (point / 32) 0) (point % 32) (got_one (none_three 32) width-WIDTHS (point / 32) refl widths_fine) omega
+
+after_drop : (all : List ℕ) (from at : ℕ) → get_or (drop from all) at 0 ≡ get_or all (from + at) 0
+after_drop all zero at = ap (λ n. get_or all n 0) (let same : at ≡ 0 + at = omega in same)
+after_drop [] (suc from) at = refl
+after_drop (n ∷ all) (suc from) at =
+    let more : suc (from + at) ≡ suc from + at = omega in after_drop all from at ∙ ap (λ m. get_or (n ∷ all) m 0) more
+
+in_take : (all : List ℕ) (count at : ℕ) → at < count → get_or (take count all) at 0 ≡ get_or all at 0
+in_take all zero at less = absurd omega
+in_take [] (suc count) at less = refl
+in_take (n ∷ all) (suc count) zero less = refl
+in_take (n ∷ all) (suc count) (suc at) less = in_take all count at omega
+
+of_none : (count at : ℕ) → let none : ℕ = 0 in get_or (replicate count none) at 0 ≡ none
+unfolding replicate
+of_none zero at = refl
+of_none (suc count) zero = refl
+of_none (suc count) (suc at) = of_none count at
+
+pub table_surrogate : (point : ℕ) → 55296 ≤ point → point < 57344 → from_table point ≡ 0
+unfolding from_table
+table_surrogate point least less =
+    let none : get_or width-WIDTHS (point / 32) 0 ≡ 0 =
+      let at = point / 32 - 1728 in
+      let where_it_is : 1728 + at ≡ point / 32 = omega in
+      ap (λ n. get_or width-WIDTHS n 0) (sym where_it_is) ∙ sym (after_drop width-WIDTHS 1728 at)
+        ∙ sym (in_take (drop 1728 width-WIDTHS) 64 at omega) ∙ ap (λ it. get_or it at 0) surrogates ∙ of_none 64 at in
+    grind (none, zero-div (2 ^ (point % 32 * 2)))
+
+pub width_most : (c : ℕ) → width c ≤ 2
+unfolding width
+width_most c = grind (table_most c)
+
+pub width_table : (c : ℕ) → 768 ≤ c → c < 131072 → width c ≡ from_table c
+unfolding width
+width_table c least less = grind
+
+-- ---- One character more
+
+taken : (bytes : List ℕ) (m n : ℕ) → take (m + n) bytes ≡ take m bytes ++ take n (drop m bytes)
+taken bytes m n = take-add m n bytes
+
+pub fits_more : (bytes rest rest' : List ℕ) (room left len cols left' : ℕ) → Fitted bytes rest room left → len ≤ length rest → cols ≤ left
+    → IsRun (take len rest) cols → rest' ≡ drop len rest → left' ≡ left - cols → Fitted bytes rest' room left'
+fits_more bytes rest rest' room left len cols left' (shorter , less , is , run) in_it enough more is' left_is =
+    let before = length bytes - length rest in
+    let long : length rest' ≡ length rest - len = ap length is' ∙ length-drop len rest in
+    let behind : before + len ≡ length bytes - length rest' = omega (long, in_it, shorter) in
+    let sum : (room - left) + cols ≡ room - left' = omega (left_is, enough, less) in
+    let text : take before bytes ++ take len rest ≡ take (length bytes - length rest') bytes =
+      (λ i. take before bytes ++ take len (is i)) ∙ sym (taken bytes before len) ∙ ap (λ n. take n bytes) behind in
+    (omega (long, shorter) , omega (left_is, less)
+    , is' ∙ ap (drop len) is ∙ drop-drop len before bytes ∙ ap (λ n. drop n bytes) behind
+    , transport (λ i. IsRun (text i) (sum i)) (run_more (take before bytes) (take len rest) (room - left) cols run more))
+
+pub character_run : (text : List ℕ) (c len : ℕ) → IsScalar c → 1 ≤ width c → Starts text c len → IsRun (take len text) (width c)
+character_run text c len scalar least (long , is) =
+    let taken_is : encode c ≡ take len text = sym (take_left (encode c) (drop len text)) ∙ (λ i. take (sym long i) (sym is i)) in
+    transport (λ i. IsRun (taken_is i) (width c)) (one_run c scalar least)
+
+not_surrogate : (point cols : ℕ) → point < 65536 → cols ≡ from_table point → 1 ≤ cols → IsScalar point
+not_surrogate point cols small from some = go (cases point)
+  where
+    cases : (p : ℕ) → (p < 55296) ⊎ ((55296 ≤ p × p < 57344) ⊎ (57344 ≤ p))
+    cases p = grind
+    go : (point < 55296) ⊎ ((55296 ≤ point × point < 57344) ⊎ (57344 ≤ point)) → IsScalar point
+    go (inl low) = inl low
+    go (inr (inl (least , most))) = absurd (omega (table_surrogate point least most, from, some))
+    go (inr (inr high)) = inr (high , omega (small))
+
+-- Three bytes, as `fit_any` reads them from eight.
+pub three_run : (a b c r word cols : ℕ) (rest : List ℕ) → a < 256 → b < 256 → c < 256 → word ≡ a + 256 * (b + 256 * (c + 256 * r))
+    → bit_and word 12632304 ≡ 8421600
+    → let point = bit_or (bit_or ((bit_and word 15 * 2 ^ 12) % 2 ^ 64) (bit_and (word / 2 ^ 2) 4032)) (bit_and (word / 2 ^ 16) 63) in
+      2048 ≤ point → cols ≡ from_table (point % 2 ^ 32) → 1 ≤ cols → IsRun (take 3 (a ∷ b ∷ c ∷ rest)) cols
+three_run a b c r word cols rest sa sb sc is masked long table some =
+    let point = bit_or (bit_or ((bit_and word 15 * 2 ^ 12) % 2 ^ 64) (bit_and (word / 2 ^ 2) 4032)) (bit_and (word / 2 ^ 16) 63) in
+    let ranges = three_masked a b c r sa sb sc (ap (λ n. bit_and n 12632304) (sym is) ∙ masked) in
+    let (a_low , a_high , nb , nc) = ranges in
+    let point_is : point ≡ ((a - 224) * 64 + (b - 128)) * 64 + (c - 128) = three_point a b c r word a_low a_high nb nc is in
+    let small : point < 65536 = omega (point_is, a_low, a_high, nb, nc) in
+    let same : point % 2 ^ 32 ≡ point = omega (small) in
+    let bytes : encode point ≡ a ∷ b ∷ c ∷ [] = of_three a b c point a_low a_high nb.0 nb.1 nc.0 nc.1 long point_is in
+    let from : cols ≡ from_table point = table ∙ ap from_table same in
+    let columns_are : width point ≡ cols = width_table point (omega (long)) (omega (small)) ∙ sym from in
+    let scalar : IsScalar point = not_surrogate point cols small from some in
+    transport (λ i. IsRun (bytes i) (columns_are i)) (one_run point scalar (omega (columns_are, some)))
+
+pub four_run : (a b c d r word cols : ℕ) (rest : List ℕ) → a < 256 → b < 256 → c < 256 → d < 256 → word < 2 ^ 64
+    → word ≡ a + 256 * (b + 256 * (c + 256 * (d + 256 * r))) → bit_and word 3233857784 ≡ 2155905264
+    → let point = bit_or (bit_or (bit_or ((bit_and word 7 * 2 ^ 18) % 2 ^ 64) (bit_and ((word * 2 ^ 4) % 2 ^ 64) 258048))
+          (bit_and (word / 2 ^ 10) 4032)) (bit_and (word / 2 ^ 24) 63) in
+      126976 ≤ point → point < 131072 → cols ≡ from_table (point % 2 ^ 32) → 1 ≤ cols → IsRun (take 4 (a ∷ b ∷ c ∷ d ∷ rest)) cols
+four_run a b c d r word cols rest sa sb sc sd less is masked long small table some =
+    let point = bit_or (bit_or (bit_or ((bit_and word 7 * 2 ^ 18) % 2 ^ 64) (bit_and ((word * 2 ^ 4) % 2 ^ 64) 258048))
+          (bit_and (word / 2 ^ 10) 4032)) (bit_and (word / 2 ^ 24) 63) in
+    let ranges = four_masked a b c d r sa sb sc sd (ap (λ n. bit_and n 3233857784) (sym is) ∙ masked) in
+    let (a_low , a_high , nb , nc , nd) = ranges in
+    let point_is : point ≡ (((a - 240) * 64 + (b - 128)) * 64 + (c - 128)) * 64 + (d - 128) = four_point a b c d r word a_low a_high nb nc nd less is in
+    let a_most : a ≤ 244 = omega (point_is, small, a_low) in
+    let same : point % 2 ^ 32 ≡ point = omega (small) in
+    let bytes : encode point ≡ a ∷ b ∷ c ∷ d ∷ [] = of_four a b c d point a_low a_most nb.0 nb.1 nc.0 nc.1 nd.0 nd.1 (omega (long)) point_is in
+    let from : cols ≡ from_table point = table ∙ ap from_table same in
+    let columns_are : width point ≡ cols = width_table point (omega (long)) small ∙ sym from in
+    transport (λ i. IsRun (bytes i) (columns_are i))
+      (one_run point (inr (omega (long) , omega (small))) (omega (columns_are, some)))
+
+pub part_of : (count most : ℕ) (text : List ℕ) → count ≤ length (take most text) → take count (take most text) ≡ take count text
+part_of count most text in_it =
+    let less : min count most ≡ count = min-eq_left (omega (in_it, length-take most text)) in
+    take-take count most text ∙ ap (λ n. take n text) less
+
+pub ascii_fits : (text : List ℕ) (len : ℕ) → len ≤ length text → Printable (take len text) → IsRun (take len text) len
+ascii_fits text len in_it are = transport (λ i. IsRun (take len text) (length-take_of_le len text in_it i)) (printable_run (take len text) are)
+
+pub fits_first : (bytes rest : List ℕ) (room left ascii : ℕ) → ascii ≤ length bytes → ascii ≤ room → Printable (take ascii bytes)
+    → rest ≡ drop ascii bytes → left ≡ room - ascii → Fitted bytes rest room left
+fits_first bytes rest room left ascii in_it enough are is left_is =
+    let long : length rest ≡ length bytes - ascii = ap length is ∙ length-drop ascii bytes in
+    let same : ascii ≡ length bytes - length rest = omega (long, in_it) in
+    let sum : ascii ≡ room - left = omega (left_is, enough) in
+    (omega (long) , omega (left_is) , is ∙ ap (λ n. drop n bytes) same
+    , transport (λ i. IsRun (take (same i) bytes) (sum i)) (ascii_fits bytes ascii in_it are))

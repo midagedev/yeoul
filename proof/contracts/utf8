@@ -1,5 +1,12 @@
 pub(crate) fn ascii_run(bytes: &[u8]) -> usize
     ensures { result ≤ length bytes.now }
+    ensures printable { specs.Printable (take result bytes.now) }
+
+fn not_printable(word: u64) -> u64
+    ensures {
+        (bytes : List ℕ) (count : ℕ) → specs.little_endian 8 word ≡ bytes → count ≤ 8 → result % 2 ^ (8 * count) ≡ 0
+            → specs.Printable (take count bytes)
+    }
 
 pub(crate) fn decode(bytes: &[u8]) -> Option<(char, usize)>
     ensures { elim result [ None ↦ ⊤ | Some pair ↦ (1 ≤ pair.1) × (pair.1 ≤ 4) × (pair.1 ≤ length bytes.now) ] }
@@ -8,10 +15,13 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<(char, usize)>
 
 pub(crate) fn fit(bytes: &[u8], room: usize) -> (usize, usize)
     ensures { (result.0 ≤ length bytes.now) × (result.1 ≤ room) }
+    ensures run { specs.IsRun (take result.0 bytes.now) result.1 }
 
 fn fit_any(bytes: &[u8], room: usize, ascii: usize) -> (usize, usize)
     requires { (ascii ≤ length bytes.now) × (ascii ≤ room) }
+    requires printable { specs.Printable (take ascii bytes.now) }
     ensures { (result.0 ≤ length bytes.now) × (result.1 ≤ room) }
+    ensures run { specs.IsRun (take result.0 bytes.now) result.1 }
 
 pub(crate) fn is_common(bytes: &[u8]) -> bool
     ensures { result ≡ true → 3 ≤ length bytes.now }

@@ -160,5 +160,5 @@ fn clamp(cursor: &mut Cursor, cols: usize, rows: usize)
     ensures { specs.Inside cols rows cursor.new }
 
 pub(crate) fn fill(&mut self, ch: char)
-    requires { specs.Whole self.old }
+    requires { specs.Whole self.old × (specs.width ch ≡ 2 → ⊥) }
     ensures { specs.Whole self.new × specs.Still self }

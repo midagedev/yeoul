@@ -1,0 +1,158 @@
+-- What `utf8::ascii_run` and `utf8::fit` take: whole characters, none of them a mark or a control, and the columns that these need.
+from RattleGenerated.Prelude use ThisTarget
+mod Fits {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Numbers.Bits use little_endian
+from Rattle.core.specs.Text.Utf8 use IsScalar
+from Rattle.yeoul.crate.proofs.Points use ascii_fits, character_run, fits_first, fits_more, four_run, part_of, three_run
+from Rattle.yeoul.crate.proofs.Runs use as_marked, bytes_are, eight_first, goes_first, goes_on_by, goes_with, marked, printable_bytes, printable_one, whole_bytes
+from Rattle.yeoul.specs use IsRun, Printable, Starts, from_table
+from native.List use drop, length, lengths, take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+pub utf8-not_printable-returns : needs.utf8-not_printable-returns-goal
+utf8-not_printable-returns known bytes count is few none =
+    let word = known.args.word in
+    let same : marked 8 word % 2 ^ (8 * count) ≡ 0 = ap (λ n. n % 2 ^ (8 * count)) (as_marked word) ∙ ap (λ n. n % 2 ^ (8 * count))
+          (λ i. bit_and (bit_or (bit_or word (sym known.wrapping_add.ensures.value i)) (sym known.wrapping_sub.ensures.value i)) 9259542123273814144) ∙ none in
+    transport (λ i. Printable (take count (is i))) (printable_bytes count 8 word few same)
+
+pub utf8-ascii_run-loop-rest-init : needs.utf8-ascii_run-loop-rest-init-goal
+utf8-ascii_run-loop-rest-init known = goes_first known.args.bytes.now
+
+pub utf8-ascii_run-returns-then-others-ne0-clause-printable : needs.utf8-ascii_run-returns-then-others-ne0-clause-printable-goal
+utf8-ascii_run-returns-then-others-ne0-clause-printable known =
+    let rest = known.loop-rest.rest.now in
+    let eight = eight_first known.element-rest.value known.element-rest-2.value known.element-rest-3.value known.element-rest-4.value known.element-rest-5.value known.element-rest-6.value known.element-rest-7.value known.element-rest-8.value rest
+          known.element-rest.starts known.element-rest-2.starts known.element-rest-3.starts known.element-rest-4.starts known.element-rest-5.starts known.element-rest-6.starts known.element-rest-7.starts known.element-rest-8.starts in
+    let zeros = known.trailing_zeros.result in
+    let some = known.trailing_zeros.ensures.value.below_one grind in
+    let few : zeros / 8 ≤ 8 = omega (some.0) in
+    let are : Printable (take (zeros / 8) (little_endian 8 known.from_le_bytes.result)) =
+      known.not_printable-others.ensures.value (little_endian 8 known.from_le_bytes.result) (zeros / 8) refl few
+        (whole_bytes known.not_printable-others.result zeros known.trailing_zeros.ensures.value.zeros) in
+    let same : take (zeros / 8) (little_endian 8 known.from_le_bytes.result) ≡ take (zeros / 8) rest =
+      sym (bytes_are known.element-rest.value known.element-rest-2.value known.element-rest-3.value known.element-rest-4.value known.element-rest-5.value known.element-rest-6.value known.element-rest-7.value known.element-rest-8.value known.from_le_bytes.result (drop 8 rest)
+        known.from_le_bytes.ensures.value.1 (zeros / 8) few) ∙ ap (take (zeros / 8)) (sym eight) in
+    let at : length known.args.bytes.now - length rest + zeros / 8 ≡ known.len.result - known.len-then-others-ne0.result + zeros / 8 = grind in
+    transport (λ i. Printable (take (at i) known.args.bytes.now))
+      (goes_with known.args.bytes.now rest (zeros / 8) known.loop-rest.invariant (transport (λ i. Printable (same i)) are))
+
+pub utf8-ascii_run-loop-rest-preserved : needs.utf8-ascii_run-loop-rest-preserved-goal
+utf8-ascii_run-loop-rest-preserved known =
+    let rest = known.loop-rest.rest.now in
+    let eight = eight_first known.element-rest.value known.element-rest-2.value known.element-rest-3.value known.element-rest-4.value known.element-rest-5.value known.element-rest-6.value known.element-rest-7.value known.element-rest-8.value rest
+          known.element-rest.starts known.element-rest-2.starts known.element-rest-3.starts known.element-rest-4.starts known.element-rest-5.starts known.element-rest-6.starts known.element-rest-7.starts known.element-rest-8.starts in
+    let are : Printable (take 8 (little_endian 8 known.from_le_bytes.result)) =
+      known.not_printable-others.ensures.value (little_endian 8 known.from_le_bytes.result) 8 refl omega
+        (ap (λ n. n % 2 ^ 64) known.if-others-ne0.is) in
+    let same : take 8 (little_endian 8 known.from_le_bytes.result) ≡ take 8 rest =
+      sym (bytes_are known.element-rest.value known.element-rest-2.value known.element-rest-3.value known.element-rest-4.value known.element-rest-5.value known.element-rest-6.value known.element-rest-7.value known.element-rest-8.value known.from_le_bytes.result (drop 8 rest)
+        known.from_le_bytes.ensures.value.1 8 omega) ∙ ap (take 8) (sym eight) in
+    goes_on_by known.args.bytes.now rest known.middle-more.result.now 8 known.loop-rest.invariant known.if-len-ge8.is
+      (transport (λ i. Printable (same i)) are) (sym known.middle-more.ensures.rest)
+
+pub utf8-ascii_run-loop-rest-2-preserved : needs.utf8-ascii_run-loop-rest-2-preserved-goal
+utf8-ascii_run-loop-rest-2-preserved known =
+    let rest = known.loop-rest-2.rest.now in
+    let one = printable_one known.element-rest.value (drop 1 rest) known.if-rest-ge32.is known.if-rest-le126.is in
+    goes_on_by known.args.bytes.now rest known.middle-more-then-rest-le126.result.now 1 known.loop-rest-2.invariant known.if-len-ge1.is
+      (transport (λ i. Printable (take 1 (sym known.element-rest.starts i))) one) (sym known.middle-more-then-rest-le126.ensures.rest)
+
+pub utf8-fit-fit_any-requires-clause-printable : needs.utf8-fit-fit_any-requires-clause-printable-goal
+utf8-fit-fit_any-requires-clause-printable known =
+    let run = known.ascii_run-run.result in
+    let text = known.checked_subslice.ensures.picks in
+    let printable : Printable (take run (take known.min.result known.args.bytes.now)) =
+      transport (λ i. Printable (take run (text i))) known.ascii_run-run.ensures.printable in
+    let in_it : run ≤ length (take known.min.result known.args.bytes.now) = grind in
+    transport (λ i. Printable (part_of run known.min.result known.args.bytes.now in_it i)) printable
+
+pub utf8-fit-returns-clause-run : needs.utf8-fit-returns-clause-run-goal
+utf8-fit-returns-clause-run known =
+    let run = known.ascii_run-run.result in
+    let bytes = known.args.bytes.now in
+    let text = known.checked_subslice.ensures.picks in
+    let printable : Printable (take run (take known.min.result bytes)) =
+      transport (λ i. Printable (take run (text i))) known.ascii_run-run.ensures.printable in
+    let in_it : run ≤ length (take known.min.result bytes) = grind in
+    let all : run ≤ length bytes = grind (lengths) in
+    elim known.after-if-run-len.branch [
+    | inl way ↦ transport (λ i. IsRun (take ((sym way.value-is i).0) bytes) ((sym way.value-is i).1)) way.fit_any.ensures.run
+    | inr way ↦ transport (λ i. IsRun (take ((sym way.value-is i).0) bytes) ((sym way.value-is i).1))
+        (ascii_fits bytes run all (transport (λ i. Printable (part_of run known.min.result bytes in_it i)) printable))
+    ]
+
+pub utf8-fit_any-loop-rest-init : needs.utf8-fit_any-loop-rest-init-goal
+utf8-fit_any-loop-rest-init known =
+    fits_first known.args.bytes.now _ known.args.room known.left.result known.args.ascii grind grind known.requires.printable
+      known.checked_subslice-rest.ensures.picks grind
+
+pub utf8-fit_any-loop-rest-preserved : needs.utf8-fit_any-loop-rest-preserved-goal
+utf8-fit_any-loop-rest-preserved known =
+    let rest = known.loop-rest.rest.now in
+    let eight = eight_first known.element-rest.value known.element-rest-2.value known.element-rest-3.value known.element-rest-4.value known.element-rest-5.value known.element-rest-6.value known.element-rest-7.value known.element-rest-8.value rest
+          known.element-rest.starts known.element-rest-2.starts known.element-rest-3.starts known.element-rest-4.starts known.element-rest-5.starts known.element-rest-6.starts known.element-rest-7.starts known.element-rest-8.starts in
+    let run : IsRun (take 3 rest) known.table_width-width.result = transport (λ i. IsRun (take 3 (sym eight i)) known.table_width-width.result)
+      (three_run known.element-rest.value known.element-rest-2.value known.element-rest-3.value (known.element-rest-4.value + 256 * (known.element-rest-5.value + 256 * (known.element-rest-6.value + 256 * (known.element-rest-7.value + 256 * (known.element-rest-8.value + 256 * (0))))))
+        known.from_le_bytes-word.result known.table_width-width.result (known.element-rest-4.value ∷ known.element-rest-5.value ∷ known.element-rest-6.value ∷ known.element-rest-7.value ∷ known.element-rest-8.value ∷ drop 8 rest)
+        known.ranges-a.a known.ranges-b.b known.ranges-c.c known.from_le_bytes-word.ensures.value.0 known.if-word-eq8421600.is
+        (transport (λ i. 2048 ≤ known.point.is i) known.if-point-lt2048.is) (known.table_width-width.ensures.value.1 ∙ ap (λ p. from_table (p % 2 ^ 32)) known.point.is)
+        grind) in
+    fits_more known.args.bytes.now rest known.checked_subslice-rest-then-word-eq8421600.result.now known.args.room known.loop-rest.left 3
+      known.table_width-width.result known.left-2.result known.loop-rest.invariant (omega (known.if-len-ge8.is)) known.if-width-left.is run
+      known.checked_subslice-rest-then-word-eq8421600.ensures.picks known.left-2.is
+
+pub utf8-fit_any-loop-rest-preserved-2 : needs.utf8-fit_any-loop-rest-preserved-2-goal
+utf8-fit_any-loop-rest-preserved-2 known =
+    let rest = known.loop-rest.rest.now in
+    let eight = eight_first known.element-rest.value known.element-rest-2.value known.element-rest-3.value known.element-rest-4.value known.element-rest-5.value known.element-rest-6.value known.element-rest-7.value known.element-rest-8.value rest
+          known.element-rest.starts known.element-rest-2.starts known.element-rest-3.starts known.element-rest-4.starts known.element-rest-5.starts known.element-rest-6.starts known.element-rest-7.starts known.element-rest-8.starts in
+    let within : (126976 ≤ known.point.result) × (known.point.result < 131072) = elim known.matches!after-if-point-ge126976.branch [
+      | inl way ↦ (way.matches!if-point-ge126976.is , way.matches!if-point-lt131072-then-point-ge126976.is)
+      | inr way ↦ absurd (grind (way.value-is, known.if-matches.is))
+      ] in
+    let run : IsRun (take 4 rest) known.table_width-width-then-matches.result =
+      transport (λ i. IsRun (take 4 (sym eight i)) known.table_width-width-then-matches.result)
+      (four_run known.element-rest.value known.element-rest-2.value known.element-rest-3.value known.element-rest-4.value (known.element-rest-5.value + 256 * (known.element-rest-6.value + 256 * (known.element-rest-7.value + 256 * (known.element-rest-8.value + 256 * (0)))))
+        known.from_le_bytes-word.result known.table_width-width-then-matches.result (known.element-rest-5.value ∷ known.element-rest-6.value ∷ known.element-rest-7.value ∷ known.element-rest-8.value ∷ drop 8 rest)
+        known.ranges-a.a known.ranges-b.b known.ranges-c.c known.ranges-d.d known.from_le_bytes-word.range known.from_le_bytes-word.ensures.value.0
+        known.if-word-eq2155905264.is (transport (λ i. 126976 ≤ known.point.is i) within.0) (transport (λ i. known.point.is i < 131072) within.1)
+        (known.table_width-width-then-matches.ensures.value.1 ∙ ap (λ p. from_table (p % 2 ^ 32)) known.point.is) grind) in
+    fits_more known.args.bytes.now rest known.checked_subslice-rest-then-matches.result.now known.args.room known.loop-rest.left 4
+      known.table_width-width-then-matches.result known.left-2.result known.loop-rest.invariant (omega (known.if-len-ge8.is)) known.if-width-left-else-width-eq0.is run
+      known.checked_subslice-rest-then-matches.ensures.picks known.left-2.is
+
+pub utf8-fit_any-loop-rest-preserved-3 : needs.utf8-fit_any-loop-rest-preserved-3-goal
+utf8-fit_any-loop-rest-preserved-3 known =
+    let rest = known.loop-rest.rest.now in
+    let count = known.ascii_run-run.result in
+    let text = known.checked_subslice.ensures.picks in
+    let printable : Printable (take count (take known.min.result rest)) =
+      transport (λ i. Printable (take count (text i))) known.ascii_run-run.ensures.printable in
+    let in_it : count ≤ length (take known.min.result rest) = grind in
+    let all : count ≤ length rest = grind (lengths) in
+    let run : IsRun (take count rest) count = ascii_fits rest count all (transport (λ i. Printable (part_of count known.min.result rest in_it i)) printable) in
+    fits_more known.args.bytes.now rest known.checked_subslice-rest-then-word-eq0.result.now known.args.room known.loop-rest.left count
+      count known.left-2.result known.loop-rest.invariant all known.sub-left-then-word-eq0.passed run
+      known.checked_subslice-rest-then-word-eq0.ensures.picks known.left-2.is
+
+pub utf8-fit_any-loop-rest-preserved-4 : needs.utf8-fit_any-loop-rest-preserved-4-goal
+utf8-fit_any-loop-rest-preserved-4 known =
+    let rest = known.loop-rest.rest.now in
+    let ch = known.in-Some.field-0.0 in
+    let len = known.in-Some.field-0.1 in
+    let starts : Starts rest ch len = grind (known.decode-ch.ensures.spelled, known.in-Some.is) in
+    let all : len ≤ length rest = grind (known.decode-ch.ensures.value, known.in-Some.is) in
+    let scalar : IsScalar ch = grind (known.ranges-ch.ch-is_char) in
+    let run : IsRun (take len rest) known.char_width-width.result =
+      transport (λ i. IsRun (take len rest) (sym known.char_width-width.ensures.is i))
+        (character_run rest ch len scalar (omega (known.char_width-width.ensures.is, known.if-width-eq0-2.is)) starts) in
+    fits_more known.args.bytes.now rest known.checked_subslice-rest-2.result.now known.args.room known.loop-rest.left len
+      known.char_width-width.result known.left-2.result known.loop-rest.invariant all known.if-width-left-else-width-eq0-2.is run
+      known.checked_subslice-rest-2.ensures.picks known.left-2.is

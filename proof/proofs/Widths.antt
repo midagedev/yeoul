@@ -5,6 +5,7 @@ mod Widths {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from RattleLanguage.Target use address_space
 from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.crate.proofs.Points use table_most
 from Rattle.yeoul.specs use Before, Behind, Started, from_table, in_order, width, within
 from Rattle.yeoul.types use width-WIDTHS
 from native.Bits use bit_and-two-pow-sub-one
@@ -212,7 +213,8 @@ width-table_width-returns known =
     let small : bits % 4 < 4 = mod-lt bits omega in
     let wide : 4 ≤ address_space known.target = grind (auto, known.target-width) in
     let same : bit_and bits 3 % address_space known.target ≡ bits % 4 = rw (two) (mod-eq_of_lt (omega (small, wide))) in
-    (rw (same) (omega small) , rw (same, there) refl)
+    let is : bit_and bits 3 % address_space known.target ≡ from_table known.args.point = rw (same, there) refl in
+    (rw (is) (table_most known.args.point) , is)
 
 pub width-char_width-returns-clause-is : needs.width-char_width-returns-clause-is-goal
 unfolding width

@@ -1,0 +1,319 @@
+-- The characters of a text, the cells that they are when the row is spread out, and the text that these cells spell.
+mod Cells where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_length, took_first
+from Rattle.core.specs.Text.Utf8 use AreScalars, IsFirst, IsUtf8, Takes, encode, encode_all
+from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
+from Rattle.yeoul.crate.proofs.Points use width_most
+from Rattle.yeoul.crate.proofs.Runs use columns_more, no_text, one_run, spaces_run, text_and_mark, text_and_run
+from Rattle.yeoul.specs use Fills, GoesOnAs, IsLed, IsRun, Midway, Reads, RowText, cells, columns, marks_after, marks_here, marks_of, spelled, width
+from native.Bool use eqb
+from native.List use drop, drop-drop, length, lengths, replicate, set, take, take-append-drop
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+
+pub either : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+either true = inl refl
+either false = inr refl
+
+-- Behind what is at `base`, no mark is its own.
+no_own : (base col next : ℕ) (rest : List ℕ) → base < col → col < next → marks_here base (marks_of next col rest) ≡ []
+unfolding marks_here marks_of
+no_own base col next [] less more = refl
+no_own base col next (c ∷ rest) less more =
+    elim (either (eqb (width c) 0)) [
+    | inl is ↦ grind (auto, is, less)
+    | inr is ↦ let on = no_own base next (next + width c) rest grind grind in grind (auto, is, on)
+    ]
+
+not_past : (base col next : ℕ) (rest : List ℕ) → base < col → col < next → marks_after base (marks_of next col rest) ≡ marks_of next col rest
+unfolding marks_after marks_of
+not_past base col next [] less more = refl
+not_past base col next (c ∷ rest) less more =
+    elim (either (eqb (width c) 0)) [
+    | inl is ↦ grind (auto, is, less)
+    | inr is ↦ let on = not_past base next (next + width c) rest grind grind in grind (auto, is, on)
+    ]
+
+pub ruleset laying = (auto, lengths, join_all, join_none)
+
+spaces_shown : (col count : ℕ) → spelled col (replicate count 32) [] ≡ replicate count 32
+unfolding spelled marks_here marks_after replicate
+spaces_shown col zero = refl
+spaces_shown col (suc count) = let on = spaces_shown (col + 1) count in grind (auto, on)
+
+a_mark_more : (col base c : ℕ) (rest : List ℕ) → eqb (width c) 0 ≡ true → marks_of col base (c ∷ rest) ≡ (base , c) ∷ marks_of col base rest
+unfolding marks_of
+a_mark_more col base c rest is = grind is
+
+a_cell_more : (col base c : ℕ) (rest : List ℕ) → eqb (width c) 0 ≡ false → marks_of col base (c ∷ rest) ≡ marks_of (col + width c) col rest
+unfolding marks_of
+a_cell_more col base c rest is = grind is
+
+no_cell : (c : ℕ) (rest : List ℕ) → eqb (width c) 0 ≡ true → cells (c ∷ rest) ≡ cells rest
+unfolding cells
+no_cell c rest is = grind is
+
+one_cell : (c : ℕ) (rest : List ℕ) → width c ≡ 1 → cells (c ∷ rest) ≡ c ∷ cells rest
+unfolding cells
+one_cell c rest is = grind is
+
+two_cells : (c : ℕ) (rest : List ℕ) → width c ≡ 2 → cells (c ∷ rest) ≡ c ∷ 0 ∷ cells rest
+unfolding cells
+two_cells c rest is = grind is
+
+own_mark : (base c : ℕ) (rest : List (ℕ × ℕ)) → marks_here base ((base , c) ∷ rest) ≡ encode c ++ marks_here base rest
+unfolding marks_here
+own_mark base c rest = grind auto
+
+past_own : (base c : ℕ) (rest : List (ℕ × ℕ)) → marks_after base ((base , c) ∷ rest) ≡ marks_after base rest
+unfolding marks_after
+past_own base c rest = grind auto
+
+a_character : (col c : ℕ) (rest : List ℕ) (marks : List (ℕ × ℕ)) → 1 ≤ c
+    → spelled col (c ∷ rest) marks ≡ encode c ++ marks_here col marks ++ spelled (col + 1) rest (marks_after col marks)
+unfolding spelled
+a_character col c rest marks is = grind (auto, is)
+
+a_second : (col : ℕ) (rest : List ℕ) (marks : List (ℕ × ℕ)) → spelled col (0 ∷ rest) marks ≡ spelled (col + 1) rest marks
+unfolding spelled
+a_second col rest marks = refl
+
+-- What takes a column is not the character 0, which stands for a second half.
+no_zero : (c : ℕ) → eqb (width c) 0 ≡ false → 1 ≤ c
+unfolding width
+no_zero c is = grind is
+
+shown_none : (base col count : ℕ)
+    → marks_here base (marks_of col base []) ++ spelled col (cells [] ++ replicate count 32) (marks_after base (marks_of col base [])) ≡ replicate count 32
+unfolding marks_here marks_after marks_of cells
+shown_none base col count = spaces_shown col count
+
+shown_all : (count : ℕ) → spelled 0 (cells [] ++ replicate count 32) (marks_of 0 0 []) ≡ replicate count 32
+unfolding marks_of cells
+shown_all count = spaces_shown 0 count
+
+Follows : (rest : List ℕ) (count : ℕ) → Type 0
+Follows rest count = (base col : ℕ) → base < col
+    → marks_here base (marks_of col base rest) ++ spelled col (cells rest ++ replicate count 32) (marks_after base (marks_of col base rest))
+      ≡ encode_all rest ++ replicate count 32
+
+shown_after : (col count c : ℕ) (rest : List ℕ) → eqb (width c) 0 ≡ false → Follows rest count
+    → spelled col (cells (c ∷ rest) ++ replicate count 32) (marks_of (col + width c) col rest) ≡ encode_all (c ∷ rest) ++ replicate count 32
+unfolding Follows
+shown_after col count c rest is follows =
+    let some = no_zero c is in
+    let most = width_most c in
+    elim (either (eqb (width c) 2)) [
+    | inl two ↦
+      let wide : width c ≡ 2 = grind two in
+      let on = follows col (col + 2) grind in
+      grind (laying, two_cells c rest wide, wide, a_character col c (0 ∷ cells rest ++ replicate count 32) (marks_of (col + 2) col rest) some,
+        a_second (col + 1) (cells rest ++ replicate count 32) (marks_after col (marks_of (col + 2) col rest)), on)
+    | inr other ↦
+      let narrow : width c ≡ 1 = grind (is, other, most) in
+      let on = follows col (col + 1) grind in
+      grind (laying, one_cell c rest narrow, narrow, a_character col c (cells rest ++ replicate count 32) (marks_of (col + 1) col rest) some, on)
+    ]
+
+-- The marks of the cell at `base`, and the cells from `col` on, are the text that is left.
+shown_from : (count : ℕ) (rest : List ℕ) → Follows rest count
+unfolding Follows
+shown_from count [] base col less = shown_none base col count
+shown_from count (c ∷ rest) base col less =
+    let more = shown_from count rest in
+    elim (either (eqb (width c) 0)) [
+    | inl is ↦ let on = more base col less in
+        grind (laying, a_mark_more col base c rest is, no_cell c rest is, own_mark base c (marks_of col base rest), past_own base c (marks_of col base rest), on)
+    | inr is ↦ let on = shown_after col count c rest is more in
+        grind (laying, a_cell_more col base c rest is, no_own base col (col + width c) rest less grind, not_past base col (col + width c) rest less grind, on)
+    ]
+
+pub shown_text : (count : ℕ) (characters : List ℕ) → IsLed characters
+    → spelled 0 (cells characters ++ replicate count 32) (marks_of 0 0 characters) ≡ encode_all characters ++ replicate count 32
+shown_text count [] led = shown_all count
+shown_text count (c ∷ rest) led = grind (auto, a_cell_more 0 0 c rest led, shown_after 0 count c rest led (shown_from count rest))
+
+pub is_text : (characters text : List ℕ) (cols : ℕ) → Fills characters text cols → IsUtf8 text
+unfolding Fills
+is_text characters text cols (scalars , is , _) = (characters , scalars , is)
+
+-- ---- What is there while a row is spread out
+
+put_at : (front : List ℕ) (count c : ℕ) → 1 ≤ count
+    → set (front ++ replicate count 32) (length front) c ≡ (front ++ c ∷ []) ++ replicate (count - 1) 32
+unfolding replicate
+put_at [] zero c few = absurd grind
+put_at [] (suc count) c few = grind auto
+put_at (x ∷ front) count c few = let on = put_at front count c few in grind (auto, on)
+
+columns_none : columns [] ≡ 0
+unfolding columns
+columns_none = refl
+
+cells_none : cells [] ≡ []
+unfolding cells
+cells_none = refl
+
+marks_none : (col base : ℕ) → marks_of col base [] ≡ []
+unfolding marks_of
+marks_none col base = refl
+
+pub mid_start : (characters text left : List ℕ) (cols : ℕ) (chars : List ℕ) (marks : List (ℕ × ℕ)) → Fills characters text cols → left ≡ text
+    → chars ≡ replicate cols 32 → marks ≡ [] → Midway characters left 0 0 cols chars marks
+unfolding Fills Midway
+mid_start characters text left cols chars marks (scalars , is , fits) same blank empty =
+    ([] , characters , scalars , same ∙ is , refl , grind (auto, blank) , refl , grind (auto, empty) , grind , fits)
+
+pub mid_mark : (characters left later : List ℕ) (col base cols c : ℕ) (chars : List ℕ) (marks more : List (ℕ × ℕ))
+    → Midway characters left col base cols chars marks → IsFirst left c later → width c ≡ 0 → more ≡ marks ++ (base , c) ∷ []
+    → Midway characters later col base cols chars more
+unfolding Midway
+mid_mark characters left later col base cols c chars marks more
+    (front , rest , scalars , is , long , laid , cells_are , marks_are , sum , fits) first zero_wide pushed =
+    let (after , scalars' , later_is , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
+    (front , after , scalars' , later_is , long , laid
+      , grind (cells_are, rest_is, no_cell c after grind)
+      , grind (laying, marks_are, rest_is, pushed, a_mark_more col base c after grind)
+      , grind (sum, rest_is, columns_more c after, zero_wide) , fits)
+
+pub mid_room : (characters left later : List ℕ) (col base cols c : ℕ) (chars : List ℕ) (marks : List (ℕ × ℕ))
+    → Midway characters left col base cols chars marks → IsFirst left c later → col + width c ≤ cols
+unfolding Midway
+mid_room characters left later col base cols c chars marks
+    (front , rest , scalars , is , long , laid , cells_are , marks_are , sum , fits) first =
+    let (after , scalars' , later_is , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
+    let all : columns rest ≡ width c + columns after = ap columns rest_is ∙ columns_more c after in
+    omega (all, sum, fits)
+
+pub mid_one : (characters left later : List ℕ) (col base next cols c : ℕ) (chars chars' : List ℕ) (marks : List (ℕ × ℕ))
+    → Midway characters left col base cols chars marks → IsFirst left c later → width c ≡ 1 → next ≡ col + 1 → chars' ≡ set chars col c
+    → Midway characters later next col cols chars' marks
+unfolding Midway
+mid_one characters left later col base next cols c chars chars' marks mid first one next_is put =
+    let room = mid_room characters left later col base cols c chars marks mid first in
+    let (front , rest , scalars , is , long , laid , cells_are , marks_are , sum , fits) = mid in
+    let (after , scalars' , later_is , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
+    (front ++ c ∷ [] , after , scalars' , later_is , grind (lengths, long, next_is)
+      , grind (put, laid, long, next_is, put_at front (cols - col) c (omega (room, one)))
+      , grind (laying, cells_are, rest_is, one_cell c after one)
+      , grind (marks_are, rest_is, one, next_is, a_cell_more col base c after grind)
+      , grind (sum, rest_is, columns_more c after, one, next_is) , fits)
+
+pub mid_two : (characters left later : List ℕ) (col base next cols c : ℕ) (chars chars' : List ℕ) (marks : List (ℕ × ℕ))
+    → Midway characters left col base cols chars marks → IsFirst left c later → width c ≡ 2 → next ≡ col + 2
+    → chars' ≡ set (set chars col c) (col + 1) 0
+    → Midway characters later next col cols chars' marks
+unfolding Midway
+mid_two characters left later col base next cols c chars chars' marks mid first two next_is put =
+    let room = mid_room characters left later col base cols c chars marks mid first in
+    let (front , rest , scalars , is , long , laid , cells_are , marks_are , sum , fits) = mid in
+    let (after , scalars' , later_is , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
+    let once : set chars col c ≡ (front ++ c ∷ []) ++ replicate (cols - col - 1) 32 =
+      grind (laid, long, put_at front (cols - col) c (omega (room, two))) in
+    let twice = put_at (front ++ c ∷ []) (cols - col - 1) 0 (omega (room, two)) in
+    ((front ++ c ∷ []) ++ 0 ∷ [] , after , scalars' , later_is , grind (lengths, long, next_is)
+      , grind (lengths, put, once, twice, long, next_is)
+      , grind (laying, cells_are, rest_is, two_cells c after two)
+      , grind (marks_are, rest_is, two, next_is, a_cell_more col base c after grind)
+      , grind (sum, rest_is, columns_more c after, two, next_is) , fits)
+
+pub mid_end : (characters left : List ℕ) (col base cols : ℕ) (chars : List ℕ) (marks : List (ℕ × ℕ))
+    → Midway characters left col base cols chars marks → left ≡ []
+    → (chars ≡ cells characters ++ replicate (cols - columns characters) 32) × (marks ≡ marks_of 0 0 characters)
+unfolding Midway
+mid_end characters left col base cols chars marks (front , [] , scalars , is , long , laid , cells_are , marks_are , sum , fits) empty =
+    (grind (laying, laid, cells_are, cells_none, columns_none, sum) , grind (laying, marks_are, marks_none col base))
+mid_end characters left col base cols chars marks (front , c ∷ rest , scalars , is , _ , _ , _ , _ , _ , _) empty =
+    absurd (grind (lengths, encode_length c, is, empty))
+
+pub taken : (text : List ℕ) (found : Option ℕ) (c : ℕ) (rest : List ℕ) → Takes IsFirst text found rest → found ≡ some c → IsFirst text c rest
+taken text found c rest it is = transport (λ i. Takes IsFirst text (is i) rest) it
+
+pub all_taken : (text : List ℕ) (found : Option ℕ) (rest : List ℕ) → Takes IsFirst text found rest → found ≡ none → text ≡ []
+all_taken text found rest it is = (transport (λ i. Takes IsFirst text (is i) rest) it).2
+
+-- ---- Spaces at the end
+
+pub last_space : (count : ℕ) → ◌++◌ {A = ℕ} (replicate count 32) (32 ∷ []) ≡ replicate (count + 1) 32
+unfolding replicate
+last_space zero = refl
+last_space (suc count) =
+    let same : suc (count + 1) ≡ suc count + 1 = omega in
+    ap (λ it. 32 ∷ it) (last_space count) ∙ ap (λ it. replicate it 32) same
+
+pub none_after : (text : List ℕ) → text ≡ text ++ replicate 0 32
+unfolding replicate
+none_after text = sym (join_none text)
+
+pub space_more : (text : List ℕ) (count : ℕ) → (text ++ replicate count 32) ++ 32 ∷ [] ≡ text ++ replicate (count + 1) 32
+space_more text count = join_all text (replicate count 32) (32 ∷ []) ∙ ap (λ it. text ++ it) (last_space count)
+
+pub spaces_after : (text all : List ℕ) (count : ℕ) → all ≡ text ++ replicate count 32 → all ≡ text ++ replicate (length all - length text) 32
+spaces_after text all count is = let long : length all - length text ≡ count = grind (is, lengths) in grind (is, long)
+
+
+-- ---- While the text of a row from the scrollback is read
+
+pub reads_first : (text left : List ℕ) → left ≡ text → Reads text left 0
+unfolding Reads
+reads_first text left is = ([] , no_text , sym is)
+
+taken_more : (text done left later : List ℕ) (c : ℕ) → text ≡ done ++ left → IsFirst left c later → text ≡ (done ++ encode c) ++ later
+taken_more text done left later c is first = is ∙ ap (λ it. done ++ it) first.1 ∙ sym (join_all done (encode c) later)
+
+pub reads_mark : (text left later : List ℕ) (c cols : ℕ) → Reads text left cols → 1 ≤ cols → IsFirst left c later → width c ≡ 0 → Reads text later cols
+unfolding Reads
+reads_mark text left later c cols (done , row , is) one first zero_wide =
+    (done ++ encode c , text_and_mark done c cols row one first.0 zero_wide , taken_more text done left later c is first)
+
+pub reads_base : (text left later : List ℕ) (c cols : ℕ) → Reads text left cols → IsFirst left c later → 1 ≤ width c → Reads text later (cols + width c)
+unfolding Reads
+reads_base text left later c cols (done , row , is) first least =
+    (done ++ encode c , text_and_run done (encode c) cols (width c) row (one_run c first.0 least) , taken_more text done left later c is first)
+
+pub reads_all : (text left : List ℕ) (cols : ℕ) → Reads text left cols → left ≡ [] → RowText text cols
+unfolding Reads
+reads_all text left cols (done , row , is) empty =
+    transport (λ i. RowText (sym (is ∙ ap (λ it. done ++ it) empty ∙ join_none done) i) cols) row
+
+pub text_and_spaces : (text all : List ℕ) (cols end count : ℕ) → RowText text cols → all ≡ text ++ replicate count 32 → end ≡ cols + count → RowText all end
+text_and_spaces text all cols end count row is to =
+    transport (λ i. RowText (sym is i) (sym to i)) (text_and_run text (replicate count 32) cols count row (spaces_run count))
+
+-- What is left of the characters of a text that fits.
+pub on_first : (characters text left : List ℕ) (cols : ℕ) → Fills characters text cols → IsLed characters → left ≡ text → GoesOnAs characters left 0
+unfolding Fills GoesOnAs
+on_first characters text left cols (scalars , is , fits) led same = (characters , scalars , same ∙ is , omega , λ _. led)
+
+pub on_mark : (characters left later : List ℕ) (c cols : ℕ) → GoesOnAs characters left cols → 1 ≤ cols → IsFirst left c later → width c ≡ 0
+    → GoesOnAs characters later cols
+unfolding GoesOnAs
+on_mark characters left later c cols (rest , scalars , is , sum , led) one first zero_wide =
+    let (after , scalars' , later_is , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
+    (after , scalars' , later_is , omega (sum, ap columns rest_is ∙ columns_more c after, zero_wide) , λ zero_cols. absurd (omega (zero_cols, one)))
+
+pub on_base : (characters left later : List ℕ) (c cols : ℕ) → GoesOnAs characters left cols → IsFirst left c later → 1 ≤ width c
+    → GoesOnAs characters later (cols + width c)
+unfolding GoesOnAs
+on_base characters left later c cols (rest , scalars , is , sum , led) first least =
+    let (after , scalars' , later_is , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
+    (after , scalars' , later_is , omega (sum, ap columns rest_is ∙ columns_more c after) , λ zero_cols. absurd (omega (zero_cols, least)))
+
+pub on_fits : (characters left later : List ℕ) (c cols : ℕ) → GoesOnAs characters left cols → IsFirst left c later → cols + width c ≤ columns characters
+unfolding GoesOnAs
+on_fits characters left later c cols (rest , scalars , is , sum , led) first =
+    let (after , scalars' , later_is , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
+    omega (sum, ap columns rest_is ∙ columns_more c after)
+
+pub on_led : (characters left later : List ℕ) (c : ℕ) → GoesOnAs characters left 0 → IsFirst left c later → 1 ≤ width c
+unfolding GoesOnAs
+on_led characters left later c (rest , scalars , is , sum , led) first =
+    let (after , scalars' , later_is , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
+    let its = transport (λ i. IsLed (rest_is i)) (led refl) in
+    grind (its)

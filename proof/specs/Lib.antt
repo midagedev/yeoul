@@ -68,6 +68,7 @@ from std.Option use
     some
 
 from Rattle.core.specs.Text.Utf8 use encode
+pub from Rattle.core.specs.Numbers.Bits use little_endian
 from Rattle.core.specs.Text.Utf8 use AreScalars, encode_all
 from Rattle.core.specs.Text.Utf8 use IsUtf8 as IsText
 
@@ -175,15 +176,38 @@ abbrev pub Fits : Styles → (cols : ℕ) → Type 0
 Fits (Styles.Listed styles) cols = length styles.now ≤ cols
 Fits (Styles.Runs _) _ = ⊤
 
+-- Whether one of the ranges, each with its first and its last number, has this one.
+unfoldable pub within : List (ℕ × ℕ) → (point : ℕ) → Bool
+within [] point = false
+within ((first , last) ∷ ranges) point = cond (leb first point && leb point last) true (within ranges point)
+
+-- The two bits that the table of the code has for a character before U+20000.
+unfoldable pub from_table : (point : ℕ) → ℕ
+from_table point = get_or width-WIDTHS (point / 32) 0 / 2 ^ (point % 32 * 2) % 4
+
+-- The columns that a character takes: none for a control, what the table has before U+20000, 2 for the ideographs of the planes
+-- 2 and 3, and none for the default ignorables of plane 14.
+unfoldable pub width : (ch : ℕ) → ℕ
+width ch =
+    cond (ltb ch 32 || leb 127 ch && ltb ch 160) 0
+      (cond (ltb ch 768) 1
+        (cond (ltb ch 131072) (from_table ch)
+          (cond (within ((131072 , 196605) ∷ (196608 , 262141) ∷ []) ch) 2 (cond (within ((917504 , 921599) ∷ []) ch) 0 1))))
+
 -- What the second half of a wide character, which is 0 in its column, can be behind: not nothing nor another second half,
--- which are 0 too, and not a space, unless the row has cells of mode 2027. There a space can be as wide as its marks.
+-- which are 0 too, and only a character of two columns, unless the row has cells of mode 2027. There what a cell has counts.
 abbrev pub Leads : (clusters : Bool) → ℕ → Type 0
-Leads clusters c = (1 ≤ c) × (clusters ≡ false → eqb c 32 ≡ false)
+Leads clusters c = (1 ≤ c) × (clusters ≡ false → width c ≡ 2)
 
 -- Each second half in these cells, which come after `before`, is behind what can have one.
 unfoldable pub Halves : (clusters : Bool) (before : ℕ) → List ℕ → Type 0
 Halves clusters before [] = ⊤
 Halves clusters before (c ∷ rest) = (c ≡ 0 → Leads clusters before) × Halves clusters c rest
+
+-- Behind each character of two columns there is its second half.
+unfoldable pub Seconds : List ℕ → Type 0
+Seconds [] = ⊤
+Seconds (c ∷ rest) = (width c ≡ 2 → get_elem? rest 0 ≡ some 0) × Seconds rest
 
 -- No second half is among them.
 unfoldable pub Solid : List ℕ → Type 0
@@ -233,11 +257,6 @@ spelled col [] marks = []
 spelled col (c ∷ rest) marks =
     cond (eqb c 0) (spelled (col + 1) rest marks) (encode c ++ marks_here col marks ++ spelled (col + 1) rest (marks_after col marks))
 
--- Whether one of the ranges, each with its first and its last number, has this one.
-unfoldable pub within : List (ℕ × ℕ) → (point : ℕ) → Bool
-within [] point = false
-within ((first , last) ∷ ranges) point = cond (leb first point && leb point last) true (within ranges point)
-
 -- Whether each range ends no earlier than it starts, and the next one starts behind it.
 unfoldable pub in_order : (least : ℕ) → List (ℕ × ℕ) → Bool
 in_order least [] = true
@@ -253,19 +272,6 @@ Behind table start point = (at : ℕ) (range : ℕ × ℕ) → start ≤ at → 
 -- The range at `at` starts no later than this number, unless it is the first one.
 unfoldable pub Started : List (ℕ × ℕ) → (at point : ℕ) → Type 0
 Started table at point = (at ≡ 0) ⊎ ((range : ℕ × ℕ) → get_elem? table at ≡ some range → range.0 ≤ point)
-
--- The two bits that the table of the code has for a character before U+20000.
-unfoldable pub from_table : (point : ℕ) → ℕ
-from_table point = get_or width-WIDTHS (point / 32) 0 / 2 ^ (point % 32 * 2) % 4
-
--- The columns that a character takes: none for a control, what the table has before U+20000, 2 for the ideographs of the planes
--- 2 and 3, and none for the default ignorables of plane 14.
-unfoldable pub width : (ch : ℕ) → ℕ
-width ch =
-    cond (ltb ch 32 || leb 127 ch && ltb ch 160) 0
-      (cond (ltb ch 768) 1
-        (cond (ltb ch 131072) (from_table ch)
-          (cond (within ((131072 , 196605) ∷ (196608 , 262141) ∷ []) ch) 2 (cond (within ((917504 , 921599) ∷ []) ch) 0 1))))
 
 -- A style as a run keeps it, in four parts of 32 bits.
 abbrev pub parts : Style → List ℕ
@@ -476,11 +482,6 @@ marks_of col base [] = []
 marks_of col base (c ∷ rest) =
     cond (eqb (width c) 0) ((base , c) ∷ marks_of col base rest) (marks_of (col + width c) col rest)
 
--- None is the character 0, which stands for a second half, and none takes more than 2 columns.
-unfoldable pub AreCells : List ℕ → Type 0
-AreCells [] = ⊤
-AreCells (c ∷ rest) = (1 ≤ c) × (width c ≤ 2) × AreCells rest
-
 -- The first one is no mark, as it would have no cell.
 abbrev pub IsLed : List ℕ → Type 0
 IsLed [] = ⊤
@@ -488,14 +489,27 @@ IsLed (c ∷ _) = eqb (width c) 0 ≡ false
 
 -- `text` is these characters, and they are cells of a row with `cols` columns.
 unfoldable pub Fills : (characters text : List ℕ) (cols : ℕ) → Type 0
-Fills characters text cols = AreScalars characters × (text ≡ encode_all characters) × AreCells characters × (columns characters ≤ cols)
+Fills characters text cols = AreScalars characters × (text ≡ encode_all characters) × (columns characters ≤ cols)
+
+-- `text` is characters of which the first is no mark, and that take `cols` columns.
+unfoldable pub RowText : (text : List ℕ) (cols : ℕ) → Type 0
+RowText text cols = (characters : List ℕ) × AreScalars characters × IsLed characters × (text ≡ encode_all characters) × (columns characters ≡ cols)
+
+-- While such a text is read: what is there before `left` takes `cols` columns.
+unfoldable pub Reads : (text left : List ℕ) (cols : ℕ) → Type 0
+Reads text left cols = (done : List ℕ) × RowText done cols × (text ≡ done ++ left)
+
+-- If the text is these characters, then `left` is those behind the first `cols` columns.
+unfoldable pub GoesOnAs : (characters left : List ℕ) (cols : ℕ) → Type 0
+GoesOnAs characters left cols = (rest : List ℕ) × AreScalars rest × (left ≡ encode_all rest) × (cols + columns rest ≡ columns characters)
+    × (cols ≡ 0 → IsLed rest)
 
 abbrev pub HasCells : Line → (characters : List ℕ) → Type 0
 HasCells line characters = (line.chars ≡ cells characters ++ replicate (line.cols - columns characters) 32) × (line.marks ≡ marks_of 0 0 characters)
 
 -- While a row is spread out: `left` is the text that is still to come, and what is there goes on to be all of it.
 unfoldable pub Midway : (characters left : List ℕ) (col base cols : ℕ) (chars : List ℕ) (marks : List (ℕ × ℕ)) → Type 0
-Midway characters left col base cols chars marks = (front rest : List ℕ) × AreScalars rest × (left ≡ encode_all rest) × AreCells rest
+Midway characters left col base cols chars marks = (front rest : List ℕ) × AreScalars rest × (left ≡ encode_all rest)
     × (length front ≡ col) × (chars ≡ front ++ replicate (cols - col) 32) × (front ++ cells rest ≡ cells characters)
     × (marks ++ marks_of col base rest ≡ marks_of 0 0 characters) × (col + columns rest ≡ columns characters) × (columns characters ≤ cols)
 
@@ -564,3 +578,30 @@ Wraps chars styles most before after = (lines : List Line) × (last : Line)
     × GetsRows most (lines ++ (last ∷ [])) before after × GoOn before.cols lines
     × IsFilled before.cols last × (last.wrapped ≡ false) × (last.pushed_wide ≡ false)
     × (own_chars (lines ++ (last ∷ [])) ≡ chars) × (own_styles (lines ++ (last ∷ [])) ≡ styles)
+
+-- text that goes into a row
+
+-- Bytes of ASCII that are no control.
+unfoldable pub Printable : List ℕ → Type 0
+Printable [] = ⊤
+Printable (b ∷ rest) = (32 ≤ b) × (b ≤ 126) × Printable rest
+
+-- None of these characters is a mark or a control.
+unfoldable pub AreBases : List ℕ → Type 0
+AreBases [] = ⊤
+AreBases (c ∷ rest) = (1 ≤ width c) × AreBases rest
+
+-- `text` is such characters and nothing else, and they take `cols` columns.
+unfoldable pub IsRun : (text : List ℕ) (cols : ℕ) → Type 0
+IsRun text cols = (characters : List ℕ) × AreScalars characters × AreBases characters
+    × (text ≡ encode_all characters) × (columns characters ≡ cols)
+
+-- What is left of the bytes, after some that are all printable.
+abbrev pub Goes : (bytes rest : List ℕ) → Type 0
+Goes bytes rest = (length rest ≤ length bytes) × (rest ≡ drop (length bytes - length rest) bytes)
+    × Printable (take (length bytes - length rest) bytes)
+
+-- What is left of the bytes after characters that take all of `room` but `left`.
+abbrev pub Fitted : (bytes rest : List ℕ) (room left : ℕ) → Type 0
+Fitted bytes rest room left = (length rest ≤ length bytes) × (left ≤ room)
+    × (rest ≡ drop (length bytes - length rest) bytes) × IsRun (take (length bytes - length rest) bytes) (room - left)

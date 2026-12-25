@@ -7,10 +7,12 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
 from Rattle.core.specs.Lemmas.Text.Utf8 use encode_length, took_first
 from Rattle.core.specs.Text.Utf8 use AreScalars, IsFirst, IsUtf8, Takes, encode, encode_all
+from Rattle.yeoul.crate.proofs.Cells use all_taken, either, is_text, last_space, laying, mid_end, mid_mark, mid_one, mid_room, mid_start, mid_two, none_after, on_base, on_first, on_fits, on_led, on_mark, reads_all, reads_base, reads_first, reads_mark, shown_text, space_more, spaces_after, taken, text_and_spaces
 from Rattle.yeoul.crate.proofs.Ends use all_runs, but_last
 from Rattle.yeoul.crate.proofs.Halves use halves, one_halves, one_rest, take_front, two_halves, two_rest
 from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
-from Rattle.yeoul.specs use AreCells, AreMarks, Fills, IsFirstCell, IsLed, IsOf, KeptRuns, MarksIn, Starts, Midway, cells, columns, marks_after, marks_here, marks_of, spelled, width
+from Rattle.yeoul.crate.proofs.Points use width_most
+from Rattle.yeoul.specs use AreMarks, Fills, GoesOnAs, IsFirstCell, IsLed, IsOf, KeptRuns, MarksIn, Midway, Reads, RowText, Seconds, Starts, cells, columns, marks_of, width
 from RattleGenerated.Prelude use ⊤
 from native.Bool use eqb
 from native.List use drop, drop-drop, length, lengths, replicate, set, take, take-append-drop
@@ -19,281 +21,56 @@ from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+from Rattle.yeoul.crate.proofs.Seconds use seconds_none, seconds_padded, text_one, text_two
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
-either : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
-either true = inl refl
-either false = inr refl
-
--- Behind what is at `base`, no mark is its own.
-no_own : (base col next : ℕ) (rest : List ℕ) → base < col → col < next → marks_here base (marks_of next col rest) ≡ []
-unfolding marks_here marks_of
-no_own base col next [] less more = refl
-no_own base col next (c ∷ rest) less more =
-    elim (either (eqb (width c) 0)) [
-    | inl is ↦ grind (auto, is, less)
-    | inr is ↦ let on = no_own base next (next + width c) rest grind grind in grind (auto, is, on)
-    ]
-
-not_past : (base col next : ℕ) (rest : List ℕ) → base < col → col < next → marks_after base (marks_of next col rest) ≡ marks_of next col rest
-unfolding marks_after marks_of
-not_past base col next [] less more = refl
-not_past base col next (c ∷ rest) less more =
-    elim (either (eqb (width c) 0)) [
-    | inl is ↦ grind (auto, is, less)
-    | inr is ↦ let on = not_past base next (next + width c) rest grind grind in grind (auto, is, on)
-    ]
-
-ruleset laying = (auto, lengths, join_all, join_none)
-
-spaces_shown : (col count : ℕ) → spelled col (replicate count 32) [] ≡ replicate count 32
-unfolding spelled marks_here marks_after replicate
-spaces_shown col zero = refl
-spaces_shown col (suc count) = let on = spaces_shown (col + 1) count in grind (auto, on)
-
-a_mark_more : (col base c : ℕ) (rest : List ℕ) → eqb (width c) 0 ≡ true → marks_of col base (c ∷ rest) ≡ (base , c) ∷ marks_of col base rest
-unfolding marks_of
-a_mark_more col base c rest is = grind is
-
-a_cell_more : (col base c : ℕ) (rest : List ℕ) → eqb (width c) 0 ≡ false → marks_of col base (c ∷ rest) ≡ marks_of (col + width c) col rest
-unfolding marks_of
-a_cell_more col base c rest is = grind is
-
-no_cell : (c : ℕ) (rest : List ℕ) → eqb (width c) 0 ≡ true → cells (c ∷ rest) ≡ cells rest
-unfolding cells
-no_cell c rest is = grind is
-
-one_cell : (c : ℕ) (rest : List ℕ) → width c ≡ 1 → cells (c ∷ rest) ≡ c ∷ cells rest
-unfolding cells
-one_cell c rest is = grind is
-
-two_cells : (c : ℕ) (rest : List ℕ) → width c ≡ 2 → cells (c ∷ rest) ≡ c ∷ 0 ∷ cells rest
-unfolding cells
-two_cells c rest is = grind is
-
-own_mark : (base c : ℕ) (rest : List (ℕ × ℕ)) → marks_here base ((base , c) ∷ rest) ≡ encode c ++ marks_here base rest
-unfolding marks_here
-own_mark base c rest = grind auto
-
-past_own : (base c : ℕ) (rest : List (ℕ × ℕ)) → marks_after base ((base , c) ∷ rest) ≡ marks_after base rest
-unfolding marks_after
-past_own base c rest = grind auto
-
-a_character : (col c : ℕ) (rest : List ℕ) (marks : List (ℕ × ℕ)) → 1 ≤ c
-    → spelled col (c ∷ rest) marks ≡ encode c ++ marks_here col marks ++ spelled (col + 1) rest (marks_after col marks)
-unfolding spelled
-a_character col c rest marks is = grind (auto, is)
-
-a_second : (col : ℕ) (rest : List ℕ) (marks : List (ℕ × ℕ)) → spelled col (0 ∷ rest) marks ≡ spelled (col + 1) rest marks
-unfolding spelled
-a_second col rest marks = refl
-
-first_is : (c : ℕ) (rest : List ℕ) → AreCells (c ∷ rest) → (1 ≤ c) × (width c ≤ 2) × AreCells rest
-unfolding AreCells
-first_is c rest is = is
-
-shown_none : (base col count : ℕ)
-    → marks_here base (marks_of col base []) ++ spelled col (cells [] ++ replicate count 32) (marks_after base (marks_of col base [])) ≡ replicate count 32
-unfolding marks_here marks_after marks_of cells
-shown_none base col count = spaces_shown col count
-
-shown_all : (count : ℕ) → spelled 0 (cells [] ++ replicate count 32) (marks_of 0 0 []) ≡ replicate count 32
-unfolding marks_of cells
-shown_all count = spaces_shown 0 count
-
-Follows : (rest : List ℕ) (count : ℕ) → Type 0
-Follows rest count = (base col : ℕ) → base < col
-    → marks_here base (marks_of col base rest) ++ spelled col (cells rest ++ replicate count 32) (marks_after base (marks_of col base rest))
-      ≡ encode_all rest ++ replicate count 32
-
-shown_after : (col count c : ℕ) (rest : List ℕ) → AreCells (c ∷ rest) → eqb (width c) 0 ≡ false → Follows rest count
-    → spelled col (cells (c ∷ rest) ++ replicate count 32) (marks_of (col + width c) col rest) ≡ encode_all (c ∷ rest) ++ replicate count 32
-unfolding Follows
-shown_after col count c rest are is follows =
-    let its = first_is c rest are in
-    elim (either (eqb (width c) 2)) [
-    | inl two ↦
-      let wide : width c ≡ 2 = grind two in
-      let on = follows col (col + 2) grind in
-      grind (laying, two_cells c rest wide, wide, a_character col c (0 ∷ cells rest ++ replicate count 32) (marks_of (col + 2) col rest) its.0,
-        a_second (col + 1) (cells rest ++ replicate count 32) (marks_after col (marks_of (col + 2) col rest)), on)
-    | inr other ↦
-      let narrow : width c ≡ 1 = grind (is, other, its.1) in
-      let on = follows col (col + 1) grind in
-      grind (laying, one_cell c rest narrow, narrow, a_character col c (cells rest ++ replicate count 32) (marks_of (col + 1) col rest) its.0, on)
-    ]
-
--- The marks of the cell at `base`, and the cells from `col` on, are the text that is left.
-shown_from : (count : ℕ) (rest : List ℕ) → AreCells rest → Follows rest count
-unfolding Follows
-shown_from count [] are base col less = shown_none base col count
-shown_from count (c ∷ rest) are base col less =
-    let more = shown_from count rest (first_is c rest are).2 in
-    elim (either (eqb (width c) 0)) [
-    | inl is ↦ let on = more base col less in
-        grind (laying, a_mark_more col base c rest is, no_cell c rest is, own_mark base c (marks_of col base rest), past_own base c (marks_of col base rest), on)
-    | inr is ↦ let on = shown_after col count c rest are is more in
-        grind (laying, a_cell_more col base c rest is, no_own base col (col + width c) rest less grind, not_past base col (col + width c) rest less grind, on)
-    ]
-
-pub shown_text : (count : ℕ) (characters : List ℕ) → AreCells characters → IsLed characters
-    → spelled 0 (cells characters ++ replicate count 32) (marks_of 0 0 characters) ≡ encode_all characters ++ replicate count 32
-shown_text count [] are led = shown_all count
-shown_text count (c ∷ rest) are led = grind (auto, a_cell_more 0 0 c rest led, shown_after 0 count c rest are led (shown_from count rest (first_is c rest are).2))
-
-is_text : (characters text : List ℕ) (cols : ℕ) → Fills characters text cols → IsUtf8 text
-unfolding Fills
-is_text characters text cols (scalars , is , _ , _) = (characters , scalars , is)
-
--- ---- What is there while a row is spread out
-
-put_at : (front : List ℕ) (count c : ℕ) → 1 ≤ count
-    → set (front ++ replicate count 32) (length front) c ≡ (front ++ c ∷ []) ++ replicate (count - 1) 32
-unfolding replicate
-put_at [] zero c few = absurd grind
-put_at [] (suc count) c few = grind auto
-put_at (x ∷ front) count c few = let on = put_at front count c few in grind (auto, on)
-
-columns_more : (c : ℕ) (rest : List ℕ) → columns (c ∷ rest) ≡ width c + columns rest
-unfolding columns
-columns_more c rest = refl
-
-columns_none : columns [] ≡ 0
-unfolding columns
-columns_none = refl
-
-cells_none : cells [] ≡ []
-unfolding cells
-cells_none = refl
-
-marks_none : (col base : ℕ) → marks_of col base [] ≡ []
-unfolding marks_of
-marks_none col base = refl
-
-mid_start : (characters text left : List ℕ) (cols : ℕ) (chars : List ℕ) (marks : List (ℕ × ℕ)) → Fills characters text cols → left ≡ text
-    → chars ≡ replicate cols 32 → marks ≡ [] → Midway characters left 0 0 cols chars marks
-unfolding Fills Midway
-mid_start characters text left cols chars marks (scalars , is , are , fits) same blank empty =
-    ([] , characters , scalars , same ∙ is , are , refl , grind (auto, blank) , refl , grind (auto, empty) , grind , fits)
-
-mid_mark : (characters left later : List ℕ) (col base cols c : ℕ) (chars : List ℕ) (marks more : List (ℕ × ℕ))
-    → Midway characters left col base cols chars marks → IsFirst left c later → width c ≡ 0 → more ≡ marks ++ (base , c) ∷ []
-    → Midway characters later col base cols chars more
-unfolding Midway
-mid_mark characters left later col base cols c chars marks more
-    (front , rest , scalars , is , are , long , laid , cells_are , marks_are , sum , fits) first zero_wide pushed =
-    let (after , scalars' , later_is , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
-    let its = first_is c after (rw (sym rest_is) are) in
-    (front , after , scalars' , later_is , its.2 , long , laid
-      , grind (cells_are, rest_is, no_cell c after grind)
-      , grind (laying, marks_are, rest_is, pushed, a_mark_more col base c after grind)
-      , grind (sum, rest_is, columns_more c after, zero_wide) , fits)
-
-mid_room : (characters left later : List ℕ) (col base cols c : ℕ) (chars : List ℕ) (marks : List (ℕ × ℕ))
-    → Midway characters left col base cols chars marks → IsFirst left c later → col + width c ≤ cols
-unfolding Midway
-mid_room characters left later col base cols c chars marks
-    (front , rest , scalars , is , are , long , laid , cells_are , marks_are , sum , fits) first =
-    let (after , scalars' , later_is , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
-    let all : columns rest ≡ width c + columns after = ap columns rest_is ∙ columns_more c after in
-    omega (all, sum, fits)
-
-mid_one : (characters left later : List ℕ) (col base next cols c : ℕ) (chars chars' : List ℕ) (marks : List (ℕ × ℕ))
-    → Midway characters left col base cols chars marks → IsFirst left c later → width c ≡ 1 → next ≡ col + 1 → chars' ≡ set chars col c
-    → Midway characters later next col cols chars' marks
-unfolding Midway
-mid_one characters left later col base next cols c chars chars' marks mid first one next_is put =
-    let room = mid_room characters left later col base cols c chars marks mid first in
-    let (front , rest , scalars , is , are , long , laid , cells_are , marks_are , sum , fits) = mid in
-    let (after , scalars' , later_is , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
-    let its = first_is c after (rw (sym rest_is) are) in
-    (front ++ c ∷ [] , after , scalars' , later_is , its.2 , grind (lengths, long, next_is)
-      , grind (put, laid, long, next_is, put_at front (cols - col) c (omega (room, one)))
-      , grind (laying, cells_are, rest_is, one_cell c after one)
-      , grind (marks_are, rest_is, one, next_is, a_cell_more col base c after grind)
-      , grind (sum, rest_is, columns_more c after, one, next_is) , fits)
-
-mid_two : (characters left later : List ℕ) (col base next cols c : ℕ) (chars chars' : List ℕ) (marks : List (ℕ × ℕ))
-    → Midway characters left col base cols chars marks → IsFirst left c later → width c ≡ 2 → next ≡ col + 2
-    → chars' ≡ set (set chars col c) (col + 1) 0
-    → Midway characters later next col cols chars' marks
-unfolding Midway
-mid_two characters left later col base next cols c chars chars' marks mid first two next_is put =
-    let room = mid_room characters left later col base cols c chars marks mid first in
-    let (front , rest , scalars , is , are , long , laid , cells_are , marks_are , sum , fits) = mid in
-    let (after , scalars' , later_is , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
-    let its = first_is c after (rw (sym rest_is) are) in
-    let once : set chars col c ≡ (front ++ c ∷ []) ++ replicate (cols - col - 1) 32 =
-      grind (laid, long, put_at front (cols - col) c (omega (room, two))) in
-    let twice = put_at (front ++ c ∷ []) (cols - col - 1) 0 (omega (room, two)) in
-    ((front ++ c ∷ []) ++ 0 ∷ [] , after , scalars' , later_is , its.2 , grind (lengths, long, next_is)
-      , grind (lengths, put, once, twice, long, next_is)
-      , grind (laying, cells_are, rest_is, two_cells c after two)
-      , grind (marks_are, rest_is, two, next_is, a_cell_more col base c after grind)
-      , grind (sum, rest_is, columns_more c after, two, next_is) , fits)
-
-mid_width : (characters left later : List ℕ) (col base cols c : ℕ) (chars : List ℕ) (marks : List (ℕ × ℕ))
-    → Midway characters left col base cols chars marks → IsFirst left c later → width c ≤ 2
-unfolding Midway
-mid_width characters left later col base cols c chars marks (front , rest , scalars , is , are , _ , _ , _ , _ , _ , _) first =
-    let (after , _ , _ , rest_is) = took_first rest c later scalars (first.0 , sym is ∙ first.1) in
-    (first_is c after (rw (sym rest_is) are)).1
-
-mid_end : (characters left : List ℕ) (col base cols : ℕ) (chars : List ℕ) (marks : List (ℕ × ℕ))
-    → Midway characters left col base cols chars marks → left ≡ []
-    → (chars ≡ cells characters ++ replicate (cols - columns characters) 32) × (marks ≡ marks_of 0 0 characters)
-unfolding Midway
-mid_end characters left col base cols chars marks (front , [] , scalars , is , are , long , laid , cells_are , marks_are , sum , fits) empty =
-    (grind (laying, laid, cells_are, cells_none, columns_none, sum) , grind (laying, marks_are, marks_none col base))
-mid_end characters left col base cols chars marks (front , c ∷ rest , scalars , is , _ , _ , _ , _ , _ , _ , _) empty =
-    absurd (grind (lengths, encode_length c, is, empty))
-
-taken : (text : List ℕ) (found : Option ℕ) (c : ℕ) (rest : List ℕ) → Takes IsFirst text found rest → found ≡ some c → IsFirst text c rest
-taken text found c rest it is = transport (λ i. Takes IsFirst text (is i) rest) it
-
-all_taken : (text : List ℕ) (found : Option ℕ) (rest : List ℕ) → Takes IsFirst text found rest → found ≡ none → text ≡ []
-all_taken text found rest it is = (transport (λ i. Takes IsFirst text (is i) rest) it).2
+-- ---- spread_out
 
 pub row-impl-Line-spread_out-loop-ch-init : needs.row-impl-Line-spread_out-loop-ch-init-goal
 row-impl-Line-spread_out-loop-ch-init known =
-    let mid : (characters : List ℕ) → Fills characters known.args.self.old.text known.args.self.old.cols → known.args.self.old.marks ≡ []
+    let second : Seconds known.borrow-pad_cells.new = grind (auto, lengths, seconds_padded, seconds_none) in
+    let empty : known.args.self.old.marks ≡ [] = grind in
+    let mid : (characters : List ℕ) → Fills characters known.args.self.old.text known.args.self.old.cols
         → Midway characters known.chars.result 0 0 known.args.self.old.cols known.borrow-pad_cells.new known.args.self.old.marks =
-      λ characters fills empty. mid_start characters known.args.self.old.text known.chars.result known.args.self.old.cols
+      λ characters fills. mid_start characters known.args.self.old.text known.chars.result known.args.self.old.cols
         known.borrow-pad_cells.new known.args.self.old.marks fills
         (known.chars.ensures.same ∙ known.checked.ensures.value (grind (known.deref.ensures.value, is_text characters _ _ fills)) ∙ grind known.deref.ensures.value)
         (grind (auto, lengths)) empty in
-    grind (halves, mid)
+    
+    grind (halves, second, mid)
 
 pub row-impl-Line-spread_out-loop-ch-preserved : needs.row-impl-Line-spread_out-loop-ch-preserved-goal
 row-impl-Line-spread_out-loop-ch-preserved known =
+    let second : Seconds known.loop-ch.self-chars = known.loop-ch.invariant.9 in
     let first = taken _ _ _ _ known.next.ensures.value.lower known.in-Some.is in
-    let mid : (characters : List ℕ) → Fills characters known.args.self.old.text known.args.self.old.cols → known.args.self.old.marks ≡ []
+    let mid : (characters : List ℕ) → Fills characters known.args.self.old.text known.args.self.old.cols
         → Midway characters known.borrow-next.new known.loop-ch.col known.loop-ch.base known.args.self.old.cols known.loop-ch.self-chars known.borrow-push.new =
-      λ characters fills empty. mid_mark characters _ _ _ _ _ known.in-Some.field-0 _ known.loop-ch.self-marks _
-        (known.loop-ch.invariant.9 characters fills empty) first (grind (known.char_width-width.ensures.is, known.if-width-eq0.is)) known.push.ensures.value in
-    grind (halves, mid)
+      λ characters fills. mid_mark characters _ _ _ _ _ known.in-Some.field-0 _ known.loop-ch.self-marks _
+        (known.loop-ch.invariant.10 characters fills) first (grind (known.char_width-width.ensures.is, known.if-width-eq0.is)) known.push.ensures.value in
+    grind (halves, second, mid)
 
 pub row-impl-Line-spread_out-loop-ch-preserved-2 : needs.row-impl-Line-spread_out-loop-ch-preserved-2-goal
 row-impl-Line-spread_out-loop-ch-preserved-2 known =
+    let second : Seconds known.if-width-eq2.self-chars = grind (auto, lengths, known.char_width-width.ensures.is, text_one, text_two) in
     let first = taken _ _ _ _ known.next.ensures.value.lower known.in-Some.is in
     let wide = known.char_width-width.ensures.is in
-    let mid : (characters : List ℕ) → Fills characters known.args.self.old.text known.args.self.old.cols → known.args.self.old.marks ≡ []
+    let mid : (characters : List ℕ) → Fills characters known.args.self.old.text known.args.self.old.cols
         → Midway characters known.borrow-next.new known.col.result known.loop-ch.col known.args.self.old.cols known.if-width-eq2.self-chars known.loop-ch.self-marks =
-      λ characters fills empty.
-        let before = known.loop-ch.invariant.9 characters fills empty in
-        let most = mid_width characters _ _ _ _ _ known.in-Some.field-0 _ _ before first in
+      λ characters fills.
+        let before = known.loop-ch.invariant.10 characters fills in
+        let most = width_most known.in-Some.field-0 in
         elim known.if-width-eq2.branch [
         | inl way ↦ mid_two characters _ _ _ _ _ _ known.in-Some.field-0 _ _ _ before first (sym wide ∙ way.if-width-eq2.is) (grind (known.col.is, way)) (grind (auto, way))
         | inr way ↦ mid_one characters _ _ _ _ _ _ known.in-Some.field-0 _ _ _ before first (grind (wide, most, way, known.if-width-eq0.is)) (grind (known.col.is, way, wide, most, known.if-width-eq0.is)) (grind (auto, way))
         ] in
-    grind (auto, lengths, one_halves, one_rest, two_halves, two_rest, mid)
+    grind (auto, lengths, one_halves, one_rest, two_halves, two_rest, second, mid)
 
 pub row-impl-Line-spread_out-loop-run-init : needs.row-impl-Line-spread_out-loop-run-init-goal
 row-impl-Line-spread_out-loop-run-init known =
-    let done : (characters : List ℕ) → Fills characters known.args.self.old.text known.args.self.old.cols → known.args.self.old.marks ≡ []
+    let done : (characters : List ℕ) → Fills characters known.args.self.old.text known.args.self.old.cols
         → (known.loop-ch.self-chars ≡ cells characters ++ replicate (known.args.self.old.cols - columns characters) 32) × (known.loop-ch.self-marks ≡ marks_of 0 0 characters) =
-      λ characters fills empty.
-        let before = known.loop-ch.invariant.9 characters fills empty in
+      λ characters fills.
+        let before = known.loop-ch.invariant.10 characters fills in
         elim known.after-loop-ch.branch [
         | inl way ↦
           let first = taken _ _ _ _ known.next.ensures.value.lower way.in-Some.is in
@@ -304,47 +81,82 @@ row-impl-Line-spread_out-loop-run-init known =
     grind (auto, lengths, done)
 
 pub row-impl-Line-spread_out-returns-clause-text : needs.row-impl-Line-spread_out-returns-clause-text-goal
+unfolding Fills RowText
+row-impl-Line-spread_out-returns-clause-text known =
+    let row : RowText known.args.self.old.text known.args.self.old.used = grind in
+    let (characters , scalars , led , is , sum) = row in
+    let fits : columns characters ≤ known.args.self.old.cols = grind (sum) in
+    let done = known.loop-run.invariant.9 characters (scalars , is , fits) in
+    let shown = shown_text (known.args.self.old.cols - columns characters) characters led in
+    grind (done, shown, is, sum, known.end-self)
+
+-- ---- from_packed
+
+pub row-impl-Line-from_packed-loop-ch-init : needs.row-impl-Line-from_packed-loop-ch-init-goal
+row-impl-Line-from_packed-loop-ch-init known =
+    (omega , reads_first _ _ known.chars.ensures.same
+    , λ characters fills led. on_first characters known.args.packed.now.text.now _ _ fills led
+        (known.chars.ensures.same ∙ known.checked-text.ensures.value (is_text characters _ _ fills)))
+
+pub row-impl-Line-from_packed-loop-ch-preserved : needs.row-impl-Line-from_packed-loop-ch-preserved-goal
+row-impl-Line-from_packed-loop-ch-preserved known =
+    let first = taken _ _ _ _ known.next.ensures.value.lower known.in-Some.is in
+    let wide = known.char_width-more.ensures.is in
+    elim known.if-more-eq0-2.branch [
+    | inl way ↦
+      let none : width known.in-Some.field-0 ≡ 0 = sym wide ∙ way.if-more-eq0-2.is in
+      let one : 1 ≤ known.loop-ch.width = grind (known.not-then-more-eq0, way) in
+      transport (λ i. (sym way.width-is i ≤ known.args.cols) × Reads known.checked-text.result.now known.borrow-next.new (sym way.width-is i)
+          × ((characters : List ℕ) → Fills characters known.args.packed.now.text.now known.args.cols → IsLed characters
+            → GoesOnAs characters known.borrow-next.new (sym way.width-is i)))
+        (known.loop-ch.invariant.0 , reads_mark _ _ _ known.in-Some.field-0 _ known.loop-ch.invariant.1 one first none
+        , λ characters fills led. on_mark characters _ _ known.in-Some.field-0 _ (known.loop-ch.invariant.2 characters fills led) one first none)
+    | inr way ↦
+      let least : 1 ≤ width known.in-Some.field-0 = grind (wide, way) in
+      let sum : known.loop-ch.width + width known.in-Some.field-0 ≡ known.if-more-eq0-2.width = grind (wide, way, known.if-more-eq0-2.width) in
+      transport (λ i. (sum i ≤ known.args.cols) × Reads known.checked-text.result.now known.borrow-next.new (sum i)
+          × ((characters : List ℕ) → Fills characters known.args.packed.now.text.now known.args.cols → IsLed characters
+            → GoesOnAs characters known.borrow-next.new (sum i)))
+        (omega (wide, known.if-more-sub.is, known.sub.passed) , reads_base _ _ _ known.in-Some.field-0 _ known.loop-ch.invariant.1 first least
+        , λ characters fills led. on_base characters _ _ known.in-Some.field-0 _ (known.loop-ch.invariant.2 characters fills led) first least)
+    ]
+
+pub row-impl-Line-from_packed-returns-then-width-eq0-clause-row : needs.row-impl-Line-from_packed-returns-then-width-eq0-clause-row-goal
 unfolding Fills
-row-impl-Line-spread_out-returns-clause-text known characters fills led empty =
-    let done = known.loop-run.invariant.8 characters fills empty in
-    let shown = shown_text (known.args.self.old.cols - columns characters) characters fills.2 led in
-    grind (done, shown, fills.1, known.end-self)
-
--- ---- The row in its text form
-
-last_space : (count : ℕ) → ◌++◌ {A = ℕ} (replicate count 32) (32 ∷ []) ≡ replicate (count + 1) 32
-unfolding replicate
-last_space zero = refl
-last_space (suc count) =
-    let same : suc (count + 1) ≡ suc count + 1 = omega in
-    ap (λ it. 32 ∷ it) (last_space count) ∙ ap (λ it. replicate it 32) same
-
-none_after : (text : List ℕ) → text ≡ text ++ replicate 0 32
-unfolding replicate
-none_after text = sym (join_none text)
-
-space_more : (text : List ℕ) (count : ℕ) → (text ++ replicate count 32) ++ 32 ∷ [] ≡ text ++ replicate (count + 1) 32
-space_more text count = join_all text (replicate count 32) (32 ∷ []) ∙ ap (λ it. text ++ it) (last_space count)
-
-spaces_after : (text all : List ℕ) (count : ℕ) → all ≡ text ++ replicate count 32 → all ≡ text ++ replicate (length all - length text) 32
-spaces_after text all count is = let long : length all - length text ≡ count = grind (is, lengths) in grind (is, long)
+row-impl-Line-from_packed-returns-then-width-eq0-clause-row known plain characters fills led =
+    let first = taken _ _ _ _ known.next.ensures.value.lower known.in-Some.is in
+    let wide = known.char_width-more.ensures.is in
+    let on = known.loop-ch.invariant.2 characters fills led in
+    absurd (elim known.after-if-more-sub-2.branch [
+    | inl way ↦ omega (on_fits characters _ _ known.in-Some.field-0 _ on first, fills.2, wide, way.if-more-sub.is, known.sub.passed)
+    | inr way ↦
+      let least = on_led characters _ _ known.in-Some.field-0 (transport (λ i. GoesOnAs characters known.loop-ch.ch-iterator (way.if-width-eq0.is i)) on) first in
+      omega (least, wide, way.if-more-eq0.is)
+    ])
 
 pub row-impl-Line-from_packed-loop-line-init : needs.row-impl-Line-from_packed-loop-line-init-goal
-row-impl-Line-from_packed-loop-line-init known = grind (auto, lengths, equal_copies, join_none)
+row-impl-Line-from_packed-loop-line-init known =
+    let texts : known.borrow-extend_from_slice.new ≡ known.checked-text.result.now = copied in
+    let none : 0 ≡ known.loop-ch.width - known.loop-ch.width = omega in
+    texts ∙ none_after known.checked-text.result.now ∙ ap (λ n. known.checked-text.result.now ++ replicate n 32) none
+  where
+    copied : known.borrow-extend_from_slice.new ≡ known.checked-text.result.now
+    copied = grind (auto, lengths, equal_copies, known.as_bytes.ensures.same, known.blank-line.ensures.empty)
 
 pub row-impl-Line-from_packed-loop-line-preserved : needs.row-impl-Line-from_packed-loop-line-preserved-goal
 row-impl-Line-from_packed-loop-line-preserved known =
-    grind (auto, lengths, space_more known.args.packed.now.text.now (known.loop-line.for-counter - known.min-width.result))
+    grind (auto, lengths, space_more known.checked-text.result.now (known.loop-line.for-counter - known.loop-ch.width))
 
 pub row-impl-Line-from_packed-returns-clause-row : needs.row-impl-Line-from_packed-returns-clause-row-goal
 unfolding IsOf
-row-impl-Line-from_packed-returns-clause-row known plain =
+row-impl-Line-from_packed-returns-clause-row known plain characters fills led =
     let text = known.args.packed.now.text.now in
     let runs = known.args.packed.now.runs.now in
-    let texts : known.borrow-extend_from_slice.new ≡ text = grind (auto, lengths, equal_copies) in
+    let texts : known.borrow-extend_from_slice.new ≡ text =
+      grind (auto, lengths, equal_copies, known.as_bytes.ensures.same, known.blank-line.ensures.empty) ∙ known.checked-text.ensures.value (is_text characters _ _ fills) in
     let runss : known.borrow-extend_from_slice-2.new ≡ runs = grind (auto, lengths, equal_copies) in
     elim known.if-width-styled.branch [
-    | inl way ↦ (spaces_after text _ _ (way.line-text-is ∙ way.loop-line.invariant)
+    | inl way ↦ (spaces_after text _ _ (way.line-text-is ∙ way.loop-line.invariant ∙ ap (λ it. it ++ replicate (way.loop-line.for-counter - known.loop-ch.width) 32) (known.checked-text.ensures.value (is_text characters _ _ fills)))
         , transport (λ i. KeptRuns runs (sym (way.line-runs-is ∙ runss) i)) (all_runs runs) , refl , refl , plain)
     | inr way ↦ (spaces_after text _ 0 (way.line-text-is ∙ texts ∙ none_after text) , elim way.if-width-styled-else-width-styled.branch [
         | inl more ↦ but_last _ runs more.new.result (grind (auto, runss, way, more)) (grind (auto, more))
@@ -460,3 +272,16 @@ packed-first_cell-returns-clause-cell known =
       , known.char_width-2.ensures.is , transport (λ i. MarksIn (sym marks i)) known.loop-text.invariant.2)
     | inr is ↦ inr (inl (ap (λ it. it.0) is , grind (lengths, marks, is, less, inside, known.len.ensures.value) , grind (lengths, rest, is, less, inside, known.len.ensures.value)))
     ]
+
+pub row-impl-Line-from_packed-invariant_of-line : needs.row-impl-Line-from_packed-invariant_of-line-goal
+row-impl-Line-from_packed-invariant_of-line known =
+    let done : RowText known.checked-text.result.now known.loop-ch.width =
+      reads_all _ _ _ known.loop-ch.invariant.1 (all_taken _ _ _ known.next.ensures.value.lower known.in-None.is) in
+    let row : RowText known.if-width-styled.line-text known.if-width-styled.line-used = elim known.if-width-styled.branch [
+      | inl way ↦ text_and_spaces _ _ _ _ (way.loop-line.for-counter - known.loop-ch.width) done (way.line-text-is ∙ way.loop-line.invariant) grind
+      | inr way ↦
+        let texts : known.if-width-styled.line-text ≡ known.checked-text.result.now =
+          grind (auto, lengths, equal_copies, way.line-text-is, known.as_bytes.ensures.same, known.blank-line.ensures.empty) in
+        transport (λ i. RowText (sym texts i) (sym way.line-used-is i)) done
+      ] in
+    grind (auto, row)

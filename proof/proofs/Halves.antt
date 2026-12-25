@@ -1,7 +1,7 @@
 -- Lemmas about rows in which each second half of a wide character is behind what can have one.
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.yeoul.specs use Clear, Half, Halves, Leads, Solid, padded, shifted_left, shifted_right
+from Rattle.yeoul.specs use Clear, Half, Halves, Leads, Seconds, Solid, width, padded, shifted_left, shifted_right
 from Rattle.yeoul.crate.proofs.Rows use nothing_there
 from native.Bool use eqb
 from native.List use drop, get_elem?, length, lengths, replicate, set, take
@@ -270,10 +270,10 @@ pub one_rest : (index next c : ℕ) (list : List ℕ) → Solid (drop index list
 one_rest index next c list free is = solid_after index next index c list free omega omega
 
 pub two_halves : (clusters : Bool) (index second c : ℕ) (list : List ℕ) → Halves clusters 0 list → Solid (drop index list) → 1 ≤ c
-    → (clusters ≡ false → c ≡ 32 → ⊥) → second ≡ index + 1 → Halves clusters 0 (set (set list index c) second 0)
+    → (clusters ≡ false → width c ≡ 2) → second ≡ index + 1 → Halves clusters 0 (set (set list index c) second 0)
 two_halves clusters index second c list is free some_one leads next =
     let clear : Clear (suc (suc index)) list = clear_after index (suc (suc index)) list free omega in
-    grind_qf (halves_wide clusters index c list is clear (some_one , λ no. not_space c (leads no)))
+    grind_qf (halves_wide clusters index c list is clear (some_one , leads))
 
 pub two_rest : (index second next c : ℕ) (list : List ℕ) → Solid (drop index list) → second ≡ index + 1 → next ≡ index + 2
     → Solid (drop next (set (set list index c) second 0))
@@ -282,10 +282,10 @@ two_rest index second next c list free is after =
 
 -- A character of two columns between others.
 pub wide_put : (clusters : Bool) (index second end c : ℕ) (list : List ℕ) → Halves clusters 0 list → Clear end list → 1 ≤ c
-    → (clusters ≡ false → c ≡ 32 → ⊥) → second ≡ index + 1 → end ≡ index + 2
+    → (clusters ≡ false → width c ≡ 2) → second ≡ index + 1 → end ≡ index + 2
     → Halves clusters 0 (set (set list index c) second 0)
 wide_put clusters index second end c list is clear some_one leads next after =
-    grind_qf (halves_wide clusters index c list is grind_qf (some_one , λ no. not_space c (leads no)))
+    grind_qf (halves_wide clusters index c list is grind_qf (some_one , leads))
 
 pub narrow_put : (clusters : Bool) (index end c : ℕ) (list : List ℕ) → Halves clusters 0 list → Clear end list → 1 ≤ c
     → end ≡ index + 1 → Halves clusters 0 (set list index c)

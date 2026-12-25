@@ -1,0 +1,17 @@
+-- A screen stays as it should be when one of its lines gets other cells.
+mod Screens where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.crate.proofs.Rows use nothing_there
+from Rattle.yeoul.crate.proofs.Wide use wide_append, wide_at, wide_drop, wide_set, wide_take
+from Rattle.yeoul.specs use Good, Lends, Level, shown, with_line, with_shown
+from Rattle.yeoul.types use grid-Grid as Grid, row-Line as Line, term-Screen as Screen
+from native.List use lengths
+from std.Bool use false, true
+from std.Path use ◌≡◌
+
+pub line_changed : (before after : Screen) (grid : Grid) (row : ℕ) (line line' : Line) → Good before → grid ≡ shown before
+    → Lends grid row line → after ≡ with_shown before (with_line grid row line') → line'.cols ≡ line.cols → Good after × Level before after
+line_changed before after grid row line line' good is lends new same =
+    grind (auto, lengths, nothing_there, wide_append, wide_at, wide_drop, wide_set, wide_take, good, is, lends, new, same)

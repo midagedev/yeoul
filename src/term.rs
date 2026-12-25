@@ -1066,9 +1066,7 @@ impl Screen {
     fn put_or_stack(&mut self, ch: char) -> bool {
         if self.modes.grapheme_clusters && cluster::is_regional(ch) {
             // Half a flag is an emoji too, and the other half must not move the cursor.
-            let drawn = self.put(ch, 2);
-            self.grid_mut().cursor_line().has_clusters();
-            return drawn;
+            return self.put(ch, 2);
         }
         match char_width(ch) {
             0 => {

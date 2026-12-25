@@ -1,0 +1,27 @@
+-- The goals of the functions of a terminal that change parts of rows, or all of them.
+from RattleGenerated.Prelude use ThisTarget
+mod Areas {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.crate.proofs.Seconds use narrow
+from Rattle.yeoul.crate.proofs.Screens use line_changed
+from Rattle.yeoul.specs use Good, Level
+from native.List use lengths
+from std.Path use refl, ◌∙◌
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+pub term-impl-Screen-copy_area-loop-done-preserved : needs.term-impl-Screen-copy_area-loop-done-preserved-goal
+term-impl-Screen-copy_area-loop-done-preserved known =
+    let start = known.loop-done.self in
+    let middle = known.borrow-grid_mut.new in
+    let end = known.borrow-grid_mut-2.new in
+    let one : Good middle × Level start middle =
+      line_changed start middle known.grid_mut.result.old _ known.line.result.old known.line.result.new known.loop-done.invariant.0
+        known.grid_mut.ensures.old known.line.ensures.old (grind only (known.grid_mut.ensures.new, known.line.ensures.new)) known.part-part.ensures.value.0 in
+    let two : Good end × Level middle end =
+      line_changed middle end known.grid_mut-2.result.old _ known.line-2.result.old known.line-2.result.new one.0
+        known.grid_mut-2.ensures.old known.line-2.ensures.old (grind only (known.grid_mut-2.ensures.new, known.line-2.ensures.new)) known.put_part.ensures.value in
+    (two.0 , grind only (known.loop-done.invariant.1, one.1, two.1) , known.loop-done.invariant.2)
+
+pub term-impl-Screen-alignment_pattern-fill-requires : needs.term-impl-Screen-alignment_pattern-fill-requires-goal
+term-impl-Screen-alignment_pattern-fill-requires known = (grind , narrow 69 omega)

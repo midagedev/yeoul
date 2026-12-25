@@ -85,7 +85,7 @@ utf8@@let mut left = room - ascii;@@let mut left = room - ascii + 1;
 utf8@@trailing_zeros() as usize / 8@@trailing_zeros() as usize
 utf8@@rest = &rest[3..];@@rest = &rest[9..];
 utf8@@out.truncate(end - 16);@@out.truncate(end - 15);
-utf8@@rest.len().min(left)@@left
+utf8@@rest.len().min(left)@@rest.len().min(rest.len())
 cluster@@at += 3;@@at += 4;
 cluster@@ROOTS[point / 128]@@ROOTS[point / 64]
 width@@point < COMMON as u32@@point < COMMON as u32 * 2
@@ -157,6 +157,24 @@ width@@(point % 32 * 2) & 3@@(point % 32) & 3
 row@@self.marks.push((base, ch));@@self.marks.push((col, ch));
 row@@line.text.push(b' ');@@line.text.push(b'x');
 packed@@if char_width(mark) == 0 => end += len,@@if char_width(ch) == 0 => end += len,
+# These let in text that isn't whole characters, or count other columns than it takes.
+utf8@@word & 0xc0_c0f0 == 0x80_80e0@@word & 0xc0_80f0 == 0x80_80e0
+utf8@@(word << 4) & 0x3_f000@@(word << 3) & 0x3_f000
+utf8@@word.wrapping_sub(SPACES)@@word.wrapping_sub(ONES)
+row@@for _ in self.used..col {@@for _ in self.used + 1..col {
+row@@let plain = char_width(ch) == width;@@let plain = char_width(ch) <= width;
+row@@self.text.truncate(end);@@self.text.truncate(end + 1);
+row@@&& char_width(mark) == 0 {@@&& char_width('\u{300}') == 0 {
+row@@            self.marks.clear();@@
+row@@width += more;@@width += more / 2;
+row@@            line.used = styled;@@            line.used = cols;
+# These leave a wide character without its second half, or don't say that a row has one of mode 2027.
+row@@if !plain {@@if plain {
+row@@chars[whole - start] = ' ';@@chars[whole - start] = 'x';
+row@@            self.cut(cols);@@
+row@@self.cut(end - count);@@
+reflow@@len + usize::from(row.is_continuation(len))@@len
+
 # These lose cells or their styles when lines are wrapped again, or put rows into the wrong order.
 reflow@@&line.styles[start..end]@@&line.styles[..end - start]
 reflow@@self.screen.push_back(line);@@self.screen.push_front(line);

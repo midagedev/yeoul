@@ -1,9 +1,9 @@
 pub(crate) fn table_width(point: u32) -> usize
     requires { point < 131072 }
-    ensures { (result ≤ 3) × (result ≡ specs.from_table point) }
+    ensures { (result ≤ 2) × (result ≡ specs.from_table point) }
 
 pub fn char_width(ch: char) -> usize
-    ensures { (result ≤ 3) × (ch ≡ 0 → result ≡ 0) × (ch ≡ 32 → result ≡ 1) }
+    ensures { (result ≤ 2) × (ch ≡ 0 → result ≡ 0) × (ch ≡ 32 → result ≡ 1) }
     ensures is { result ≡ specs.width ch }
 
 fn contains(table: &[(u32, u32)], point: u32) -> bool

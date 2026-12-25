@@ -2,8 +2,11 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub mod Huffman
+pub mod Areas
+pub mod Cells
 pub mod Copies
 pub mod Decoding
+pub mod Fits
 pub mod Ends
 pub mod Fresh
 pub mod Halves
@@ -13,12 +16,17 @@ pub mod Kept
 pub mod Lists
 pub mod Packed
 pub mod Places
+pub mod Points
 pub mod Painting
 pub mod Reflow
 pub mod Row
 pub mod Rows
+pub mod Runs
+pub mod Screens
+pub mod Seconds
 pub mod Sixel
 pub mod Spelling
+pub mod Texts
 pub mod Unpacking
 pub mod Utf8
 pub mod Wide

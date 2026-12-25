@@ -7,10 +7,16 @@ from Rattle.yeoul.specs use
     Extends,
     Fills,
     HasCells,
+    IsRun,
     MarksIn,
+    IsLed,
     Midway,
+    Reads,
     Clear,
     GetsRows,
+    Fitted,
+    Goes,
+    GoesOnAs,
     GoOn,
     Good,
     Halves,
@@ -19,6 +25,7 @@ from Rattle.yeoul.specs use
     Level,
     Painted,
     SameStyle,
+    Seconds,
     Shaped,
     Solid,
     Started,
@@ -93,6 +100,7 @@ from Rattle.yeoul.crate.given use
     row-impl-Line-from_packed-given,
     row-impl-Line-text_end-given,
     row-impl-Line-erase_unprotected-given,
+    row-impl-Line-pad-given,
     row-impl-Line-mark-given,
     row-impl-Line-push_bytes-given,
     row-impl-Line-put_part-given,
@@ -152,9 +160,9 @@ from std.List use List, [], ◌++◌
 
 abbrev pub utf8-ascii_run {𝓁} : utf8-ascii_run-given {𝓁, _}
 utf8-ascii_run = record {
-  loop-rest = λ now. length now.rest.now ≤ length now.bytes.now;
+  loop-rest = λ now. Goes now.bytes.now now.rest.now;
   loop-rest-measure = λ now. length now.rest;
-  loop-rest-2 = λ now. length now.rest.now ≤ length now.bytes.now;
+  loop-rest-2 = λ now. Goes now.bytes.now now.rest.now;
   loop-rest-2-measure = λ now. length now.rest;
 }
 
@@ -179,7 +187,7 @@ utf8-last_of_any = record {
 
 abbrev pub utf8-fit_any {𝓁} : utf8-fit_any-given {𝓁, _}
 utf8-fit_any = record {
-  loop-rest = λ now. (length now.rest.now ≤ length now.bytes.now) × (now.left ≤ now.room);
+  loop-rest = λ now. Fitted now.bytes.now now.rest.now now.room now.left;
   loop-rest-measure = λ now. length now.rest;
 }
 
@@ -224,16 +232,19 @@ row-impl-Line-content_end = record {
 
 abbrev pub row-put_ascii {𝓁} : row-put_ascii-given {𝓁, _}
 row-put_ascii = record {
-  loop-text = λ now. (length now.text.now ≡ length now.cells.old) × (Solid now.cells.new → Solid now.args.cells.new);
+  loop-text = λ now. (length now.text.now ≡ length now.cells.old) × (Solid now.cells.new → Solid now.args.cells.new)
+      × (Seconds now.cells.new → Seconds now.args.cells.new);
   loop-text-measure = λ now. length now.text;
-  loop-text-2 = λ now. (length now.text.now ≡ length now.cells.old) × (Solid now.cells.new → Solid now.args.cells.new);
+  loop-text-2 = λ now. (length now.text.now ≡ length now.cells.old) × (Solid now.cells.new → Solid now.args.cells.new)
+      × (Seconds now.cells.new → Seconds now.args.cells.new);
   loop-text-2-measure = λ now. length now.text;
 }
 
 abbrev pub row-put_wide {𝓁} : row-put_wide-given {𝓁, _}
 row-put_wide = record {
   loop-ch = λ now. (now.at ≤ length now.text.now) × (now.cell ≤ length now.cells.old)
-      × (length now.cells.old ≡ length now.args.cells.old) × Halves false 0 now.cells.old × Solid (drop now.cell now.cells.old);
+      × (length now.cells.old ≡ length now.args.cells.old) × Halves false 0 now.cells.old × Solid (drop now.cell now.cells.old)
+      × Seconds now.cells.old × IsRun (drop now.at now.text.now) (length now.cells.old - now.cell);
   loop-ch-measure = λ now. length now.text - now.at;
 }
 
@@ -245,8 +256,9 @@ row-impl-Line-mark = record {
 
 abbrev pub row-impl-Line-from_packed {𝓁} : row-impl-Line-from_packed-given {𝓁, _}
 row-impl-Line-from_packed = record {
-  loop-ch = λ now. ⊤;
-  loop-line = λ now. now.line.text ≡ now.packed.now.text.now ++ replicate (now.for-counter - now.width) 32;
+  loop-ch = λ now. (now.width ≤ now.cols) × Reads now.text.now now.ch-iterator now.width
+      × ((characters : List ℕ) → Fills characters now.packed.now.text.now now.cols → IsLed characters → GoesOnAs characters now.ch-iterator now.width);
+  loop-line = λ now. now.line.text ≡ now.text.now ++ replicate (now.for-counter - now.width) 32;
 }
 
 abbrev pub row-impl-Line-spread_out {𝓁} : row-impl-Line-spread_out-given {𝓁, _}
@@ -254,21 +266,27 @@ row-impl-Line-spread_out = record {
   loop-ch = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true) × (now.self.old.used ≡ now.args.self.old.used)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
       × (now.col ≤ now.self.old.cols) × (now.self.old.clusters ≡ now.args.self.old.clusters)
-      × Halves false 0 now.self.old.chars × Solid (drop now.col now.self.old.chars)
-      × ((characters : List ℕ) → Fills characters now.args.self.old.text now.self.old.cols → now.args.self.old.marks ≡ []
+      × Halves false 0 now.self.old.chars × Solid (drop now.col now.self.old.chars) × Seconds now.self.old.chars
+      × ((characters : List ℕ) → Fills characters now.args.self.old.text now.self.old.cols
         → Midway characters now.ch-iterator now.col now.base now.self.old.cols now.self.old.chars now.self.old.marks);
   loop-run = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true) × (now.self.old.used ≡ now.args.self.old.used)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
       × (now.start ≤ now.self.old.cols) × (now.self.old.clusters ≡ now.args.self.old.clusters)
-      × Halves false 0 now.self.old.chars
-      × ((characters : List ℕ) → Fills characters now.args.self.old.text now.self.old.cols → now.args.self.old.marks ≡ [] → HasCells now.self.old characters);
+      × Halves false 0 now.self.old.chars × Seconds now.self.old.chars
+      × ((characters : List ℕ) → Fills characters now.args.self.old.text now.self.old.cols → HasCells now.self.old characters);
+}
+
+abbrev pub row-impl-Line-pad {𝓁} : row-impl-Line-pad-given {𝓁, _}
+row-impl-Line-pad = record {
+  loop-self = λ now. now.self.old.text ≡ now.args.self.old.text ++ replicate (now.for-counter - now.args.self.old.used) 32;
 }
 
 abbrev pub row-impl-Line-erase_unprotected {𝓁} : row-impl-Line-erase_unprotected-given {𝓁, _}
 row-impl-Line-erase_unprotected = record {
   loop-col = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
-      × (now.self.old.used ≤ now.self.old.cols) × Halves now.self.old.clusters 0 now.self.old.chars;
+      × (now.self.old.used ≤ now.self.old.cols) × Halves now.self.old.clusters 0 now.self.old.chars × (now.self.old.text ≡ [])
+      × (now.self.old.clusters ≡ false → Seconds now.self.old.chars);
 }
 
 abbrev pub row-impl-Line-put_part {𝓁} : row-impl-Line-put_part-given {𝓁, _}
@@ -285,8 +303,8 @@ reflow-wrap = record {
   loop-end-measure = λ now. length now.line.chars - now.start;
   loop-marks = λ now. (now.row.cols ≡ now.cols) × (now.row.used ≤ now.row.cols)
       × (now.row.spread ≡ true → (length now.row.chars ≡ now.row.cols) × (length now.row.styles ≡ now.row.cols)
-        × Halves now.row.clusters 0 now.row.chars)
-      × (now.row ≡ record now.row-initial { marks = now.row.marks });
+        × Halves now.row.clusters 0 now.row.chars × (now.row.clusters ≡ false → Seconds now.row.chars))
+      × (now.row ≡ record now.row-initial { marks = now.row.marks }) × (now.row.spread ≡ false → now.row.marks ≡ []);
   loop-marks-measure = λ now. length now.marks;
 }
 

@@ -1,0 +1,90 @@
+-- The text of a row that isn't spread out: its characters take the columns that are used, and none is a mark without a cell.
+from RattleGenerated.Prelude use ThisTarget
+mod Texts {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
+from Rattle.core.specs.Text.Utf8 use IsScalar, encode
+from Rattle.yeoul.crate.proofs.Cells use none_after, space_more, text_and_spaces
+from Rattle.yeoul.crate.proofs.Runs use no_text, one_run, text_and_mark, text_and_run
+from Rattle.yeoul.specs use IsRun, RowText, width
+from native.Nat use min-eq_left
+from native.List use drop, length, lengths, replicate, drop_left, take, take-add, take-take, take_left
+from std.Bool use false
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+pub row-impl-Line-blank-invariant_of-result : needs.row-impl-Line-blank-invariant_of-result-goal
+row-impl-Line-blank-invariant_of-result known = grind (auto, no_text)
+
+pub row-impl-Line-empty-invariant_of-self : needs.row-impl-Line-empty-invariant_of-self-goal
+row-impl-Line-empty-invariant_of-self known = grind (auto, no_text)
+
+pub row-impl-Line-pad-loop-self-init : needs.row-impl-Line-pad-loop-self-init-goal
+row-impl-Line-pad-loop-self-init known =
+    let none : 0 ≡ known.args.self.old.used - known.args.self.old.used = omega in
+    none_after known.args.self.old.text ∙ ap (λ n. known.args.self.old.text ++ replicate n 32) none
+
+pub row-impl-Line-pad-loop-self-preserved : needs.row-impl-Line-pad-loop-self-preserved-goal
+row-impl-Line-pad-loop-self-preserved known =
+    grind (auto, lengths, space_more known.args.self.old.text (known.loop-self.for-counter - known.args.self.old.used))
+
+pub row-impl-Line-pad-invariant_of-self : needs.row-impl-Line-pad-invariant_of-self-goal
+row-impl-Line-pad-invariant_of-self known =
+    let before : RowText known.args.self.old.text known.args.self.old.used = grind in
+    let count = known.loop-self.for-counter - known.args.self.old.used in
+    let row : RowText known.loop-self.self-text known.args.col =
+      text_and_spaces known.args.self.old.text known.loop-self.self-text known.args.self.old.used known.args.col count before known.loop-self.invariant grind in
+    grind (auto, row)
+
+pub row-impl-Line-put-invariant_of-self : needs.row-impl-Line-put-invariant_of-self-goal
+row-impl-Line-put-invariant_of-self known =
+    let before : RowText known.borrow-pad.new.text known.args.col = grind in
+    let wide : width known.args.ch ≡ known.args.width = grind (known.char_width.ensures.is, known.if-plain.is, known.plain.is) in
+    let scalar : IsScalar known.args.ch = grind in
+    let one : IsRun (encode known.args.ch) known.args.width =
+      transport (λ i. IsRun (encode known.args.ch) (wide i)) (one_run known.args.ch scalar (omega (wide, known.requires))) in
+    let row : RowText known.borrow-push.new (known.args.col + known.args.width) =
+      transport (λ i. RowText (sym known.push.ensures.value i) (known.args.col + known.args.width)) (text_and_run _ _ _ _ before one) in
+    grind (auto, row)
+
+pub row-impl-Line-mark-invariant_of-self : needs.row-impl-Line-mark-invariant_of-self-goal
+row-impl-Line-mark-invariant_of-self known =
+    let before : RowText known.args.self.old.text known.args.self.old.used = grind in
+    let row : RowText known.if-stacked-lt30.self-text known.args.self.old.used = elim known.if-stacked-lt30.branch [
+      | inl way ↦
+        let scalar : IsScalar known.args.mark = grind in
+        transport (λ i. RowText (sym (way.self-text-is ∙ way.push.ensures.value) i) known.args.self.old.used)
+          (text_and_mark known.args.self.old.text known.args.mark known.args.self.old.used before (omega (known.if-add-used.is)) scalar
+            (sym known.char_width.ensures.is ∙ known.if-char_width-eq0.is))
+      | inr way ↦ transport (λ i. RowText (sym way.self-text-is i) known.args.self.old.used) before
+      ] in
+    grind (auto, row)
+
+front_of : (one more : List ℕ) (len count : ℕ) → len ≡ length one + count → take len (one ++ more) ≡ one ++ take count more
+front_of one more len count is =
+    ap (λ n. take n (one ++ more)) is ∙ take-add (length one) count (one ++ more) ∙ (λ i. take_left one more i ++ take count (drop_left one more i))
+
+pub row-impl-Line-put_text-invariant_of-self : needs.row-impl-Line-put_text-invariant_of-self-goal
+row-impl-Line-put_text-invariant_of-self known =
+    let line = known.if-col-used.self in
+    let count = known.fit-len.result.0 in
+    let before : RowText line.text known.args.col = elim known.if-col-used.branch [
+      | inl way ↦ grind (way.self-is, way.pad.ensures.used.1)
+      | inr way ↦ grind
+      ] in
+    let all : known.after-if-len-le16.self-text ≡ line.text ++ take count known.args.text.now = elim known.after-if-len-le16.branch [
+      | inl way ↦ 
+        let more : way.borrow-extend_from_slice.new ≡ line.text ++ take 16 known.args.text.now = grind (auto, lengths, equal_copies, way.extend_from_slice.ensures.value, way.first_chunk.ensures.value, way.in-Some.is) in
+        way.self-text-is ∙ way.truncate.ensures.keeps ∙ ap (take way.end-2.result) more
+          ∙ front_of line.text (take 16 known.args.text.now) way.end-2.result count (way.end-2.is ∙ ap (λ n. n + count) way.len.ensures.value)
+          ∙ ap (λ it. line.text ++ it) (take-take count 16 known.args.text.now ∙ ap (λ n. take n known.args.text.now) (min-eq_left way.if-len-le16.is))
+      | inr way ↦ way.self-text-is ∙ way.append.ensures.value ∙ ap (λ it. line.text ++ it) way.checked_subslice.ensures.picks
+      ] in
+    let row : RowText known.after-if-len-le16.self-text known.end.result =
+      transport (λ i. RowText (sym all i) (sym known.end.is i)) (text_and_run _ _ _ _ before known.fit-len.ensures.run) in
+    let same : (line.cols ≡ known.args.self.old.cols) × (line.spread ≡ false) × (line.marks ≡ []) = grind in
+    grind (auto, row, same)

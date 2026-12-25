@@ -47,11 +47,13 @@ impl Rows {
 
 /// How many of a row's cells are text.
 fn text_len(row: &Line) -> usize {
-    if row.wrapped {
+    let len = if row.wrapped {
         row.cols().saturating_sub(usize::from(row.pushed_wide))
     } else {
         row.content_end()
-    }
+    };
+    // Never in the middle of a character: a wide one is text as a whole, and a cell that it didn't fit in has a space.
+    len + usize::from(row.is_continuation(len))
 }
 
 /// The cells of a line, joined over its rows.
@@ -209,6 +211,7 @@ fn wrap(line: &Joined, out: &mut Rows, rows: usize) -> Vec<usize> {
         };
         while let [(col, mark), rest @ ..] = marks
             && *col < end
+            && start < end
         {
             row.marks.push((col.saturating_sub(start), *mark));
             marks = rest;

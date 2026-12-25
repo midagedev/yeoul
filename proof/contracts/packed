@@ -173,7 +173,10 @@ fn change_blocks(blocks: &mut [Block], gone: usize, change: &mut impl FnMut(Link
 pub(crate) fn unpack(&self, cols: usize) -> Line
     requires { cols < 2 ^ 31 }
     ensures { result.cols ≡ cols }
-    ensures row { self.now.clusters ≡ false → specs.IsOf result (Some (specs.as_stored self.now)) }
+    ensures row {
+        self.now.clusters ≡ false → (characters : List ℕ) → specs.Fills characters self.now.text.now cols → specs.IsLed characters
+            → specs.IsOf result (Some (specs.as_stored self.now))
+    }
     ensures text { self.now.clusters ≡ false → (result.spread ≡ false) × (result.clusters ≡ false) × (result.marks ≡ []) }
 
 fn start(rows: &[Entry], index: usize) -> (usize, usize)
@@ -185,7 +188,7 @@ fn start(rows: &[Entry], index: usize) -> (usize, usize)
     }
 
 pub(crate) fn first_cell(text: &[u8]) -> (char, usize, &[u8], &[u8])
-    ensures { (0 < length text.now → length result.3.now < length text.now) × (result.1 ≤ 3) }
+    ensures { (0 < length text.now → length result.3.now < length text.now) × (result.1 ≤ 2) }
     ensures cell { specs.IsFirstCell text.now result.0 result.1 result.2.now result.3.now }
 
 fn marked_cell(width: usize, text: &[u8]) -> (char, usize, &[u8], &[u8])

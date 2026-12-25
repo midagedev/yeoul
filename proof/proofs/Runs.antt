@@ -1,0 +1,295 @@
+-- The text that goes into a row: what the bits of eight bytes tell, and characters that take one or two columns each.
+mod Runs where
+
+from Prim.Native.Nat use bit_and, bit_or, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Numbers.Bits use little_endian
+from Rattle.core.specs.Text.Utf8 use AreScalars, IsScalar, encode, encode_all
+from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
+from Rattle.yeoul.specs use AreBases, Goes, IsLed, IsRun, Printable, RowText, columns, width
+from native.Bits use bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-two-pow-sub-one, bit_or-div-two-pow, bit_or-mod-two-pow, mul-two-pow-bit_or, two-pow-pos
+from native.Bool use eqb, leb, ltb
+from native.List use drop, drop-drop, length, length-drop, lengths, replicate, take, take-add, take-append_of_le
+from native.Nat use add-mul-mod_self_left, mod-add-div, mod-eq_of_lt, dvd-mul_right, mod-lt, mod-mod_of_dvd, mul_assoc, pow-add
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+
+-- ---- Eight bytes at a time
+
+-- A look at all numbers below `count`.
+abbrev pub each : (count : ℕ) → (ℕ → Bool) → Bool
+each zero test = true
+each (suc count) test = test count && each count test
+
+pub each_is : (count : ℕ) (test : ℕ → Bool) (n : ℕ) → each count test ≡ true → n < count → test n ≡ true
+unfolding each
+each_is zero test n all less = absurd omega
+each_is (suc count) test n all less =
+    let ways : (n ≡ count) ⊎ (n < count) = omega in
+    elim ways [ inl same ↦ grind (all, same) | inr fewer ↦ each_is count test n (grind all) fewer ]
+
+low_byte : (d r : ℕ) → d < 256 → (d + 256 * r) % 256 ≡ d
+low_byte d r small = omega
+
+others : (d r : ℕ) → d < 256 → (d + 256 * r) / 256 ≡ r
+others d r small = omega
+
+wraps : (d r m : ℕ) → d < 256 → 0 < m → (d + 256 * r) % (256 * m) ≡ d + 256 * (r % m)
+wraps d r m small some =
+    let whole : d + 256 * r ≡ (d + 256 * (r % m)) + 256 * m * (r / m) = grind (mul_assoc 256 m (r / m)) in
+    let fits : d + 256 * (r % m) < 256 * m = omega (mod-lt r some) in
+    ap (λ n. n % (256 * m)) whole ∙ add-mul-mod_self_left (d + 256 * (r % m)) (256 * m) (r / m) ∙ mod-eq_of_lt fits
+
+all_of : (byte count : ℕ) → ℕ
+all_of byte zero = 0
+all_of byte (suc count) = byte + 256 * all_of byte count
+
+power : ℕ → ℕ
+power zero = 1
+power (suc count) = 256 * power count
+
+some_power : (count : ℕ) → 0 < power count
+unfolding power
+some_power zero = omega
+some_power (suc count) = omega (some_power count)
+
+less_power : (byte count : ℕ) → byte < 256 → all_of byte count < power count
+unfolding power all_of
+less_power byte zero small = omega
+less_power byte (suc count) small = omega (less_power byte count small, small)
+
+bits : (word one less high : ℕ) → ℕ
+bits word one less high = bit_and (bit_or (bit_or word one) less) high
+
+bits_low : (a b c h : ℕ) → bits a b c h % 256 ≡ bits (a % 256) (b % 256) (c % 256) (h % 256)
+unfolding bits
+bits_low a b c h = bit_and-mod-two-pow 8 (bit_or (bit_or a b) c) h
+    ∙ ap (λ it. bit_and it (h % 256)) (bit_or-mod-two-pow 8 (bit_or a b) c ∙ ap (λ it. bit_or it (c % 256)) (bit_or-mod-two-pow 8 a b))
+
+bits_high : (a b c h : ℕ) → bits a b c h / 256 ≡ bits (a / 256) (b / 256) (c / 256) (h / 256)
+unfolding bits
+bits_high a b c h = bit_and-div-two-pow 8 (bit_or (bit_or a b) c) h
+    ∙ ap (λ it. bit_and it (h / 256)) (bit_or-div-two-pow 8 (bit_or a b) c ∙ ap (λ it. bit_or it (c / 256)) (bit_or-div-two-pow 8 a b))
+
+pub marked : (count word : ℕ) → ℕ
+marked count word = bits word ((word + all_of 1 count) % power count) ((word + (power count - all_of 32 count)) % power count) (all_of 128 count)
+
+-- A byte is printable unless its highest bit is set in itself, in the next number or in the one 32 before it.
+fine : ℕ → Bool
+fine d = cond (eqb (bits d ((d + 1) % 256) ((d + 224) % 256) 128) 0) (leb 32 d && leb d 126) (eqb (bits d ((d + 1) % 256) ((d + 224) % 256) 128) 128)
+
+all_fine : each 256 fine ≡ true
+unfolding each fine bits
+all_fine = refl
+
+low_of : (m x : ℕ) → 0 < m → x % (256 * m) % 256 ≡ x % 256
+low_of m x some =
+    let whole : x % (256 * m) + 256 * (m * (x / (256 * m))) ≡ x = grind (mod-add-div x (256 * m), mul_assoc 256 m (x / (256 * m))) in
+    sym (add-mul-mod_self_left (x % (256 * m)) 256 (m * (x / (256 * m)))) ∙ ap (λ n. n % 256) whole
+
+marked_low : (count d r : ℕ) → d < 256 → marked (suc count) (d + 256 * r) % 256 ≡ bits d ((d + 1) % 256) ((d + 224) % 256) 128
+unfolding marked all_of power
+marked_low count d r small =
+    let some = some_power count in
+    let less = less_power 32 count omega in
+    let one : (d + 256 * r + (1 + 256 * all_of 1 count)) % (256 * power count) % 256 ≡ (d + 1) % 256 =
+      low_of (power count) (d + 256 * r + (1 + 256 * all_of 1 count)) some ∙ omega in
+    let two : (d + 256 * r + (256 * power count - (32 + 256 * all_of 32 count))) % (256 * power count) % 256 ≡ (d + 224) % 256 =
+      low_of (power count) (d + 256 * r + (256 * power count - (32 + 256 * all_of 32 count))) some ∙ omega less in
+    let high : (128 + 256 * all_of 128 count) % 256 ≡ 128 = omega in
+    bits_low _ _ _ _ ∙ (λ i. bits (low_byte d r small i) (one i) (two i) (high i))
+
+wrapped_high : (x low r m : ℕ) → low < 256 → 0 < m → x ≡ low + 256 * r → x % (256 * m) / 256 ≡ r % m
+wrapped_high x low r m small some is =
+    ap (λ n. n % (256 * m) / 256) is ∙ ap (λ n. n / 256) (wraps low r m small some) ∙ others low (r % m) small
+
+marked_high : (count d r : ℕ) → 32 ≤ d → d ≤ 126 → marked (suc count) (d + 256 * r) / 256 ≡ marked count r
+unfolding marked all_of power
+marked_high count d r least most =
+    let some = some_power count in
+    let less = less_power 32 count omega in
+    let one : (d + 256 * r + (1 + 256 * all_of 1 count)) % (256 * power count) / 256 ≡ (r + all_of 1 count) % power count =
+      wrapped_high _ (d + 1) (r + all_of 1 count) (power count) omega some omega in
+    let two : (d + 256 * r + (256 * power count - (32 + 256 * all_of 32 count))) % (256 * power count) / 256
+        ≡ (r + (power count - all_of 32 count)) % power count =
+      wrapped_high _ (d - 32) (r + (power count - all_of 32 count)) (power count) omega some (omega less) in
+    let high : (128 + 256 * all_of 128 count) / 256 ≡ all_of 128 count = omega in
+    bits_high _ _ _ _ ∙ (λ i. bits (others d r omega i) (one i) (two i) (high i))
+
+fine_is : (d : ℕ) → d < 256 → bits d ((d + 1) % 256) ((d + 224) % 256) 128 ≡ 0 → (32 ≤ d) × (d ≤ 126)
+unfolding fine
+fine_is d small is = let it = each_is 256 fine d all_fine small in grind (it, is)
+
+power_more : (n : ℕ) → 2 ^ (8 * suc n) ≡ 256 * 2 ^ (8 * n)
+power_more n = let more : 8 * suc n ≡ 8 + 8 * n = omega in ap (λ e. 2 ^ e) more ∙ pow-add 2 8 (8 * n)
+
+pub printable_bytes : (count size word : ℕ) → count ≤ size → marked size word % 2 ^ (8 * count) ≡ 0 → Printable (take count (little_endian size word))
+unfolding Printable
+printable_bytes zero size word fits none = tt
+printable_bytes (suc count) zero word fits none = absurd omega
+printable_bytes (suc count) (suc size) word fits none =
+    let d = word % 256 in
+    let r = word / 256 in
+    let small : d < 256 = omega in
+    let whole : word ≡ d + 256 * r = omega in
+    let m = marked (suc size) word in
+    let some = two-pow-pos (8 * count) in
+    let none' : m % (256 * 2 ^ (8 * count)) ≡ 0 = ap (λ n. m % n) (sym (power_more count)) ∙ none in
+    let low : m % 256 ≡ 0 = sym (low_of (2 ^ (8 * count)) m some) ∙ ap (λ n. n % 256) none' in
+    let here = fine_is d small (sym (marked_low size d r small) ∙ ap (λ n. marked (suc size) n % 256) (sym whole) ∙ low) in
+    let later : marked size r % 2 ^ (8 * count) ≡ 0 =
+      ap (λ n. n % 2 ^ (8 * count)) (sym (marked_high size d r here.0 here.1) ∙ ap (λ n. marked (suc size) n / 256) (sym whole))
+        ∙ sym (wrapped_high m (m % 256) (m / 256) (2 ^ (8 * count)) omega some omega) ∙ ap (λ n. n / 256) none' in
+    (here.0 , here.1 , printable_bytes count size r omega later)
+
+pub as_marked : (word : ℕ) → marked 8 word ≡ bit_and (bit_or (bit_or word ((word + 72340172838076673) % 2 ^ 64)) ((word + 2 ^ 64 - 2314885530818453536) % 2 ^ 64)) 9259542123273814144
+unfolding marked bits all_of power
+as_marked word = let same : word + (18446744073709551616 - 2314885530818453536) ≡ word + 18446744073709551616 - 2314885530818453536 = omega in
+    ap (λ n. bit_and (bit_or (bit_or word ((word + 72340172838076673) % 18446744073709551616)) (n % 18446744073709551616)) 9259542123273814144) same
+
+-- ---- Characters and their columns
+
+pub columns_more : (c : ℕ) (rest : List ℕ) → columns (c ∷ rest) ≡ width c + columns rest
+unfolding columns
+columns_more c rest = refl
+
+pub no_run : IsRun [] 0
+unfolding IsRun AreBases columns
+no_run = ([] , tt , tt , refl , refl)
+
+pub one_run : (c : ℕ) → IsScalar c → 1 ≤ width c → IsRun (encode c) (width c)
+unfolding IsRun AreBases columns
+one_run c scalar least = (c ∷ [] , (scalar , tt) , (least , tt) , sym (join_none (encode c)) , omega)
+
+scalars_more : (one other : List ℕ) → AreScalars one → AreScalars other → AreScalars (one ++ other)
+scalars_more [] other are are' = are'
+scalars_more (c ∷ one) other (is , are) are' = (is , scalars_more one other are are')
+
+bases_more : (one other : List ℕ) → AreBases one → AreBases other → AreBases (one ++ other)
+unfolding AreBases
+bases_more [] other are are' = are'
+bases_more (c ∷ one) other (least , are) are' = (least , bases_more one other are are')
+
+encode_more : (one other : List ℕ) → encode_all (one ++ other) ≡ encode_all one ++ encode_all other
+encode_more [] other = refl
+encode_more (c ∷ one) other = ap (λ it. encode c ++ it) (encode_more one other) ∙ sym (join_all (encode c) (encode_all one) (encode_all other))
+
+columns_join : (one other : List ℕ) → columns (one ++ other) ≡ columns one + columns other
+unfolding columns
+columns_join [] other = omega
+columns_join (c ∷ one) other = omega (columns_join one other)
+
+pub run_more : (one other : List ℕ) (m n : ℕ) → IsRun one m → IsRun other n → IsRun (one ++ other) (m + n)
+unfolding IsRun
+run_more one other m n (a , scalars , are , is , sum) (b , scalars' , are' , is' , sum') =
+    (a ++ b , scalars_more a b scalars scalars' , bases_more a b are are' , (λ i. is i ++ is' i) ∙ sym (encode_more a b) , columns_join a b ∙ (λ i. sum i + sum' i))
+
+narrow : (b : ℕ) → 32 ≤ b → b ≤ 126 → width b ≡ 1
+unfolding width
+narrow b least most = grind
+
+itself : (b : ℕ) → b ≤ 126 → encode b ≡ b ∷ []
+itself b most = grind
+
+pub printable_run : (text : List ℕ) → Printable text → IsRun text (length text)
+unfolding Printable
+printable_run [] are = no_run
+printable_run (b ∷ rest) (least , most , are) =
+    let one : IsRun (b ∷ []) 1 = transport (λ i. IsRun (itself b most i) (narrow b least most i))
+      (one_run b (inl omega) (omega (narrow b least most))) in
+    let all = run_more (b ∷ []) rest 1 (length rest) one (printable_run rest are) in
+    transport (λ i. IsRun (b ∷ rest) (count i)) all
+  where
+    count : 1 + length rest ≡ length (b ∷ rest)
+    count = omega
+
+printable_more : (one other : List ℕ) → Printable one → Printable other → Printable (one ++ other)
+unfolding Printable
+printable_more [] other are are' = are'
+printable_more (b ∷ one) other (least , most , are) are' = (least , most , printable_more one other are are')
+
+-- Some bytes more at the end of those that are printable.
+pub goes_with : (bytes rest : List ℕ) (len : ℕ) → Goes bytes rest → Printable (take len rest)
+    → Printable (take (length bytes - length rest + len) bytes)
+goes_with bytes rest len (shorter , is , are) are' =
+    let before = length bytes - length rest in
+    transport (λ i. Printable (sym (take-add before len bytes) i))
+      (printable_more (take before bytes) (take len (drop before bytes)) are (transport (λ i. Printable (take len (is i))) are'))
+
+pub goes_on_by : (bytes rest rest' : List ℕ) (len : ℕ) → Goes bytes rest → len ≤ length rest → Printable (take len rest) → rest' ≡ drop len rest
+    → Goes bytes rest'
+goes_on_by bytes rest rest' len goes in_it are' is' =
+    let (shorter , is , are) = goes in
+    let before = length bytes - length rest in
+    let long : length rest' ≡ length rest - len = ap length is' ∙ length-drop len rest in
+    let behind : before + len ≡ length bytes - length rest' = omega (long, in_it, shorter) in
+    (omega (long, shorter) , is' ∙ ap (drop len) is ∙ drop-drop len before bytes ∙ ap (λ n. drop n bytes) behind
+    , transport (λ i. Printable (take (behind i) bytes)) (goes_with bytes rest len goes are'))
+
+pub goes_first : (bytes : List ℕ) → Goes bytes bytes
+unfolding Printable
+goes_first bytes = let none : 0 ≡ length bytes - length bytes = omega in
+    (omega , ap (λ n. drop n bytes) none , transport (λ i. Printable (take (none i) bytes)) tt)
+
+pub printable_one : (b : ℕ) (rest : List ℕ) → 32 ≤ b → b ≤ 126 → Printable (take 1 (b ∷ rest))
+unfolding Printable
+printable_one b rest least most = (least , most , tt)
+
+pub whole_bytes : (n zeros : ℕ) → n % 2 ^ zeros ≡ 0 → n % 2 ^ (8 * (zeros / 8)) ≡ 0
+whole_bytes n zeros none =
+    let parts : zeros ≡ 8 * (zeros / 8) + zeros % 8 = omega in
+    let power_is : 2 ^ zeros ≡ 2 ^ (8 * (zeros / 8)) * 2 ^ (zeros % 8) = ap (λ e. 2 ^ e) parts ∙ pow-add 2 (8 * (zeros / 8)) (zeros % 8) in
+    sym (mod-mod_of_dvd (2 ^ (8 * (zeros / 8))) n (dvd-mul_right (2 ^ (8 * (zeros / 8))) (2 ^ (zeros % 8)))) ∙ ap (λ m. m % 2 ^ (8 * (zeros / 8))) (ap (λ m. n % m) (sym power_is) ∙ none) ∙ omega
+
+pub bytes_are : (a b c d e f g h word : ℕ) (rest : List ℕ) → little_endian 8 word ≡ a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ [] → (count : ℕ) → count ≤ 8
+    → take count (a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ rest) ≡ take count (little_endian 8 word)
+bytes_are a b c d e f g h word rest is count few =
+    let eight = a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ [] in
+    take-append_of_le count eight rest few ∙ ap (take count) (sym is)
+
+-- A list whose first items were read one by one.
+pub eight_first : (a b c d e f g h : ℕ) (list : List ℕ) → list ≡ a ∷ drop 1 list → drop 1 list ≡ b ∷ drop 2 list → drop 2 list ≡ c ∷ drop 3 list
+    → drop 3 list ≡ d ∷ drop 4 list → drop 4 list ≡ e ∷ drop 5 list → drop 5 list ≡ f ∷ drop 6 list → drop 6 list ≡ g ∷ drop 7 list
+    → drop 7 list ≡ h ∷ drop 8 list → list ≡ a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ drop 8 list
+eight_first a b c d e f g h list one two three four five six seven eight =
+    one ∙ ap (λ it. a ∷ it) (two ∙ ap (λ it. b ∷ it) (three ∙ ap (λ it. c ∷ it) (four ∙ ap (λ it. d ∷ it)
+      (five ∙ ap (λ it. e ∷ it) (six ∙ ap (λ it. f ∷ it) (seven ∙ ap (λ it. g ∷ it) eight))))))
+
+-- ---- The text of a row that isn't spread out
+
+pub no_text : RowText [] 0
+unfolding RowText columns
+no_text = ([] , tt , tt , refl , refl)
+
+led_more : (one other : List ℕ) → IsLed one → IsLed other → IsLed (one ++ other)
+led_more [] other led led' = led'
+led_more (c ∷ one) other led led' = led
+
+bases_led : (list : List ℕ) → AreBases list → IsLed list
+unfolding AreBases
+bases_led [] are = tt
+bases_led (c ∷ list) (least , are) = grind (least)
+
+pub text_and_run : (text more : List ℕ) (m n : ℕ) → RowText text m → IsRun more n → RowText (text ++ more) (m + n)
+unfolding RowText IsRun
+text_and_run text more m n (a , scalars , led , is , sum) (b , scalars' , are , is' , sum') =
+    (a ++ b , scalars_more a b scalars scalars' , led_more a b led (bases_led b are) , (λ i. is i ++ is' i) ∙ sym (encode_more a b)
+    , columns_join a b ∙ (λ i. sum i + sum' i))
+
+pub text_and_mark : (text : List ℕ) (c m : ℕ) → RowText text m → 1 ≤ m → IsScalar c → width c ≡ 0 → RowText (text ++ encode c) m
+unfolding RowText columns
+text_and_mark text c m ([] , scalars , led , is , sum) some scalar none = absurd (omega (sum, some))
+text_and_mark text c m (first ∷ a , scalars , led , is , sum) some scalar none =
+    ((first ∷ a) ++ c ∷ [] , scalars_more (first ∷ a) (c ∷ []) scalars (scalar , tt) , led
+    , (λ i. is i ++ sym (join_none (encode c)) i) ∙ sym (encode_more (first ∷ a) (c ∷ []))
+    , columns_join (first ∷ a) (c ∷ []) ∙ omega (sum, none, columns_more c []))
+
+pub spaces_run : (count : ℕ) → IsRun (replicate count 32) count
+unfolding replicate
+spaces_run zero = no_run
+spaces_run (suc count) =
+    let one : IsRun (32 ∷ []) 1 = printable_run (32 ∷ []) (printable_one 32 [] omega omega) in
+    let same : 1 + count ≡ suc count = omega in
+    transport (λ i. IsRun (32 ∷ replicate count 32) (same i)) (run_more (32 ∷ []) (replicate count 32) 1 count one (spaces_run count))

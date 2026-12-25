@@ -389,15 +389,16 @@ impl Line {
             for _ in self.used..col {
                 self.text.push(b' ');
             }
-            self.end_run(col, Style::default());
+            self.used = col;
+            self.end_run(Style::default());
         }
     }
 
-    /// Notes the style of what was added to `text`, which now goes up to the column `end`.
+    /// Notes the style of what was added to `text`, which now goes up to the column `used`.
     #[inline(always)]
-    fn end_run(&mut self, end: usize, style: Style) {
+    fn end_run(&mut self, style: Style) {
+        let end = self.used;
         self.stacked = 0;
-        self.used = end;
         if end == self.cols {
             self.end_changed();
         }
@@ -426,31 +427,35 @@ impl Line {
 
     /// The row as the scrollback had it. Without any cells of mode 2027.
     pub(crate) fn from_packed(packed: &Packed, cols: usize) -> Line {
-        let mut line = Line::blank(cols);
-        line.text.extend_from_slice(packed.text);
-        line.runs.extend_from_slice(packed.runs);
+        let text = utf8::checked(packed.text);
         let mut stacked = 0usize;
-        let mut width = 0usize;
-        for ch in utf8::checked(packed.text).chars() {
-            match char_width(ch) {
-                0 => stacked = stacked.saturating_add(1),
-                more => {
-                    width = width.saturating_add(more);
-                    stacked = 0;
-                }
+        let mut width = 0;
+        for ch in text.chars() {
+            let more = char_width(ch);
+            // Never so, as the text is that of a row with these columns, which starts with no mark.
+            if more > cols - width || more == 0 && width == 0 {
+                return Line::blank(cols);
+            }
+            if more == 0 {
+                stacked = stacked.saturating_add(1);
+            } else {
+                width += more;
+                stacked = 0;
             }
         }
+        let mut line = Line::blank(cols);
+        line.text.extend_from_slice(text.as_bytes());
+        line.runs.extend_from_slice(packed.runs);
         line.stacked = stacked;
         // The runs leave out the default style at the end, and the text its spaces there.
         let styled = packed.runs.last().map_or(0, Run::end).min(cols);
-        let width = width.min(cols);
         line.used = width;
         if width < styled {
-            line.used = styled;
             line.stacked = 0;
             for _ in width..styled {
                 line.text.push(b' ');
             }
+            line.used = styled;
         } else if width > styled {
             line.runs.push(Run::new(width, Style::default()));
         }
@@ -602,6 +607,7 @@ impl Line {
         fill_cells(&mut self.chars[start..end], ' ');
         self.styles[start..end].fill(style);
         if self.used == 0 {
+            self.marks.clear();
             self.spread = false;
             self.clusters = false;
         }
@@ -645,16 +651,22 @@ impl Line {
         self.styles.fill(Style::default());
     }
 
-    /// Puts a character of `width` columns at `col`. It has to fit.
+    /// Puts a character of `width` columns at `col`. It has to fit. If that isn't its [`char_width`], as with half a flag,
+    /// the row has a cell of mode 2027 from then on.
     pub(crate) fn put(&mut self, col: usize, ch: char, style: Style, width: usize) {
-        if self.takes_text(col) && char_width(ch) == width {
+        let plain = char_width(ch) == width;
+        if plain && self.takes_text(col) {
             self.pad(col);
             utf8::push(&mut self.text, ch);
-            self.end_run(col + width, style);
+            self.used = col + width;
+            self.end_run(style);
             return;
         }
         self.spread();
         self.open(col, col + width);
+        if !plain {
+            self.clusters = true;
+        }
         self.chars[col] = shown(ch);
         self.styles[col] = style;
         if width == 2 {
@@ -692,7 +704,8 @@ impl Line {
             } else {
                 utf8::append(&mut self.text, &text[..len]);
             }
-            self.end_run(end, style);
+            self.used = end;
+            self.end_run(style);
             return (len, end);
         }
         let text = &text[..len];
@@ -888,9 +901,11 @@ impl Line {
         }
         if self.used > cols {
             self.spread();
-            self.cut(cols);
             self.drop_marks(cols, usize::MAX);
             self.used = cols;
+        }
+        if self.spread {
+            self.cut(cols);
         }
         self.end_changed();
         self.cols = cols;

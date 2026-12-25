@@ -1,10 +1,12 @@
 struct Joined
     ghost whole: { length styles ≡ length chars },
     ghost halves: { specs.Halves clusters 0 chars },
+    ghost seconds: { clusters ≡ false → specs.Seconds chars },
 
 fn text_len(row: &Line) -> usize
     requires { row.now.spread ≡ true }
     ensures { result ≤ row.now.cols }
+    ensures whole { specs.Clear result row.now.chars }
 
 pub(crate) struct Rows
     ghost small: { (2 ≤ cols) × (cols < 2 ^ 31) },
@@ -26,7 +28,7 @@ pub(crate) fn reflow(mut old: Rows, cols: usize, rows: usize, marks: &mut [Mark]
     ensures { (result.cols ≡ cols) × (length result.screen ≤ rows) }
 
 fn add(&mut self, row: &Line, len: usize)
-    requires { (row.now.spread ≡ true) × (len ≤ row.now.cols) }
+    requires { (row.now.spread ≡ true) × (len ≤ row.now.cols) × specs.Clear len row.now.chars }
     ensures cells {
         (self.new.chars ≡ self.old.chars ++ take len row.now.chars) × (self.new.styles ≡ self.old.styles ++ take len row.now.styles)
     }

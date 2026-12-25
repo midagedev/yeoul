@@ -4,12 +4,16 @@ pub struct Row<'a>
 pub(crate) struct Part
     ghost whole: { length styles ≡ length chars },
     ghost halves: { specs.Halves clusters 0 chars },
+    ghost seconds: { clusters ≡ false → specs.Seconds chars },
 
 pub(crate) struct Line
     ghost small: { cols < 2 ^ 31 },
     ghost whole: { spread ≡ true → (length chars ≡ cols) × (length styles ≡ cols) },
     ghost inside: { used ≤ cols },
     ghost halves: { spread ≡ true → specs.Halves clusters 0 chars },
+    ghost seconds: { spread ≡ true → clusters ≡ false → specs.Seconds chars },
+    ghost row: { spread ≡ false → (marks ≡ []) × specs.RowText text used },
+    ghost bare: { spread ≡ true → text ≡ [] },
 
 pub(crate) fn blank(cols: usize) -> Line
     requires { cols < 2 ^ 31 }
@@ -20,6 +24,7 @@ pub(crate) fn blank(cols: usize) -> Line
 pub(crate) fn from_cells(cols: usize, chars: &[char], styles: &[Style], clusters: bool) -> Line
     requires { (cols < 2 ^ 31) × (length chars.now ≤ cols) × (length styles.now ≡ length chars.now) }
     requires halves { specs.Halves clusters 0 chars.now }
+    requires seconds { clusters ≡ false → specs.Seconds chars.now }
     ensures { (result.cols ≡ cols) × (result.spread ≡ true) }
     ensures cells {
         (result.used ≡ length chars.now) × (result.chars ≡ specs.padded cols chars.now)
@@ -37,11 +42,10 @@ fn spread_out(&mut self)
     requires { self.old.spread ≡ false }
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ true) × (self.new.used ≡ self.old.used) × (self.new.clusters ≡ self.old.clusters) }
     ensures cells {
-        (characters : List ℕ) → specs.Fills characters self.old.text self.old.cols → self.old.marks ≡ [] → specs.HasCells self.new characters
+        (characters : List ℕ) → specs.Fills characters self.old.text self.old.cols → specs.HasCells self.new characters
     }
     ensures text {
-        (characters : List ℕ) → specs.Fills characters self.old.text self.old.cols → specs.IsLed characters → self.old.marks ≡ []
-            → specs.spelled 0 self.new.chars self.new.marks ≡ specs.joined self.old.text (specs.filled (self.old.cols - specs.columns characters) 32)
+        specs.spelled 0 self.new.chars self.new.marks ≡ specs.joined self.old.text (specs.filled (self.old.cols - self.old.used) 32)
     }
 
 fn takes_text(&self, col: usize) -> bool
@@ -50,11 +54,11 @@ fn takes_text(&self, col: usize) -> bool
 fn pad(&mut self, col: usize)
     requires { (self.old.spread ≡ false) × (col ≤ self.old.cols) }
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ self.old.spread) }
+    ensures used { (self.old.used ≤ self.new.used) × (self.old.used ≤ col → self.new.used ≡ col) }
     ensures clusters { self.new.clusters ≡ self.old.clusters }
 
-fn end_run(&mut self, end: usize, style: Style)
-    requires { end ≤ self.old.cols }
-    ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ self.old.spread) }
+fn end_run(&mut self, style: Style)
+    ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ self.old.spread) × (self.new.used ≡ self.old.used) }
     ensures clusters { self.new.clusters ≡ self.old.clusters }
 
 pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId)
@@ -63,7 +67,10 @@ pub(crate) fn change_links(&mut self, change: &mut impl FnMut(LinkId) -> LinkId)
 pub(crate) fn from_packed(packed: &Packed, cols: usize) -> Line
     requires { cols < 2 ^ 31 }
     ensures { result.cols ≡ cols }
-    ensures row { packed.now.clusters ≡ false → specs.IsOf result (Some (specs.as_stored packed.now)) }
+    ensures row {
+        packed.now.clusters ≡ false → (characters : List ℕ) → specs.Fills characters packed.now.text.now cols → specs.IsLed characters
+            → specs.IsOf result (Some (specs.as_stored packed.now))
+    }
     ensures text { (result.spread ≡ false) × (result.clusters ≡ false) × (result.marks ≡ []) }
 
 pub(crate) fn is_continuation(&self, col: usize) -> bool
@@ -94,6 +101,7 @@ fn cut(&mut self, col: usize)
     requires { self.old.spread ≡ true }
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ self.old.spread) × (self.new.used ≡ self.old.used) × (self.new.clusters ≡ self.old.clusters) }
     ensures there { specs.Clear col self.new.chars }
+    ensures seconds { specs.Seconds self.old.chars → specs.Seconds self.new.chars }
     ensures others { (at : ℕ) → specs.Clear at self.old.chars → specs.Clear at self.new.chars }
 
 fn end_changed(&mut self)
@@ -103,6 +111,7 @@ fn open(&mut self, start: usize, end: usize)
     requires { (self.old.spread ≡ true) × (start ≤ end) × (end ≤ self.old.cols) }
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ self.old.spread) × (self.old.used ≤ self.new.used) × (end ≤ self.new.used) × (self.new.clusters ≡ self.old.clusters) }
     ensures edges { specs.Clear start self.new.chars × specs.Clear end self.new.chars }
+    ensures seconds { specs.Seconds self.old.chars → specs.Seconds self.new.chars }
     ensures others { (at : ℕ) → specs.Clear at self.old.chars → specs.Clear at self.new.chars }
 
 fn empty(&mut self)
@@ -118,18 +127,19 @@ pub(crate) fn clear(&mut self, style: Style)
     ensures { self.new.cols ≡ self.old.cols }
 
 pub(crate) fn fill(&mut self, ch: char)
+    requires { specs.width ch ≡ 2 → ⊥ }
     ensures { self.new.cols ≡ self.old.cols }
 
 pub(crate) fn put(&mut self, col: usize, ch: char, style: Style, width: usize)
     requires { (1 ≤ width) × (width ≤ 2) × (col + width ≤ self.old.cols) }
-    requires wide { self.old.clusters ≡ false → width ≡ 2 → ch ≡ 32 → ⊥ }
     ensures { (self.new.cols ≡ self.old.cols) × (self.old.spread ≡ true → self.new.spread ≡ true) }
-    ensures clusters { self.new.clusters ≡ self.old.clusters }
+    ensures clusters { (self.old.clusters ≡ true → self.new.clusters ≡ true) × (specs.width ch ≡ width → self.new.clusters ≡ self.old.clusters) }
 
 fn open_shift(&mut self, col: usize, end: usize)
     requires { (col ≤ end) × (end ≤ self.old.cols) }
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ true) × (self.new.clusters ≡ self.old.clusters) }
     ensures edges { specs.Clear col self.new.chars × specs.Clear end self.new.chars }
+    ensures seconds { self.new.clusters ≡ false → specs.Seconds self.new.chars }
 
 pub(crate) fn insert(&mut self, col: usize, end: usize, count: usize, style: Style)
     requires { (col ≤ end) × (end ≤ self.old.cols) }
@@ -148,7 +158,7 @@ pub(crate) fn put_part(&mut self, col: usize, part: &Part)
     ensures { self.new.cols ≡ self.old.cols }
 
 pub(crate) fn fill_part(&mut self, start: usize, end: usize, ch: char, style: Style)
-    requires { (start ≤ end) × (end ≤ self.old.cols) }
+    requires { (start ≤ end) × (end ≤ self.old.cols) × (specs.width ch ≡ 2 → ⊥) }
     ensures { self.new.cols ≡ self.old.cols }
 
 pub(crate) fn change_attrs(&mut self, start: usize, end: usize, change: impl Fn(&mut Attrs))
@@ -194,6 +204,7 @@ pub(crate) fn mark_all(&mut self, col: usize, marks: &[char])
 
 fn shown(ch: char) -> char
     ensures { (1 ≤ result) × ((result ≡ ch) ⊎ (result ≡ 65533)) }
+    ensures width { (specs.width ch ≡ 2 → result ≡ ch) × ((specs.width ch ≡ 2 → ⊥) → specs.width result ≡ 2 → ⊥) }
 
 fn fill_cells(cells: &mut [char], ch: char)
     ensures { cells.new ≡ specs.filled (length cells.old) ch }
@@ -208,14 +219,14 @@ fn shift_left(cells: &mut [char], count: usize)
 
 fn put_ascii(cells: &mut [char], text: &[u8])
     requires { length text.now ≡ length cells.old }
-    ensures { specs.Solid cells.new }
+    ensures { specs.Solid cells.new × specs.Seconds cells.new }
 
 fn put_wide(cells: &mut [char], text: &[u8])
-    requires { specs.Solid cells.old }
-    ensures { (length cells.new ≡ length cells.old) × specs.Halves false 0 cells.new }
+    requires { specs.Solid cells.old × specs.Seconds cells.old × specs.IsRun text.now (length cells.old) }
+    ensures { (length cells.new ≡ length cells.old) × specs.Halves false 0 cells.new × specs.Seconds cells.new }
 
 fn visible(byte: u8) -> char
-    ensures { 1 ≤ result }
+    ensures { (1 ≤ result) × (specs.width result ≡ 2 → ⊥) }
 
 fn pad_cells(cells: &mut Vec<char>, cols: usize)
     ensures { cells.new ≡ specs.padded cols cells.old }
