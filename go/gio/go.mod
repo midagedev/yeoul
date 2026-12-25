@@ -2,11 +2,9 @@ module github.com/midagedev/yeoul/go/gio
 
 go 1.26.0
 
-replace github.com/midagedev/yeoul/go => ../
-
 require (
 	gioui.org v0.10.3
-	github.com/midagedev/yeoul/go v0.0.0-00010101000000-000000000000
+	github.com/midagedev/yeoul/go v0.2.0
 )
 
 require (
