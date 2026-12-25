@@ -10,6 +10,9 @@ import 'bindings.dart' as native;
 import 'terminal.dart';
 
 const _wide = 1 << 21, _continuation = 1 << 22, _cluster = 1 << 23, _character = 0x1fffff;
+
+/// Kitty's: the engine has a part of a picture for a cell with this character.
+const _placeholder = 0x10eeee;
 const _bold = 1, _dim = 2, _italic = 4, _underline = 8, _inverse = 16, _strike = 32, _hidden = 64;
 const _double = 128, _curly = 256, _dotted = 512, _dashed = 1024, _overline = 4096;
 const _underlines = _underline | _double | _curly | _dotted | _dashed;
@@ -159,10 +162,13 @@ class RowPainter {
       }
       if (value & _cluster != 0) {
         final place = row.clusters + (value & _character);
-        final line = _layout(utf8.decode((place + 1).asTypedList(place.value)), kind, color, 0);
-        _place(canvas, line, col, value & _wide != 0 ? 2 : 1);
-        line.dispose();
-      } else if (!_box(canvas, value & _character, col, ink)) {
+        final text = utf8.decode((place + 1).asTypedList(place.value));
+        if (text.runes.first != _placeholder) {
+          final line = _layout(text, kind, color, 0);
+          _place(canvas, line, col, value & _wide != 0 ? 2 : 1);
+          line.dispose();
+        }
+      } else if (value & _character != _placeholder && !_box(canvas, value & _character, col, ink)) {
         _place(canvas, _one(value & _character, kind, ink), col, value & _wide != 0 ? 2 : 1);
       }
       col++;

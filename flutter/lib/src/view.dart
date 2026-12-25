@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 import 'bindings.dart' as native;
 import 'keys.dart' as keys;
 import 'painter.dart';
+import 'pictures.dart';
 import 'terminal.dart';
 
 /// Shows a [Terminal], and gives it what is typed. As many columns and rows as fit are in it.
@@ -52,6 +53,9 @@ bool _before(_Place a, _Place b) => a.row < b.row || (a.row == b.row && a.col < 
 class TerminalViewState extends State<TerminalView> with TextInputClient {
   final _repaint = ValueNotifier(0);
   RowPainter? _painter;
+  late final _pictures = Pictures(() {
+    if (mounted) _repaint.value++;
+  });
   late TerminalInfo _info;
   FocusNode? _ownNode;
   FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode(debugLabel: 'terminal'));
@@ -83,7 +87,9 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
     if (old.terminal != _terminal) {
       old.terminal.removeListener(_schedule);
       _selection = null;
+      _pictures.clear();
       _start();
+      _tellSize();
       _all = true;
     } else if (old.theme != widget.theme) {
       _terminal.setTheme(widget.theme);
@@ -116,11 +122,27 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
     _input?.close();
     _ownNode?.dispose();
     _painter?.dispose();
+    _pictures.clear();
     _repaint.dispose();
     super.dispose();
   }
 
-  RowPainter _fonts() => _painter ??= RowPainter(
+  /// Programs ask how many pixels a cell has, and how many cells a picture takes follows from it.
+  void _tellSize() {
+    final painter = _painter;
+    if (painter == null) return;
+    final cell = painter.cell * _ratio;
+    native.setPictures(_terminal.handle, pictureLimit, cell.width.round(), cell.height.round());
+  }
+
+  RowPainter _fonts() {
+    if (_painter case final known?) return known;
+    final made = _painter = _newPainter();
+    _tellSize();
+    return made;
+  }
+
+  RowPainter _newPainter() => RowPainter(
     TextStyle(
       fontFamily: widget.fontFamily ?? (_mac ? 'Menlo' : defaultTargetPlatform == TargetPlatform.windows ? 'Consolas' : 'monospace'),
       fontFamilyFallback: const ['Menlo', 'Consolas', 'DejaVu Sans Mono', 'Noto Sans Mono CJK KR', 'Apple SD Gothic Neo', 'Malgun Gothic', 'monospace'],
@@ -166,6 +188,7 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
     }
     painter.update(_terminal, _info.rows, all: _all);
     native.drawn(_terminal.handle);
+    _pictures.look(_terminal);
     _all = false;
     _repaint.value++;
     _placeInput();
@@ -226,12 +249,19 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
     canvas
       ..clipRect(Offset.zero & size)
       ..drawRect(Offset.zero & size, Paint()..color = opaque(painter.palette[257]));
+    _pictures.paint(canvas, cell, behind: true);
+    for (var at = 0; at < painter.length; at++) {
+      canvas.save();
+      canvas.translate(0, at * cell.height);
+      painter.paint(canvas, at);
+      canvas.restore();
+    }
+    _pictures.paint(canvas, cell, behind: false);
     final shape = _info.cursorShape == CursorShape.standard ? CursorShape.block : _info.cursorShape;
     for (var at = 0; at < painter.length; at++) {
       canvas.save();
       canvas.translate(0, at * cell.height);
       final selected = _selected(at);
-      painter.paint(canvas, at);
       if (selected != null) {
         // Over the letters but see-through, so that a new selection draws no row again.
         final rect = Rect.fromLTRB(selected.$1 * cell.width, 0, selected.$2 * cell.width, cell.height);

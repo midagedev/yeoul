@@ -46,6 +46,21 @@ final class NativeBoxPart extends Struct {
   external int alpha;
 }
 
+final class NativePlace extends Struct {
+  @Uint32()
+  external int picture, format, width, height, reserved, length;
+  @Int32()
+  external int row;
+  @Uint32()
+  external int col, rows, cols;
+  @Float()
+  external double x, y, across, down;
+  @Uint32()
+  external int sourceX, sourceY, sourceWidth, sourceHeight;
+  @Int32()
+  external int z;
+}
+
 typedef Handle = Pointer<NativeTerminal>;
 typedef _T = Handle;
 
@@ -103,6 +118,13 @@ external void mouse(_T terminal, int event, int button, int col, int row, int mo
 external int wheel(_T terminal, int rows, int col, int row, int modifiers, Pointer<NativeText> out);
 @Native<Void Function(_T, Uint32, Pointer<NativeText>)>(symbol: 'yeoul_focus', isLeaf: true)
 external void focus(_T terminal, int focused, Pointer<NativeText> out);
+
+@Native<Void Function(_T, Uint32, Uint32, Uint32)>(symbol: 'yeoul_set_pictures', isLeaf: true)
+external void setPictures(_T terminal, int limit, int cellWidth, int cellHeight);
+@Native<Uint32 Function(_T, Pointer<Pointer<NativePlace>>)>(symbol: 'yeoul_pictures', isLeaf: true)
+external int pictures(_T terminal, Pointer<Pointer<NativePlace>> out);
+@Native<Uint32 Function(_T, Uint32, Pointer<NativeText>)>(symbol: 'yeoul_picture', isLeaf: true)
+external int picture(_T terminal, int number, Pointer<NativeText> out);
 
 final class NativePty extends Opaque {}
 

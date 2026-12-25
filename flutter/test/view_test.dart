@@ -87,6 +87,44 @@ void main() {
     return found;
   }
 
+  testWidgets('pictures', (tester) async {
+    await show(tester);
+    Future<ByteData> after(String output) async {
+      terminal.writeText(output);
+      await tester.pump();
+      // They are decoded apart from the test's own time.
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+      return picture(tester, 'pictures');
+    }
+
+    int all(ByteData shot, int from, int to, int rgb) => [for (var row = 0; row < 6; row++) count(shot, row, from, to, rgb)].reduce((a, b) => a + b);
+    // Two pixels, blue and green, over 2 columns and 2 rows, and a cell of text beside them.
+    var shot = await after('\x1b[?25l\x1b[2;2H\x1b_Ga=T,f=24,s=2,v=1,c=2,r=2,C=1;AAD/AP8A\x1b\\\x1b[2;5H█');
+    final cell = count(shot, 1, 4, 5, const TerminalTheme().foreground);
+    expect(cell, greaterThan(100));
+    for (final rgb in [0x0000ff, 0x00ff00]) {
+      expect(count(shot, 1, 1, 3, rgb) + count(shot, 2, 1, 3, rgb), greaterThan(cell));
+      expect(count(shot, 0, 0, 10, rgb) + count(shot, 4, 0, 10, rgb), 0);
+    }
+    shot = await after('\x1b_Ga=d\x1b\\');
+    expect(all(shot, 0, 10, 0x0000ff), 0);
+    // Behind text.
+    shot = await after('\x1b[H\x1b[2J\x1b_Ga=T,z=-1,f=24,s=1,v=1,c=2,r=1,C=1;AAD/\x1b\\█');
+    expect(count(shot, 0, 0, 1, const TerminalTheme().foreground), greaterThan(cell * 0.8));
+    expect(count(shot, 0, 1, 2, 0x0000ff), greaterThan(cell * 0.8));
+    // With characters as places, which nobody should see where the picture is transparent.
+    shot = await after('\x1bc\x1b[?25l\x1b_Ga=T,U=1,q=2,i=1,f=32,s=1,v=1,c=2,r=1;AAAAAA==\x1b\\\x1b[38;2;255;0;0m\u{10eeee}\u0305\u0305\u{10eeee}\x1b[m');
+    expect(count(shot, 0, 0, 4, const TerminalTheme().background), count(shot, 1, 0, 4, const TerminalTheme().background));
+    // A file: PNG of one red pixel.
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
+    shot = await after('\x1bc\x1b[?25l\x1b_Ga=T,f=100,c=2,r=1;$png\x1b\\');
+    expect(count(shot, 0, 0, 2, 0xff0000), greaterThan(cell * 1.6));
+    take();
+    terminal.writeText('\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\');
+    expect(take(), '\x1b_Gi=31;OK\x1b\\');
+  });
+
   testWidgets('blocks fill their cells', (tester) async {
     await show(tester);
     terminal.writeText('\x1b[?25l\x1b[38;2;0;220;0;48;2;200;0;0m${('▀' * 10 + '\r\n') * 3}');
