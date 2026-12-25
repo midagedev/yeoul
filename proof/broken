@@ -121,7 +121,7 @@ row@@        fill_cells(&mut self.chars, shown(ch));@@        fill_cells(&mut se
 row@@            chars[0] = ' ';@@
 row@@        self.chars.clear();@@
 row@@        self.clusters |= part.clusters;@@
-row@@cells.rotate_left(count);@@cells.rotate_right(count);
+row@@cells.copy_within(count.., 0);@@cells.copy_within(count - 1.., 0);
 reflow@@(end - 1, true)@@(end, true)
 reflow@@self.clusters |= row.clusters;@@
 # These change what a row of the scrollback has, or which one goes.
@@ -134,7 +134,7 @@ utf8@@while let [more @ .., b' '] = text {@@while let [more @ .., _] = text {
 utf8@@out.extend_from_slice(&text[..text.len() / 16 * 16]);@@out.extend_from_slice(&text[..text.len() / 16 * 8]);
 # These give another character than the bytes spell, or a control.
 utf8@@(point, 0x800, 3)@@(point, 0x20, 3)
-utf8@@u32::from(a & 0x0f) << 12@@u32::from(a & 0x0f) << 13
+utf8@ point = u32::from(a & 0x0f) << 12@ point = u32::from(a & 0x0f) << 13
 utf8@@[a @ 0x20..=0x7e, ..] => (u32::from(a), 0x20, 1),@@[a @ 0x00..=0x7e, ..] => (u32::from(a), 0x00, 1),
 # These keep other text of a row than its cells show.
 row@@utf8::push(out, *ch);@@utf8::push(out, ' ');

@@ -33,7 +33,7 @@ const TIME: Duration = Duration::from_millis(400);
 type Add = fn(&mut String, usize);
 
 /// Each writes one line, or one screen, of its kind.
-const KINDS: [(&str, Add); 8] = [
+const KINDS: [(&str, Add); 9] = [
     ("plain", plain),
     ("short", short),
     ("sgr", sgr),
@@ -42,6 +42,7 @@ const KINDS: [(&str, Add); 8] = [
     ("emoji", emoji),
     ("marks", marks),
     ("redraw", redraw),
+    ("editor", editor),
 ];
 /// Name, unit, and how many of what [`run`] returns make one. The last three look at all cells of the screen, look at
 /// them with those of the scrollback, and get the text of all that.
@@ -144,6 +145,37 @@ fn redraw(out: &mut String, round: usize) {
         out.push_str("\x1b[m");
     }
     out.push_str("\x1b[?25h");
+}
+
+/// The same as an editor draws code: a word or two of each colour, and comments in Korean.
+fn editor(out: &mut String, round: usize) {
+    const WORDS: [&str; 10] = [
+        "let",
+        "화면을",
+        "render",
+        "(",
+        "다시",
+        "그린다",
+        "=",
+        "buffer",
+        "한 줄",
+        "//",
+    ];
+    if round == 0 {
+        out.push_str("\x1b[?1049h");
+    }
+    for row in 1..=ROWS {
+        let _ = write!(
+            out,
+            "\x1b[{row};1H\x1b[2m│\x1b[0m\x1b[48;5;236m{row:>4} \x1b[0m"
+        );
+        for word in 0..12 {
+            let color = (row * 5 + word * 3 + round) % 200 + 30;
+            let text = WORDS[(row + word * 7 + round) % WORDS.len()];
+            let _ = write!(out, "\x1b[38;2;{color};130;90m{text}\x1b[39m ");
+        }
+        out.push_str("\x1b[K");
+    }
 }
 
 fn input(kind: &str) -> Vec<u8> {
@@ -252,7 +284,11 @@ fn run(what: &str, side: &str, kind: &str) -> f64 {
         return resident().saturating_sub(before) as f64;
     }
     // The alternate screen has none.
-    let history = if kind == "redraw" { 0 } else { SCROLLBACK };
+    let history = if matches!(kind, "redraw" | "editor") {
+        0
+    } else {
+        SCROLLBACK
+    };
     match what {
         "screen" => return least(|| _ = black_box(term.count(0))),
         "cells" => return least(|| _ = black_box(term.count(history))),

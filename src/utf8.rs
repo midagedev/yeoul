@@ -83,19 +83,20 @@ pub(crate) fn is_common(bytes: &[u8]) -> bool {
 pub(crate) const MAX_MARKS: usize = 30;
 
 /// The longest run of characters that take a column each, or two, and fit into `room` columns. With `marks`, each of them
-/// can have marks behind it. Returns its length in bytes and in columns. They are the same only if all of it is ASCII.
+/// can have marks behind it. Returns its length in bytes and in columns, and how many marks the last character has. The
+/// first two are the same only if all of it is ASCII.
 #[inline(always)]
-pub(crate) fn fit(bytes: &[u8], room: usize, marks: bool) -> (usize, usize) {
+pub(crate) fn fit(bytes: &[u8], room: usize, marks: bool) -> (usize, usize, usize) {
     let run = ascii_run(&bytes[..bytes.len().min(room)]);
     if run < bytes.len() && bytes[run] >= 0x80 {
         fit_any(bytes, room, run, marks)
     } else {
-        (run, run)
+        (run, run, 0)
     }
 }
 
 /// The same after a run of ASCII that fits.
-fn fit_any(bytes: &[u8], room: usize, ascii: usize, marks: bool) -> (usize, usize) {
+fn fit_any(bytes: &[u8], room: usize, ascii: usize, marks: bool) -> (usize, usize, usize) {
     let most = if marks { MAX_MARKS } else { 0 };
     let mut rest = &bytes[ascii..];
     let mut left = room - ascii;
@@ -143,7 +144,7 @@ fn fit_any(bytes: &[u8], room: usize, ascii: usize, marks: bool) -> (usize, usiz
         }
         rest = &rest[size..];
     }
-    (bytes.len() - rest.len(), room - left)
+    (bytes.len() - rest.len(), room - left, stacked)
 }
 
 /// The length and the columns of the character that `bytes` start with. Neither if there is none, or a control.
@@ -181,25 +182,15 @@ fn measure(bytes: &[u8]) -> (usize, usize) {
     (size, char_width(ch))
 }
 
-/// How many marks the last character of text from [`fit`] has.
-pub(crate) fn marks_behind(text: &[u8]) -> usize {
-    let mut rest = text;
-    let mut count = 0;
-    while let Some(ch) = last(rest)
-        && char_width(ch) == 0
-        && count < MAX_MARKS
-    {
-        rest = &rest[..rest.len().saturating_sub(ch.len_utf8())];
-        count += 1;
-    }
-    count
-}
-
 /// The last character of text that [`fit`] or [`decode`] has checked.
 #[inline]
 pub(crate) fn last(text: &[u8]) -> Option<char> {
     match *text {
         [.., byte @ 0..0x80] => Some(char::from(byte)),
+        // Most of what isn't ASCII has three bytes.
+        [.., a @ 0xe0..=0xef, b, c] => char::from_u32(
+            u32::from(a & 0x0f) << 12 | u32::from(b & 0x3f) << 6 | u32::from(c & 0x3f),
+        ),
         _ => last_of_any(text),
     }
 }
@@ -262,7 +253,9 @@ mod tests {
 
     /// How long the run without marks is, and its columns.
     fn both(bytes: &[u8], room: usize) -> (usize, usize) {
-        fit(bytes, room, false)
+        let (len, cols, marks) = fit(bytes, room, false);
+        assert_eq!(marks, 0);
+        (len, cols)
     }
 
     /// What the standard library says of the first character.
@@ -385,14 +378,18 @@ mod tests {
                     cols += width;
                 }
                 let bytes = text.as_bytes();
-                assert_eq!(fit(bytes, room, true), (len, cols), "{text:?} in {room}");
-                assert_eq!(marks_behind(&bytes[..len]), stacked, "{text:?} in {room}");
+                let fits = fit(bytes, room, true);
+                assert_eq!((fits.0, fits.1), (len, cols), "{text:?} in {room}");
+                assert!(len == 0 || fits.2 == stacked, "{text:?} in {room}");
             }
         }
         // No more of them than a cell keeps.
         let many = "e".to_string() + &"\u{301}".repeat(MAX_MARKS + 1);
-        assert_eq!(fit(many.as_bytes(), 9, true), (1 + 2 * MAX_MARKS, 1));
+        assert_eq!(
+            fit(many.as_bytes(), 9, true),
+            (1 + 2 * MAX_MARKS, 1, MAX_MARKS)
+        );
         // Half of a surrogate pair is no mark.
-        assert_eq!(fit(b"a\xed\xa0\x80bcdef", 9, true), (1, 1));
+        assert_eq!(fit(b"a\xed\xa0\x80bcdef", 9, true), (1, 1, 0));
     }
 }

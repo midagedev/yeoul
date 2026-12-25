@@ -4,11 +4,11 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.yeoul.specs use Clear, Half, Halves, Leads, Seconds, Solid, width, padded, shifted_left, shifted_right
 from Rattle.yeoul.crate.proofs.Rows use nothing_there
 from native.Bool use eqb
-from native.List use drop, get_elem?, length, lengths, replicate, set, take
+from native.List use drop, drop_of_length-le, get_elem?, length, length-drop, length-take, lengths, replicate, set, take, take_of_length-le
 from std.Bool use Bool, false, true, ◌||◌
-from std.List use List, [], ◌∷◌, ◌++◌
+from std.List use List, append-nil, [], ◌∷◌, ◌++◌
 from std.Option use Option, none, some
-from std.Path use refl, ◌≡◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 from std.Logic use inl, inr, ◌⊎◌
 
 -- With cells of mode 2027 less is asked.
@@ -362,6 +362,24 @@ take_front zero [] other is = grind_qf
 take_front (suc n) [] other is = grind_qf
 take_front zero (c ∷ one) other is = grind_qf
 take_front (suc n) (c ∷ one) other is = grind_qf (take_front n one other omega)
+
+-- What copying within cells to the right or to the left leaves, once the gap is blank.
+pub moved_right : (count kept : ℕ) (old new : List ℕ) → count + kept ≡ length old → new ≡ take count old ++ (take kept (drop 0 old) ++ drop (count + kept) old)
+    → replicate count 32 ++ drop count new ≡ replicate count 32 ++ take kept old
+moved_right count kept old new all is =
+    let none : drop (count + kept) old ≡ [] = drop_of_length-le old {i = count + kept} (grind (all)) in
+    let rest : drop count new ≡ take kept old ++ [] =
+      ap (drop count) is ∙ drop_front count (take count old) (take kept (drop 0 old) ++ drop (count + kept) old) (grind (length-take, all))
+        ∙ (λ i. take kept old ++ none i) in
+    ap (λ it. replicate count 32 ++ it) (rest ∙ append-nil (take kept old))
+
+pub moved_left : (count kept : ℕ) (old new : List ℕ) → count + kept ≡ length old → new ≡ take 0 old ++ (take kept (drop count old) ++ drop (0 + kept) old)
+    → take kept new ++ replicate count 32 ≡ drop count old ++ replicate count 32
+moved_left count kept old new all is =
+    let part : take kept (drop count old) ≡ drop count old = take_of_length-le (drop count old) {i = kept} (grind (length-drop, all)) in
+    let same : take kept new ≡ take kept (drop count old) =
+      ap (take kept) is ∙ take_front kept (take kept (drop count old)) (drop (0 + kept) old) (grind (length-take, length-drop, all)) in
+    ap (λ it. it ++ replicate count 32) (same ∙ part)
 
 pub clear_take : (index count : ℕ) (list : List ℕ) → Clear index list → Clear index (take count list)
 clear_take index zero [] clear = grind_qf

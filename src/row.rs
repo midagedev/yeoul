@@ -174,14 +174,15 @@ pub(crate) fn add_cells(cells: &mut Vec<char>, more: &[char]) {
 
 /// Shifts the cells to the right by `count` and blanks the gap.
 fn shift_right(cells: &mut [char], count: usize) {
-    cells.rotate_right(count);
+    let kept = cells.len() - count;
+    cells.copy_within(..kept, count);
     fill_cells(&mut cells[..count], ' ');
 }
 
 /// Shifts the cells to the left by `count` and blanks the gap.
 fn shift_left(cells: &mut [char], count: usize) {
-    cells.rotate_left(count);
     let kept = cells.len() - count;
+    cells.copy_within(count.., 0);
     fill_cells(&mut cells[kept..], ' ');
 }
 
@@ -687,7 +688,8 @@ impl Line {
         text: &[u8],
         style: Style,
     ) -> (usize, usize) {
-        let (len, cols) = utf8::fit(text, limit - col, !self.spread);
+        let was_spread = self.spread;
+        let (len, cols, marks) = utf8::fit(text, limit - col, !was_spread);
         if len == 0 {
             return (0, col);
         }
@@ -708,14 +710,12 @@ impl Line {
             }
             self.used = end;
             self.end_run(style);
-            if len != cols {
-                self.stacked = utf8::marks_behind(&text[..len]);
-            }
+            self.stacked = marks;
             return (len, end);
         }
         // Marks have a list of their own there.
-        let (len, cols) = if len == cols {
-            (len, cols)
+        let (len, cols, _) = if len == cols || was_spread {
+            (len, cols, 0)
         } else {
             utf8::fit(text, limit - col, false)
         };
@@ -755,8 +755,9 @@ impl Line {
         self.cut(end - count);
         self.drop_marks(end - count, end);
         shift_right(&mut self.chars[col..end], count);
-        self.styles[col..end].rotate_right(count);
-        self.styles[col..col + count].fill(style);
+        let styles = &mut self.styles[col..end];
+        styles.copy_within(..end - col - count, count);
+        styles[..count].fill(style);
         for (at, _) in &mut self.marks {
             if *at >= col && *at < end {
                 *at = at.saturating_add(count);
@@ -774,8 +775,9 @@ impl Line {
         self.cut(col + count);
         self.drop_marks(col, col + count);
         shift_left(&mut self.chars[col..end], count);
-        self.styles[col..end].rotate_left(count);
-        self.styles[end - count..end].fill(style);
+        let styles = &mut self.styles[col..end];
+        styles.copy_within(count.., 0);
+        styles[end - col - count..].fill(style);
         for (at, _) in &mut self.marks {
             if *at >= col && *at < end {
                 *at = at.saturating_sub(count);

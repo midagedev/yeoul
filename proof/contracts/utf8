@@ -13,12 +13,12 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<(char, usize)>
     ensures spelled { elim result [ None ↦ ⊤ | Some pair ↦ specs.Starts bytes.now pair.0 pair.1 ] }
     ensures shown { elim result [ None ↦ ⊤ | Some pair ↦ 32 ≤ pair.0 ] }
 
-pub(crate) fn fit(bytes: &[u8], room: usize, marks: bool) -> (usize, usize)
+pub(crate) fn fit(bytes: &[u8], room: usize, marks: bool) -> (usize, usize, usize)
     ensures { (result.0 ≤ length bytes.now) × (result.1 ≤ room) }
     ensures text { specs.RowText (take result.0 bytes.now) result.1 }
     ensures run { marks ≡ false → specs.IsRun (take result.0 bytes.now) result.1 }
 
-fn fit_any(bytes: &[u8], room: usize, ascii: usize, marks: bool) -> (usize, usize)
+fn fit_any(bytes: &[u8], room: usize, ascii: usize, marks: bool) -> (usize, usize, usize)
     requires { (ascii ≤ length bytes.now) × (ascii ≤ room) }
     requires printable { specs.Printable (take ascii bytes.now) }
     ensures { (result.0 ≤ length bytes.now) × (result.1 ≤ room) }

@@ -7,7 +7,7 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.yeoul.crate.proofs.Runs use no_text, printable_width
 from Rattle.yeoul.crate.proofs.Halves use
     at_inside, cut_col, cut_col_clear, cut_col_there, drop_front, halves, halves_any, halves_append, halves_first, halves_last,
-    halves_left, halves_lent, halves_more, halves_padded, nothing_in, halves_right, halves_solid, halves_take, narrow_put, one_halves, one_rest, part_cut, part_whole,
+    halves_left, halves_lent, halves_more, halves_padded, moved_left, moved_right, nothing_in, halves_right, halves_solid, halves_take, narrow_put, one_halves, one_rest, part_cut, part_whole,
     solid_more, solid_replicate, solid_short, take_front, two_halves, two_rest, wide_put, widened
 from Rattle.yeoul.crate.proofs.Stacks use stacks
 from Rattle.yeoul.crate.proofs.Seconds use
@@ -16,7 +16,7 @@ from Rattle.yeoul.crate.proofs.Seconds use
 from native.List use lengths
 from Rattle.core.specs.Text.Utf8 use IsScalar
 from Rattle.yeoul.specs use Clear, Halves, IsRun, Printable, RowText, Seconds, Stacked, Starts, width
-from native.List use drop, drop-drop, length
+from native.List use drop, drop-drop, length, replicate, take
 from std.Bool use false, ◌||◌
 from std.Path use transport, ◌≡◌
 from Prim.Native.Nat use ◌+◌, ◌-◌
@@ -28,7 +28,7 @@ from native.List use get_elem?
 from std.Option use some
 from std.Path use ap, ◌∙◌
 from std.Bool use Bool, true
-from std.List use List, [], ◌∷◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use sym
 from std.Logic use inl, inr
 use Rattle.yeoul.crate.needs {𝓁} as needs
@@ -96,10 +96,28 @@ row-impl-Line-fill_part-invariant_of-self known =
     grind (halves, stacks, second)
 
 pub row-shift_right-returns : needs.row-shift_right-returns-goal
-row-shift_right-returns known = grind (auto, lengths, drop_front)
+row-shift_right-returns known =
+    let old = known.args.cells.old in
+    let new = known.borrow-copy_within.new in
+    let count = known.args.count in
+    let kept = known.kept.result in
+    let moved : new ≡ take count old ++ (take kept (drop 0 old) ++ drop (count + kept) old) = grind (auto, lengths) in
+    let all : count + kept ≡ length old = grind (auto) in
+    let is = moved_right count kept old new all moved in
+    let cells : known.args.cells.new ≡ replicate count 32 ++ drop count new = grind (auto, lengths, drop_front) in
+    grind (cells, is, auto)
 
 pub row-shift_left-returns : needs.row-shift_left-returns-goal
-row-shift_left-returns known = grind (auto, lengths, take_front)
+row-shift_left-returns known =
+    let old = known.args.cells.old in
+    let new = known.borrow-copy_within.new in
+    let count = known.args.count in
+    let kept = known.kept.result in
+    let moved : new ≡ take 0 old ++ (take kept (drop count old) ++ drop (0 + kept) old) = grind (auto, lengths) in
+    let all : count + kept ≡ length old = grind (auto) in
+    let is = moved_left count kept old new all moved in
+    let cells : known.args.cells.new ≡ take kept new ++ replicate count 32 = grind (auto, lengths, take_front) in
+    grind (cells, is, auto)
 
 pub row-put_ascii-loop-text-preserved : needs.row-put_ascii-loop-text-preserved-goal
 row-put_ascii-loop-text-preserved known =
@@ -238,9 +256,9 @@ row-impl-Line-mark-invariant_of-self-2 known =
 
 pub row-impl-Line-put_text-put_ascii-requires : needs.row-impl-Line-put_text-put_ascii-requires-goal
 row-impl-Line-put_text-put_ascii-requires known =
-    let run : RowText known.checked_subslice-text.result.now known.if-len-cols-2.value-field-1 = elim known.if-len-cols-2.branch [
+    let run : RowText known.checked_subslice-text.result.now known.after-if-len-cols.value.1 = elim known.after-if-len-cols.branch [
       | inl way ↦ grind (auto, way, known.fit-len.ensures.text)
-      | inr way ↦ grind (auto, way, way.fit-len-else-len-cols.ensures.text)
+      | inr way ↦ grind (auto, way, way.fit-len-else-was_spread.ensures.text)
       ] in
     let are = run_ascii _ _ run (grind (auto, lengths)) in
     grind (auto, lengths, are)
