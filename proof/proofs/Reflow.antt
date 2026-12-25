@@ -8,16 +8,17 @@ from Rattle.yeoul.crate.proofs.Halves use
 from Rattle.yeoul.crate.proofs.Seconds use seconds_append, seconds_drop, seconds_none, seconds_part, seconds_take
 from Rattle.yeoul.crate.proofs.Stacks use stacks
 from native.List use lengths
+from Rattle.yeoul.crate.proofs.Orders use orders
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
 pub reflow-Joined-impl-Default-default-invariant_of-result : needs.reflow-Joined-impl-Default-default-invariant_of-result-goal
-reflow-Joined-impl-Default-default-invariant_of-result known = grind (auto, halves_none, seconds_none, stacks)
+reflow-Joined-impl-Default-default-invariant_of-result known = grind (auto, halves_none, seconds_none, stacks, orders)
 
 pub reflow-impl-Joined-add-invariant_of-self : needs.reflow-impl-Joined-add-invariant_of-self-goal
-reflow-impl-Joined-add-invariant_of-self known = grind (auto, lengths, halves_append, halves_either, halves_or, halves_take, seconds_append, seconds_take, stacks)
+reflow-impl-Joined-add-invariant_of-self known = grind (auto, lengths, halves_append, halves_either, halves_or, halves_take, seconds_append, seconds_take, stacks, orders)
 
 pub reflow-impl-Joined-clear-invariant_of-self : needs.reflow-impl-Joined-clear-invariant_of-self-goal
-reflow-impl-Joined-clear-invariant_of-self known = grind (auto, halves_none, seconds_none, stacks)
+reflow-impl-Joined-clear-invariant_of-self known = grind (auto, halves_none, seconds_none, stacks, orders)
 
 pub reflow-row_end-returns-clause-whole : needs.reflow-row_end-returns-clause-whole-goal
 reflow-row_end-returns-clause-whole known = grind (auto, half_before, nothing_after)
@@ -31,14 +32,5 @@ reflow-wrap-from_cells-row-requires-clause-seconds known = grind (auto, seconds_
 pub reflow-text_len-returns-clause-whole : needs.reflow-text_len-returns-clause-whole-goal
 reflow-text_len-returns-clause-whole known = grind (auto, halves_next)
 
-pub reflow-impl-Joined-add-loop-col-preserved : needs.reflow-impl-Joined-add-loop-col-preserved-goal
-reflow-impl-Joined-add-loop-col-preserved known = grind (auto, lengths, stacks)
-
-pub reflow-wrap-loop-marks-init : needs.reflow-wrap-loop-marks-init-goal
-reflow-wrap-loop-marks-init known = grind (auto, lengths, stacks)
-
-pub reflow-wrap-loop-marks-preserved : needs.reflow-wrap-loop-marks-preserved-goal
-reflow-wrap-loop-marks-preserved known = grind (auto, lengths, stacks)
-
 pub reflow-wrap-invariant_of-row : needs.reflow-wrap-invariant_of-row-goal
-reflow-wrap-invariant_of-row known = grind (auto, lengths, stacks)
+reflow-wrap-invariant_of-row known = grind (auto, lengths, stacks, orders)

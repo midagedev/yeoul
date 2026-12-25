@@ -6,6 +6,7 @@ pub(crate) struct Part
     ghost halves: { specs.Halves clusters 0 chars },
     ghost seconds: { clusters ≡ false → specs.Seconds chars },
     ghost stacked: { clusters ≡ false → specs.Stacked marks },
+    ghost ordered: { specs.Ordered 0 (length chars) marks },
 
 pub(crate) struct Line
     ghost small: { cols < 2 ^ 31 },
@@ -14,6 +15,7 @@ pub(crate) struct Line
     ghost halves: { spread ≡ true → specs.Halves clusters 0 chars },
     ghost seconds: { spread ≡ true → clusters ≡ false → specs.Seconds chars },
     ghost stacked: { clusters ≡ false → specs.Stacked marks },
+    ghost ordered: { specs.Ordered 0 used marks },
     ghost row: { spread ≡ false → (marks ≡ []) × specs.RowText text used },
     ghost bare: { spread ≡ true → text ≡ [] },
 
@@ -82,7 +84,7 @@ pub(crate) fn is_continuation(&self, col: usize) -> bool
     ensures otherwise { self.now.spread ≡ true → result ≡ false → specs.Clear col self.now.chars }
 
 pub(crate) fn has_clusters(&mut self)
-    ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ true) × (self.new.clusters ≡ true) }
+    ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ true) × (self.new.clusters ≡ true) × (self.new.used ≡ self.old.used) }
 
 pub(crate) fn push_bytes(&self, out: &mut Vec<u8>)
     requires { self.now.spread ≡ true }
@@ -102,16 +104,22 @@ pub(crate) fn content_end(&self) -> usize
 fn drop_marks(&mut self, start: usize, end: usize)
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ self.old.spread) × (self.new.used ≡ self.old.used) × (self.new.clusters ≡ self.old.clusters) × (self.new.chars ≡ self.old.chars) }
     ensures stacked { specs.Stacked self.old.marks → specs.Stacked self.new.marks }
+    ensures marks { self.new.marks ≡ specs.without start end self.old.marks }
 
 fn cut(&mut self, col: usize)
     requires { self.old.spread ≡ true }
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ self.old.spread) × (self.new.used ≡ self.old.used) × (self.new.clusters ≡ self.old.clusters) }
     ensures there { specs.Clear col self.new.chars }
+    ensures marks {
+        (start end limit : ℕ) → (specs.NoneOn start end self.old.marks → specs.NoneOn start end self.new.marks)
+            × (specs.Ordered 0 limit self.old.marks → specs.Ordered 0 limit self.new.marks)
+    }
     ensures seconds { specs.Seconds self.old.chars → specs.Seconds self.new.chars }
     ensures others { (at : ℕ) → specs.Clear at self.old.chars → specs.Clear at self.new.chars }
 
 fn end_changed(&mut self)
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ self.old.spread) × (self.new.used ≡ self.old.used) × (self.new.clusters ≡ self.old.clusters) × (self.new.chars ≡ self.old.chars) }
+    ensures marks { self.new.marks ≡ self.old.marks }
 
 fn open(&mut self, start: usize, end: usize)
     requires { (self.old.spread ≡ true) × (start ≤ end) × (end ≤ self.old.cols) }
@@ -119,8 +127,12 @@ fn open(&mut self, start: usize, end: usize)
     ensures edges { specs.Clear start self.new.chars × specs.Clear end self.new.chars }
     ensures seconds { specs.Seconds self.old.chars → specs.Seconds self.new.chars }
     ensures others { (at : ℕ) → specs.Clear at self.old.chars → specs.Clear at self.new.chars }
+    ensures none { specs.NoneOn start end self.new.marks }
+    ensures most { (limit : ℕ) → self.old.used ≤ limit → end ≤ limit → self.new.used ≤ limit }
+    ensures ordered { (limit : ℕ) → specs.Ordered 0 limit self.old.marks → specs.Ordered 0 limit self.new.marks }
 
 fn empty(&mut self)
+    requires { self.old.spread ≡ false }
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ self.old.spread) × (self.new.used ≡ 0) }
 
 pub(crate) fn erase(&mut self, start: usize, end: usize, style: Style)
@@ -140,10 +152,11 @@ pub(crate) fn put(&mut self, col: usize, ch: char, style: Style, width: usize)
     requires { (1 ≤ width) × (width ≤ 2) × (col + width ≤ self.old.cols) }
     ensures { (self.new.cols ≡ self.old.cols) × (self.old.spread ≡ true → self.new.spread ≡ true) }
     ensures clusters { (self.old.clusters ≡ true → self.new.clusters ≡ true) × (specs.width ch ≡ width → self.new.clusters ≡ self.old.clusters) }
+    ensures most { (limit : ℕ) → self.old.used ≤ limit → col + width ≤ limit → self.new.used ≤ limit }
 
 fn open_shift(&mut self, col: usize, end: usize)
     requires { (col ≤ end) × (end ≤ self.old.cols) }
-    ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ true) × (self.new.clusters ≡ self.old.clusters) }
+    ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ true) × (self.new.clusters ≡ self.old.clusters) × (end ≤ self.new.used) }
     ensures edges { specs.Clear col self.new.chars × specs.Clear end self.new.chars }
     ensures seconds { self.new.clusters ≡ false → specs.Seconds self.new.chars }
 
@@ -175,6 +188,7 @@ pub(crate) fn mark(&mut self, col: usize, mark: char)
     requires { col < self.old.cols }
     ensures { (self.new.cols ≡ self.old.cols) × (self.old.spread ≡ true → self.new.spread ≡ true) }
     ensures clusters { (self.old.clusters ≡ true → self.new.clusters ≡ true) × (specs.width mark ≡ 0 → self.new.clusters ≡ self.old.clusters) }
+    ensures most { (limit : ℕ) → self.old.used ≤ limit → col < limit → self.new.used ≤ limit }
 
 pub(crate) fn widen(&mut self, col: usize)
     requires { col + 2 ≤ self.old.cols }

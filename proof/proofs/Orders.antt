@@ -1,0 +1,402 @@
+-- Lemmas about the order of the marks of a row.
+mod Orders where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.yeoul.crate.proofs.Kept use join_all
+from Rattle.yeoul.crate.proofs.Runs use columns_more
+from Rattle.yeoul.specs use IsLed, NoneOn, Ordered, columns, left_by, marks_of, right_by, width, without
+from native.Bool use eqb, leb, ltb
+from native.List use drop, get_elem?, length, set, take
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, append-nil, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+
+pub ordered_none : (least limit : ℕ) → Ordered least limit []
+unfolding Ordered
+ordered_none least limit = tt
+
+pub none_on : (start end : ℕ) → NoneOn start end []
+unfolding NoneOn
+none_on start end = tt
+
+pub ordered_wider : (least less limit more : ℕ) (list : List (ℕ × ℕ)) → less ≤ least → limit ≤ more → Ordered least limit list → Ordered less more list
+unfolding Ordered
+ordered_wider least less limit more [] low high are = tt
+ordered_wider least less limit more ((at , _) ∷ rest) low high (first , last , are) =
+    (omega (low, first) , omega (high, last) , ordered_wider at at limit more rest omega high are)
+
+pub ordered_first : (least limit : ℕ) (it : ℕ × ℕ) (rest : List (ℕ × ℕ)) → Ordered least limit (it ∷ rest) → (least ≤ it.0) × (it.0 < limit) × Ordered it.0 limit rest
+unfolding Ordered
+ordered_first least limit it rest are = are
+
+pub ordered_at : (index least limit : ℕ) (it : ℕ × ℕ) (list : List (ℕ × ℕ)) → get_elem? list index ≡ some it → Ordered least limit list → (least ≤ it.0) × (it.0 < limit)
+unfolding Ordered
+ordered_at index least limit it [] is are = grind_qf
+ordered_at zero least limit it (first ∷ rest) is (low , high , are) = grind_qf (is, low, high)
+ordered_at (suc index) least limit it (first ∷ rest) is (low , high , are) = omega (low, ordered_at index first.0 limit it rest is are)
+
+-- One after another: the second list starts where the first one ends.
+pub ordered_append : (least mid limit : ℕ) (one other : List (ℕ × ℕ)) → least ≤ mid → mid ≤ limit → Ordered least (mid + 1) one → Ordered mid limit other
+    → mid < limit → Ordered least limit (one ++ other)
+unfolding Ordered
+ordered_append least mid limit [] other low high are more inside = ordered_wider mid least limit limit other low omega more
+ordered_append least mid limit ((at , _) ∷ rest) other low high (first , last , are) more inside =
+    (first , omega (last, inside) , ordered_append at mid limit rest other omega high are more inside)
+
+-- The same where they don't share a column.
+pub ordered_apart : (least mid limit : ℕ) (one other : List (ℕ × ℕ)) → least ≤ mid → mid ≤ limit → Ordered least mid one → Ordered mid limit other
+    → Ordered least limit (one ++ other)
+unfolding Ordered
+ordered_apart least mid limit [] other low high are more = ordered_wider mid least limit limit other low omega more
+ordered_apart least mid limit ((at , _) ∷ rest) other low high (first , last , are) more =
+    (first , omega (last, high) , ordered_apart at mid limit rest other omega high are more)
+
+pub ordered_one : (least at limit mark : ℕ) → least ≤ at → at < limit → Ordered least limit ((at , mark) ∷ [])
+unfolding Ordered
+ordered_one least at limit mark low high = (low , high , tt)
+
+-- One more at the end.
+pub ordered_push : (bound at limit mark : ℕ) (list : List (ℕ × ℕ)) → bound ≤ at + 1 → at < limit → Ordered 0 bound list → Ordered 0 limit (list ++ ((at , mark) ∷ []))
+ordered_push bound at limit mark list low high are =
+    ordered_append 0 at limit list ((at , mark) ∷ []) omega omega (ordered_wider 0 0 bound (at + 1) list omega low are) (ordered_one at at limit mark omega high) high
+
+pub ordered_take : (count least limit : ℕ) (list : List (ℕ × ℕ)) → Ordered least limit list → Ordered least limit (take count list)
+unfolding Ordered
+ordered_take zero least limit list are = tt
+ordered_take (suc count) least limit [] are = tt
+ordered_take (suc count) least limit ((at , _) ∷ rest) (first , last , are) = (first , last , ordered_take count at limit rest are)
+
+pub ordered_drop : (count least limit : ℕ) (list : List (ℕ × ℕ)) → Ordered least limit list → Ordered least limit (drop count list)
+unfolding Ordered
+ordered_drop zero least limit list are = are
+ordered_drop (suc count) least limit [] are = tt
+ordered_drop (suc count) least limit ((at , _) ∷ rest) (first , last , are) =
+    ordered_wider at least limit limit (drop count rest) first omega (ordered_drop count at limit rest are)
+
+-- Where the list is split before a mark or behind one, all others are on that side of it.
+before : (count least limit : ℕ) (it : ℕ × ℕ) (list : List (ℕ × ℕ)) → get_elem? list count ≡ some it → Ordered least limit list
+    → Ordered least (it.0 + 1) (take (suc count) list)
+unfolding Ordered
+before count least limit it [] is are = tt
+before zero least limit it ((at , _) ∷ rest) is (first , last , are) = (first , grind_qf (is) , tt)
+before (suc count) least limit it ((at , _) ∷ rest) is (first , last , are) =
+    (first , omega (ordered_at count at limit it rest is are) , before count at limit it rest is are)
+
+pub ordered_before : (count least limit : ℕ) (it : ℕ × ℕ) (list : List (ℕ × ℕ)) → get_elem? list count ≡ some it → Ordered least limit list
+    → Ordered least (it.0 + 1) (take (count + 1) list)
+ordered_before count least limit it list is are =
+    let next : suc count ≡ count + 1 = omega in
+    transport (λ i. Ordered least (it.0 + 1) (take (next i) list)) (before count least limit it list is are)
+
+pub ordered_from : (count least limit : ℕ) (it : ℕ × ℕ) (list : List (ℕ × ℕ)) → get_elem? list count ≡ some it → Ordered least limit list
+    → Ordered it.0 limit (drop count list)
+unfolding Ordered
+ordered_from count least limit it [] is are = grind_qf (is)
+ordered_from zero least limit it ((at , _) ∷ rest) is (first , last , are) = (grind_qf (is) , last , are)
+ordered_from (suc count) least limit it ((at , _) ∷ rest) is (first , last , are) = ordered_from count at limit it rest is are
+
+-- ---- without
+
+less : (kept : Bool) (at mark least limit : ℕ) (rest : List (ℕ × ℕ)) → least ≤ at → at < limit → Ordered at limit rest
+    → Ordered least limit (cond kept ((at , mark) ∷ rest) rest)
+unfolding Ordered
+less true at mark least limit rest first last are = (first , last , are)
+less false at mark least limit rest first last are = ordered_wider at least limit limit rest first omega are
+
+pub without_less : (start end least limit : ℕ) (list : List (ℕ × ℕ)) → Ordered least limit list → Ordered least limit (without start end list)
+unfolding Ordered without
+without_less start end least limit [] are = tt
+without_less start end least limit ((at , mark) ∷ rest) (first , last , are) =
+    less (ltb at start || leb end at) at mark least limit (without start end rest) first last (without_less start end at limit rest are)
+
+none_of : (kept : Bool) (start end at mark : ℕ) (rest : List (ℕ × ℕ)) → (ltb at start || leb end at) ≡ kept → NoneOn start end rest
+    → NoneOn start end (cond kept ((at , mark) ∷ rest) rest)
+unfolding NoneOn
+none_of true start end at mark rest is none = (outside , none)
+  where
+    outside : (at < start) ⊎ (end ≤ at)
+    outside = grind is
+none_of false start end at mark rest is none = none
+
+pub without_none : (start end : ℕ) (list : List (ℕ × ℕ)) → NoneOn start end (without start end list)
+unfolding NoneOn without
+without_none start end [] = tt
+without_none start end ((at , mark) ∷ rest) =
+    none_of (ltb at start || leb end at) start end at mark (without start end rest) refl (without_none start end rest)
+
+-- All of them, if they end before.
+pub without_all : (start end least : ℕ) (list : List (ℕ × ℕ)) → Ordered least start list → without start end list ≡ list
+unfolding Ordered without
+without_all start end least [] are = refl
+without_all start end least ((at , mark) ∷ rest) (first , last , are) =
+    let kept : (ltb at start || leb end at) ≡ true = grind last in
+    (λ i. cond (kept i) ((at , mark) ∷ without start end rest) (without start end rest)) ∙ ap (λ it. (at , mark) ∷ it) (without_all start end at rest are)
+
+cond_append : (kept : Bool) (it : ℕ × ℕ) (rest other : List (ℕ × ℕ)) → cond kept (it ∷ (rest ++ other)) (rest ++ other) ≡ cond kept (it ∷ rest) rest ++ other
+cond_append true it rest other = refl
+cond_append false it rest other = refl
+
+pub without_append : (start end : ℕ) (one other : List (ℕ × ℕ)) → without start end (one ++ other) ≡ without start end one ++ without start end other
+unfolding without
+without_append start end [] other = refl
+without_append start end ((at , mark) ∷ rest) other =
+    let kept = ltb at start || leb end at in
+    (λ i. cond kept ((at , mark) ∷ without_append start end rest other i) (without_append start end rest other i))
+      ∙ cond_append kept (at , mark) (without start end rest) (without start end other)
+
+-- ---- moving
+
+moved_right : (inside : Bool) (start end count at end' : ℕ) → (leb start at && ltb at end) ≡ inside → end' + count ≡ end → (at < end') ⊎ (end ≤ at)
+    → (cond inside (at + count) at ≡ at) × ((at < start) ⊎ (end ≤ at)) ⊎ (cond inside (at + count) at ≡ at + count) × (start ≤ at) × (at + count < end)
+moved_right true start end count at end' is all free = inr (refl , grind is , grind (is, all, free))
+moved_right false start end count at end' is all free = inl (refl , grind is)
+
+-- None is on the last `count` columns of `start..end`, so that all stay in order and before the end.
+pub right_ordered : (start end count end' least low limit : ℕ) (list : List (ℕ × ℕ)) → end' + count ≡ end → end ≤ limit → NoneOn end' end list → Ordered least limit list
+    → (low ≤ least) × ((start ≤ least) → (least < end') → low ≤ least + count) ⊎ (low ≤ least + count) × (start ≤ least) × (least < end')
+    → Ordered low limit (right_by start end count list)
+unfolding Ordered NoneOn right_by
+right_ordered start end count end' least low limit [] all inside none are from = tt
+right_ordered start end count end' least low limit ((at , mark) ∷ rest) all inside (free , none) (first , last , are) from =
+    let way = moved_right (leb start at && ltb at end) start end count at end' refl all free in
+    let to = cond (leb start at && ltb at end) (at + count) at in
+    let low_is : low ≤ to = grind (way, from, first, all, free) in
+    let high : to < limit = grind (way, last, inside) in
+    let next : (to ≤ at) × ((start ≤ at) → (at < end') → to ≤ at + count) ⊎ (to ≤ at + count) × (start ≤ at) × (at < end') = grind (way, all) in
+    (low_is , high , right_ordered start end count end' at to limit rest all inside none are next)
+
+pub left_ordered : (start end count least limit : ℕ) (list : List (ℕ × ℕ)) → start + count ≤ end → NoneOn start (start + count) list → Ordered least limit list
+    → (low : ℕ) → ((at : ℕ) → least ≤ at → (at < start) ⊎ (start + count ≤ at) → low ≤ cond (leb start at && ltb at end) (at - count) at)
+    → Ordered low limit (left_by start end count list)
+unfolding Ordered NoneOn left_by
+left_ordered start end count least limit [] all none are low from = tt
+left_ordered start end count least limit ((at , mark) ∷ rest) all (free , none) (first , last , are) low from =
+    let to = cond (leb start at && ltb at end) (at - count) at in
+    (from at first free , below (leb start at && ltb at end) , left_ordered start end count at limit rest all none are to after)
+  where
+    below : (inside : Bool) → cond inside (at - count) at < limit
+    below true = omega last
+    below false = last
+    after : (next : ℕ) → at ≤ next → (next < start) ⊎ (start + count ≤ next)
+        → cond (leb start at && ltb at end) (at - count) at ≤ cond (leb start next && ltb next end) (next - count) next
+    after next later away = grind (later, away, free, all)
+
+pub right_append : (start end count : ℕ) (one other : List (ℕ × ℕ)) → right_by start end count (one ++ other) ≡ right_by start end count one ++ right_by start end count other
+unfolding right_by
+right_append start end count [] other = refl
+right_append start end count ((at , mark) ∷ rest) other =
+    ap (λ it. (cond (leb start at && ltb at end) (at + count) at , mark) ∷ it) (right_append start end count rest other)
+
+pub left_append : (start end count : ℕ) (one other : List (ℕ × ℕ)) → left_by start end count (one ++ other) ≡ left_by start end count one ++ left_by start end count other
+unfolding left_by
+left_append start end count [] other = refl
+left_append start end count ((at , mark) ∷ rest) other =
+    ap (λ it. (cond (leb start at && ltb at end) (at - count) at , mark) ∷ it) (left_append start end count rest other)
+
+-- ---- the loop of `drop_marks`
+
+taken_set : {A : Type 0} (index : ℕ) (it : A) (list : List A) → index < length list → take (suc index) (set list index it) ≡ take index list ++ (it ∷ [])
+taken_set index it [] inside = absurd (omega inside)
+taken_set zero it (_ ∷ rest) inside = refl
+taken_set (suc index) it (x ∷ rest) inside = ap (λ more. x ∷ more) (taken_set index it rest (omega inside))
+
+dropped_set : {A : Type 0} (index at : ℕ) (it : A) (list : List A) → index ≤ at → drop (suc at) (set list index it) ≡ drop (suc at) list
+dropped_set index at it [] low = refl
+dropped_set zero at it (_ ∷ rest) low = refl
+dropped_set (suc index) zero it (x ∷ rest) low = absurd (omega low)
+dropped_set (suc index) (suc at) it (x ∷ rest) low = dropped_set index at it rest (omega low)
+
+taken_one : {A : Type 0} (at : ℕ) (it : A) (list : List A) → get_elem? list at ≡ some it → take (suc at) list ≡ take at list ++ (it ∷ [])
+taken_one at it [] is = grind_qf (is)
+taken_one zero it (x ∷ rest) is = grind_qf (is)
+taken_one (suc at) it (x ∷ rest) is = ap (λ more. x ∷ more) (taken_one at it rest is)
+
+first : {A : Type 0} (at : ℕ) (list : List A) → get_elem? (drop at list) 0 ≡ get_elem? list at
+first zero list = refl
+first (suc at) [] = grind
+first (suc at) (x ∷ rest) = first at rest
+
+at_drop : {A : Type 0} (at : ℕ) (one other : List A) → drop at one ≡ drop at other → get_elem? one at ≡ get_elem? other at
+at_drop at one other same = sym (first at one) ∙ ap (λ it. get_elem? it 0) same ∙ first at other
+
+more : {A : Type 0} (at : ℕ) (list : List A) → drop 1 (drop at list) ≡ drop (suc at) list
+more zero list = refl
+more (suc at) [] = refl
+more (suc at) (x ∷ rest) = more at rest
+
+further : {A : Type 0} (at : ℕ) (one other : List A) → drop at one ≡ drop at other → drop (suc at) one ≡ drop (suc at) other
+further at one other same = sym (more at one) ∙ ap (drop 1) same ∙ more at other
+
+one_kept : (start end at mark : ℕ) → (at < start) ⊎ (end ≤ at) → without start end ((at , mark) ∷ []) ≡ (at , mark) ∷ []
+unfolding without
+one_kept start end at mark out = (λ i. cond (is i) ((at , mark) ∷ []) [])
+  where
+    is : (ltb at start || leb end at) ≡ true
+    is = grind out
+
+one_gone : (start end at mark : ℕ) → start ≤ at → at < end → without start end ((at , mark) ∷ []) ≡ []
+unfolding without
+one_gone start end at mark low high = (λ i. cond (is i) ((at , mark) ∷ []) [])
+  where
+    is : (ltb at start || leb end at) ≡ false
+    is = grind (low, high)
+
+next_is : (n : ℕ) → suc n ≡ n + 1
+next_is n = omega
+
+pub keeps_one : (start end kept at col mark : ℕ) (old marks : List (ℕ × ℕ)) → kept ≤ at → at < length marks → get_elem? marks at ≡ some (col , mark)
+    → (col < start) ⊎ (end ≤ col) → drop at marks ≡ drop at old → take kept marks ≡ without start end (take at old)
+    → (drop (at + 1) (set marks kept (col , mark)) ≡ drop (at + 1) old) × (take (kept + 1) (set marks kept (col , mark)) ≡ without start end (take (at + 1) old))
+keeps_one start end kept at col mark old marks low inside is out same before =
+    let there : get_elem? old at ≡ some (col , mark) = sym (at_drop at marks old same) ∙ is in
+    ( (λ i. drop (sym (next_is at) i) (set marks kept (col , mark))) ∙ dropped_set kept at (col , mark) marks low ∙ further at marks old same ∙ (λ i. drop (next_is at i) old)
+    , (λ i. take (sym (next_is kept) i) (set marks kept (col , mark))) ∙ taken_set kept (col , mark) marks (omega (low, inside))
+      ∙ (λ i. before i ++ sym (one_kept start end col mark out) i) ∙ sym (without_append start end (take at old) ((col , mark) ∷ []))
+      ∙ (λ i. without start end (sym (taken_one at (col , mark) old there) i)) ∙ (λ i. without start end (take (next_is at i) old)))
+
+pub drops_one : (start end kept at col mark : ℕ) (old marks : List (ℕ × ℕ)) → get_elem? marks at ≡ some (col , mark)
+    → start ≤ col → col < end → drop at marks ≡ drop at old → take kept marks ≡ without start end (take at old)
+    → (drop (at + 1) marks ≡ drop (at + 1) old) × (take kept marks ≡ without start end (take (at + 1) old))
+drops_one start end kept at col mark old marks is low high same before =
+    let there : get_elem? old at ≡ some (col , mark) = sym (at_drop at marks old same) ∙ is in
+    ( (λ i. drop (sym (next_is at) i) marks) ∙ further at marks old same ∙ (λ i. drop (next_is at i) old)
+    , before ∙ sym (append-nil (without start end (take at old))) ∙ (λ i. without start end (take at old) ++ sym (one_gone start end col mark low high) i)
+      ∙ sym (without_append start end (take at old) ((col , mark) ∷ []))
+      ∙ (λ i. without start end (sym (taken_one at (col , mark) old there) i)) ∙ (λ i. without start end (take (next_is at i) old)))
+
+-- If the last one is before `start`, all are.
+pub ends_before : (start limit least : ℕ) (it : ℕ × ℕ) (list : List (ℕ × ℕ)) → get_elem? list (length list - 1) ≡ some it → it.0 < start → Ordered least limit list
+    → Ordered least start list
+unfolding Ordered
+ends_before start limit least it [] is low are = tt
+ends_before start limit least it (x ∷ []) is low (first , last , are) = (first , grind_qf (is, low) , tt)
+ends_before start limit least it (x ∷ (y ∷ rest)) is low (first , last , are) =
+    let is' : get_elem? (y ∷ rest) (length (y ∷ rest) - 1) ≡ some it = grind (is) in
+    let more = ends_before start limit x.0 it (y ∷ rest) is' low are in
+    (first , omega (more.0, more.1) , more)
+
+-- With a gap that goes to the end, they end before it.
+pub ordered_gap : (start end least limit to : ℕ) (list : List (ℕ × ℕ)) → Ordered least limit list → NoneOn start end list → limit ≤ end
+    → (limit ≤ to) ⊎ (start ≤ to) → Ordered least to list
+unfolding Ordered NoneOn
+ordered_gap start end least limit to [] are none all way = tt
+ordered_gap start end least limit to ((at , _) ∷ rest) (first , last , are) (out , none) all way =
+    (first , omega (last, out, all, way) , ordered_gap start end at limit to rest are none all way)
+
+pub none_less : (start end from to : ℕ) (list : List (ℕ × ℕ)) → NoneOn start end list → NoneOn start end (without from to list)
+unfolding NoneOn without
+none_less start end from to [] none = tt
+none_less start end from to ((at , mark) ∷ rest) (out , none) = go (ltb at from || leb to at) (none_less start end from to rest none)
+  where
+    go : (kept : Bool) → NoneOn start end (without from to rest) → NoneOn start end (cond kept ((at , mark) ∷ without from to rest) (without from to rest))
+    go true less = (out , less)
+    go false less = less
+
+-- ---- the marks of a text
+
+pub of_ordered : (col base : ℕ) (list : List ℕ) → base < col → Ordered base (col + columns list) (marks_of col base list)
+unfolding marks_of Ordered
+of_ordered col base [] low = ordered_none base (col + columns [])
+of_ordered col base (c ∷ rest) low = go (eqb (width c) 0) refl (of_ordered col base rest low) (λ wide. of_ordered (col + width c) col rest wide)
+  where
+    go : (none : Bool) → eqb (width c) 0 ≡ none → Ordered base (col + columns rest) (marks_of col base rest)
+      → (col < col + width c → Ordered col (col + width c + columns rest) (marks_of (col + width c) col rest))
+      → Ordered base (col + columns (c ∷ rest)) (cond none ((base , c) ∷ marks_of col base rest) (marks_of (col + width c) col rest))
+    go true is stays goes =
+        (omega , grind (low, columns_more c rest) , ordered_wider base base (col + columns rest) (col + columns (c ∷ rest)) (marks_of col base rest) omega (grind (columns_more c rest)) stays)
+    go false is stays goes =
+        let some_wide : 1 ≤ width c = grind is in
+        ordered_wider col base (col + width c + columns rest) (col + columns (c ∷ rest)) (marks_of (col + width c) col rest) omega (grind (columns_more c rest)) (goes (omega some_wide))
+
+pub led_ordered : (list : List ℕ) → IsLed list → Ordered 0 (columns list) (marks_of 0 0 list)
+unfolding marks_of
+led_ordered [] led = ordered_none 0 (columns [])
+led_ordered (c ∷ rest) led =
+    let some_wide : 1 ≤ 0 + width c = grind led in
+    transport (λ i. Ordered 0 (columns (c ∷ rest)) (cond (sym led i) ((0 , c) ∷ marks_of 0 0 rest) (marks_of (0 + width c) 0 rest)))
+      (ordered_wider 0 0 (0 + width c + columns rest) (columns (c ∷ rest)) (marks_of (0 + width c) 0 rest) omega (grind (columns_more c rest)) (of_ordered (0 + width c) 0 rest some_wide))
+
+-- ---- loops over marks
+
+-- Marks that all stand before or behind `start..end`, from `start` on: they are behind.
+pub ordered_past : (start end limit : ℕ) (list : List (ℕ × ℕ)) → Ordered start limit list → NoneOn start end list → Ordered end limit list
+unfolding Ordered NoneOn
+ordered_past start end limit [] are none = tt
+ordered_past start end limit ((at , _) ∷ rest) (first , last , are) (out , none) = (omega (first, out) , last , are)
+
+pub none_drop : (start end count : ℕ) (list : List (ℕ × ℕ)) → NoneOn start end list → NoneOn start end (drop count list)
+unfolding NoneOn
+none_drop start end zero list none = none
+none_drop start end (suc count) [] none = tt
+none_drop start end (suc count) (_ ∷ rest) (_ , none) = none_drop start end count rest none
+
+pub inside_of : (limit : ℕ) (done rest rest' : List (ℕ × ℕ)) (it : ℕ × ℕ) → rest ≡ it ∷ rest' → Ordered 0 limit (done ++ rest) → it.0 < limit
+unfolding Ordered
+inside_of limit done rest rest' it is are = go 0 done (transport (λ i. Ordered 0 limit (done ++ is i)) are)
+  where
+    go : (least : ℕ) (done : List (ℕ × ℕ)) → Ordered least limit (done ++ (it ∷ rest')) → it.0 < limit
+    go least [] (_ , high , _) = high
+    go least (x ∷ done) (_ , _ , are) = go x.0 done are
+
+one_on : (done rest rest' : List (ℕ × ℕ)) (it : ℕ × ℕ) → rest ≡ it ∷ rest' → done ++ rest ≡ (done ++ (it ∷ [])) ++ rest'
+one_on done rest rest' it is = (λ i. done ++ is i) ∙ sym (join_all done (it ∷ []) rest')
+
+pub right_next : (start end count from to limit : ℕ) (done rest rest' new new' all : List (ℕ × ℕ)) (it now : ℕ × ℕ)
+    → rest ≡ it ∷ rest' → new ≡ now ∷ new' → now ≡ (cond (leb start it.0 && ltb it.0 end) (it.0 + count) it.0 , it.1)
+    → Ordered 0 limit (done ++ rest) → NoneOn from to (done ++ rest) → all ≡ right_by start end count done ++ new
+    → (done' : List (ℕ × ℕ)) × Ordered 0 limit (done' ++ rest') × NoneOn from to (done' ++ rest') × (all ≡ right_by start end count done' ++ new')
+unfolding right_by
+right_next start end count from to limit done rest rest' new new' all it now is is' moved are none same =
+    ( done ++ (it ∷ []) , transport (λ i. Ordered 0 limit (one_on done rest rest' it is i)) are , transport (λ i. NoneOn from to (one_on done rest rest' it is i)) none
+    , same ∙ (λ i. right_by start end count done ++ is' i) ∙ (λ i. right_by start end count done ++ (moved i ∷ new'))
+      ∙ sym (join_all (right_by start end count done) ((cond (leb start it.0 && ltb it.0 end) (it.0 + count) it.0 , it.1) ∷ []) new')
+      ∙ (λ i. sym (right_append start end count done (it ∷ [])) i ++ new'))
+
+pub left_next : (start end count from to limit : ℕ) (done rest rest' new new' all : List (ℕ × ℕ)) (it now : ℕ × ℕ)
+    → rest ≡ it ∷ rest' → new ≡ now ∷ new' → now ≡ (cond (leb start it.0 && ltb it.0 end) (it.0 - count) it.0 , it.1)
+    → Ordered 0 limit (done ++ rest) → NoneOn from to (done ++ rest) → all ≡ left_by start end count done ++ new
+    → (done' : List (ℕ × ℕ)) × Ordered 0 limit (done' ++ rest') × NoneOn from to (done' ++ rest') × (all ≡ left_by start end count done' ++ new')
+unfolding left_by
+left_next start end count from to limit done rest rest' new new' all it now is is' moved are none same =
+    ( done ++ (it ∷ []) , transport (λ i. Ordered 0 limit (one_on done rest rest' it is i)) are , transport (λ i. NoneOn from to (one_on done rest rest' it is i)) none
+    , same ∙ (λ i. left_by start end count done ++ is' i) ∙ (λ i. left_by start end count done ++ (moved i ∷ new'))
+      ∙ sym (join_all (left_by start end count done) ((cond (leb start it.0 && ltb it.0 end) (it.0 - count) it.0 , it.1) ∷ []) new')
+      ∙ (λ i. sym (left_append start end count done (it ∷ [])) i ++ new'))
+
+pub right_done : (start end count end' limit : ℕ) (done rest new all : List (ℕ × ℕ)) → rest ≡ [] → new ≡ [] → end' + count ≡ end → end ≤ limit → start ≤ end'
+    → Ordered 0 limit (done ++ rest) → NoneOn end' end (done ++ rest) → all ≡ right_by start end count done ++ new → Ordered 0 limit all
+right_done start end count end' limit done rest new all gone none_new sum inside low are none same =
+    let list : done ++ rest ≡ done = (λ i. done ++ gone i) ∙ append-nil done in
+    transport (λ i. Ordered 0 limit (sym (same ∙ (λ i. right_by start end count done ++ none_new i) ∙ append-nil (right_by start end count done)) i))
+      (right_ordered start end count end' 0 0 limit done sum inside (transport (λ i. NoneOn end' end (list i)) none) (transport (λ i. Ordered 0 limit (list i)) are)
+        (inl (omega , λ _ _. omega)))
+
+pub left_done : (start end count limit : ℕ) (done rest new all : List (ℕ × ℕ)) → rest ≡ [] → new ≡ [] → start + count ≤ end
+    → Ordered 0 limit (done ++ rest) → NoneOn start (start + count) (done ++ rest) → all ≡ left_by start end count done ++ new → Ordered 0 limit all
+left_done start end count limit done rest new all gone none_new inside are none same =
+    let list : done ++ rest ≡ done = (λ i. done ++ gone i) ∙ append-nil done in
+    transport (λ i. Ordered 0 limit (sym (same ∙ (λ i. left_by start end count done ++ none_new i) ∙ append-nil (left_by start end count done)) i))
+      (left_ordered start end count 0 limit done inside (transport (λ i. NoneOn start (start + count) (list i)) none) (transport (λ i. Ordered 0 limit (list i)) are)
+        0 (λ at _ _. omega))
+
+pub ordered_up : (limit more : ℕ) (list : List (ℕ × ℕ)) → limit ≤ more → Ordered 0 limit list → Ordered 0 more list
+ordered_up limit more list high are = ordered_wider 0 0 limit more list omega high are
+
+pub ordered_empty : (limit : ℕ) (list : List (ℕ × ℕ)) → list ≡ [] → Ordered 0 limit list
+ordered_empty limit list is = transport (λ i. Ordered 0 limit (sym is i)) (ordered_none 0 limit)
+
+pub ruleset orders = (ordered_none, none_on, ordered_up, ordered_empty, without_less, without_none, none_less)
+
+-- One mark before others.
+pub ordered_led : (at limit mark : ℕ) (rest : List (ℕ × ℕ)) → at < limit → Ordered at limit rest → Ordered at limit ((at , mark) ∷ rest)
+unfolding Ordered
+ordered_led at limit mark rest low are = (omega , low , are)
+
+pub ordered_led' : (least limit : ℕ) (it : ℕ × ℕ) (rest : List (ℕ × ℕ)) → least ≤ it.0 → it.0 < limit → Ordered it.0 limit rest → Ordered least limit (it ∷ rest)
+unfolding Ordered
+ordered_led' least limit it rest low high are = (low , high , are)
+
+pub ordered_nil : (least limit : ℕ) (list : List (ℕ × ℕ)) → list ≡ [] → Ordered least limit list
+ordered_nil least limit list is = transport (λ i. Ordered least limit (sym is i)) (ordered_none least limit)

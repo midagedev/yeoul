@@ -1,0 +1,246 @@
+-- The goals about the order of the marks of a row.
+from RattleGenerated.Prelude use ThisTarget, usize_bits
+mod Marks {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.crate.proofs.Orders use
+    drops_one, ends_before, inside_of, keeps_one, left_done, left_next, orders, ordered_at, ordered_before, ordered_from, ordered_past, ordered_push,
+    ordered_first, ordered_gap, ordered_wider, right_done, right_next, without_all, without_less, without_none
+from Rattle.yeoul.crate.proofs.Stacks use stacks
+from Rattle.yeoul.specs use NoneOn, Ordered, left_by, right_by, without
+from native.Bool use leb, ltb
+from native.List use drop, drop_of_length-le, get_elem?, length, lengths, take, take_of_length-le
+from std.Bool use cond, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use refl, sym, transport, ◌∙◌, ◌≡◌
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+-- ---- drop_marks
+
+pub row-impl-Line-drop_marks-returns-else-last-clause-marks : needs.row-impl-Line-drop_marks-returns-else-last-clause-marks-goal
+row-impl-Line-drop_marks-returns-else-last-clause-marks known =
+    let old = known.args.self.old.marks in
+    let start = known.args.start in
+    let are : Ordered 0 known.args.self.old.used old = grind (auto) in
+    let less : Ordered 0 start old = elim known.not-in-Some.branch [
+      | inl way ↦ grind (auto, lengths, way, orders)
+      | inr way ↦ ends_before start known.args.self.old.used 0 way.in-Some.field-0.now old (grind (auto, lengths, way)) way.if-last-start.is are
+      ] in
+    grind (auto, without_all start known.args.end 0 old less)
+
+pub row-impl-Line-drop_marks-loop-at-init : needs.row-impl-Line-drop_marks-loop-at-init-goal
+unfolding without
+row-impl-Line-drop_marks-loop-at-init known = grind (auto, lengths, stacks)
+
+pub row-impl-Line-drop_marks-loop-at-preserved : needs.row-impl-Line-drop_marks-loop-at-preserved-goal
+row-impl-Line-drop_marks-loop-at-preserved known =
+    let old = known.args.self.old.marks in
+    let marks = known.loop-at.self-marks in
+    let at = known.loop-at.at in
+    let kept = known.loop-at.kept in
+    let it = known.element-value.value in
+    let (low , all , _ , same , before) = known.loop-at.invariant in
+    let is : get_elem? marks at ≡ some it = grind (auto, lengths) in
+    let inside : at < length marks = grind (auto, lengths) in
+    elim known.after-if-col-start.branch [
+    | inl way ↦
+      let out : (it.0 < known.args.start) ⊎ (known.args.end ≤ it.0) = elim way.after-if-col-start-2.branch [ | inl less ↦ inl less.if-col-start.is | inr more ↦ inr more.if-col-end.is ] in
+      let next = keeps_one known.args.start known.args.end kept at it.0 it.1 old marks low inside is out same before in
+      grind (auto, lengths, stacks, way, next)
+    | inr way ↦
+      let next = drops_one known.args.start known.args.end kept at it.0 it.1 old marks is way.if-col-start.is way.if-col-end.is same before in
+      grind (auto, lengths, stacks, way, next)
+    ]
+
+pub row-impl-Line-drop_marks-returns-clause-marks : needs.row-impl-Line-drop_marks-returns-clause-marks-goal
+row-impl-Line-drop_marks-returns-clause-marks known =
+    let old = known.args.self.old.marks in
+    let at = known.loop-at.at in
+    let all : take at old ≡ old = take_of_length-le old {i = at} (grind (auto, lengths)) in
+    let same = known.truncate.ensures.keeps ∙ known.loop-at.invariant.4 ∙ (λ i. without known.args.start known.args.end (all i)) in
+    grind (auto, same)
+
+-- ---- cut, open
+
+pub row-impl-Line-cut-returns-clause-marks : needs.row-impl-Line-cut-returns-clause-marks-goal
+row-impl-Line-cut-returns-clause-marks known start end limit = (λ none. grind (auto, orders, none) , λ are. grind (auto, orders, are))
+
+pub row-impl-Line-open-invariant_of-self : needs.row-impl-Line-open-invariant_of-self-goal
+row-impl-Line-open-invariant_of-self known = grind (auto, lengths, stacks, orders)
+
+pub row-impl-Line-open-returns-clause-none : needs.row-impl-Line-open-returns-clause-none-goal
+row-impl-Line-open-returns-clause-none known =
+    let none = without_none known.args.start known.args.end known.borrow-cut-2.new.marks in
+    grind (auto, none)
+
+pub row-impl-Line-open-returns-clause-ordered : needs.row-impl-Line-open-returns-clause-ordered-goal
+row-impl-Line-open-returns-clause-ordered known limit are =
+    let first = (known.cut.ensures.marks 0 0 limit).1 are in
+    let second = (known.cut-2.ensures.marks 0 0 limit).1 first in
+    let third = without_less known.args.start known.args.end 0 limit known.borrow-cut-2.new.marks second in
+    grind (auto, third)
+
+pub row-impl-Line-open_shift-invariant_of-self : needs.row-impl-Line-open_shift-invariant_of-self-goal
+row-impl-Line-open_shift-invariant_of-self known = grind (auto, lengths, stacks, orders)
+
+pub row-impl-Line-change_attrs-invariant_of-self : needs.row-impl-Line-change_attrs-invariant_of-self-goal
+row-impl-Line-change_attrs-invariant_of-self known = grind (auto, lengths, stacks, orders)
+
+-- ---- insert, delete
+
+pub row-impl-Line-insert-loop-at-init : needs.row-impl-Line-insert-loop-at-init-goal
+unfolding right_by
+row-impl-Line-insert-loop-at-init known =
+    (grind (auto, stacks) , grind (auto, stacks) , ([] , grind (auto) , grind (auto, orders) , grind (auto)))
+
+pub row-impl-Line-insert-loop-at-preserved : needs.row-impl-Line-insert-loop-at-preserved-goal
+row-impl-Line-insert-loop-at-preserved known =
+    let it = known.in-Some.field-0 in
+    let (done , are , none , same) = known.loop-at.invariant.2 in
+    let small = inside_of _ done known.loop-at.at-iterator.rest.old known.borrow-next.new.rest.old it.old (grind (auto)) are in
+    let (done' , are' , none' , same') = right_next known.args.col known.args.end known.min-count.result _ _ _ done _ _ _ _ _ it.old it.new
+      (grind (auto)) (grind (auto)) (grind (auto, small)) are none same in
+    (grind (auto, stacks) , grind (auto, stacks) , (done' , are' , none' , same'))
+
+pub row-impl-Line-delete-loop-at-init : needs.row-impl-Line-delete-loop-at-init-goal
+unfolding left_by
+row-impl-Line-delete-loop-at-init known =
+    (grind (auto, stacks) , grind (auto, stacks) , ([] , grind (auto) , grind (auto, orders) , grind (auto)))
+
+pub row-impl-Line-delete-loop-at-preserved : needs.row-impl-Line-delete-loop-at-preserved-goal
+row-impl-Line-delete-loop-at-preserved known =
+    let it = known.in-Some.field-0 in
+    let (done , are , none , same) = known.loop-at.invariant.2 in
+    let small = inside_of _ done known.loop-at.at-iterator.rest.old known.borrow-next.new.rest.old it.old (grind (auto)) are in
+    let (done' , are' , none' , same') = left_next known.args.col known.args.end known.min-count.result _ _ _ done _ _ _ _ _ it.old it.new
+      (grind (auto)) (grind (auto)) (grind (auto, small)) are none same in
+    (grind (auto, stacks) , grind (auto, stacks) , (done' , are' , none' , same'))
+
+-- ---- part, put_part
+
+pub row-impl-Line-part-loop-col-init : needs.row-impl-Line-part-loop-col-init-goal
+row-impl-Line-part-loop-col-init known = (grind (auto, lengths, stacks) , (0 , 0 , grind (auto, orders) , grind (auto) , grind , grind))
+
+pub row-impl-Line-part-loop-col-preserved : needs.row-impl-Line-part-loop-col-preserved-goal
+row-impl-Line-part-loop-col-preserved known =
+    let at = known.in-Some.field-0.now.0 in
+    let start = known.args.start in
+    let (bound , least , are , more , low , high) = known.loop-col.invariant.1 in
+    let is : known.loop-col.col-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new = grind (auto) in
+    let (first , last , rest) = ordered_first least _ known.in-Some.field-0.now known.borrow-next.new (transport (λ i. Ordered least known.borrow-spread.new.used (is i)) more) in
+    elim known.after-if-col-start.branch [
+    | inl way ↦
+      let push = ordered_push bound (at - start) (at - start + 1) known.in-Some.field-0.now.1 known.loop-col.marks (omega (low, first)) omega are in
+      (grind (auto, lengths, stacks, way) , (at - start + 1 , at , grind (auto, way, push) , rest , omega , grind (auto, way)))
+    | inr way ↦ (grind (auto, lengths, stacks, way) , (bound , at , grind (auto, way, are) , rest , omega (low, first) , high))
+    ]
+
+pub row-impl-Line-put_part-loop-after-init : needs.row-impl-Line-put_part-loop-after-init-goal
+row-impl-Line-put_part-loop-after-init known =
+    let none = drop_of_length-le known.borrow-open.new.marks {i = known.len-after.result} (grind (auto)) in
+    grind (auto, lengths, orders, none)
+
+pub row-impl-Line-put_part-loop-after-preserved : needs.row-impl-Line-put_part-loop-after-preserved-goal
+row-impl-Line-put_part-loop-after-preserved known =
+    let marks = known.borrow-open.new.marks in
+    let from = ordered_from known.after.result 0 known.borrow-open.new.used known.element-value.value marks (grind (auto, lengths)) (grind (auto)) in
+    (grind (auto, lengths) , grind (auto, ordered_wider known.element-value.value.0 known.args.col known.borrow-open.new.used known.borrow-open.new.used _ known.if-deref-col.is omega from))
+
+pub row-impl-Line-put_part-loop-at-init : needs.row-impl-Line-put_part-loop-at-init-goal
+row-impl-Line-put_part-loop-at-init known =
+    let marks = known.borrow-open.new.marks in
+    let used = known.borrow-open.new.used in
+    let after = known.loop-after.after in
+    let are : Ordered 0 used marks = grind (auto) in
+    let before : Ordered 0 known.args.col known.borrow-split_off.new = elim known.not-then-after-gt0.branch [
+      | inl way ↦ grind (auto, lengths, way, orders)
+      | inr way ↦
+        let at = way.element-value.value in
+        let some_mark = ordered_before (after - 1) 0 used at marks (grind (auto, way)) are in
+        let count : after - 1 + 1 ≡ after = grind (way.if-after-gt0.is) in
+        let wider = ordered_wider 0 0 (at.0 + 1) known.args.col _ omega (omega way.if-deref-col.is) some_mark in
+        grind (auto, way, count, wider)
+      ] in
+    (grind (auto, lengths, stacks) , grind (auto, lengths, stacks) , (known.args.col , 0 , before , grind (auto) , omega , grind (auto, lengths)))
+
+pub row-impl-Line-put_part-loop-at-preserved : needs.row-impl-Line-put_part-loop-at-preserved-goal
+row-impl-Line-put_part-loop-at-preserved known =
+    let at = known.in-Some.field-0.now.0 in
+    let to = known.saturating_add.result in
+    let limit = length known.args.part.now.chars in
+    let (bound , least , are , more , low , high) = known.loop-at.invariant.2 in
+    let is : known.loop-at.at-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new = grind (auto) in
+    let (first , last , rest) = ordered_first least limit known.in-Some.field-0.now known.borrow-next.new (transport (λ i. Ordered least limit (is i)) more) in
+    let sum : to ≡ known.args.col + at = grind (auto, last) in
+    let push = ordered_push bound to (to + 1) known.in-Some.field-0.now.1 known.loop-at.self-marks (omega (low, first, sum)) omega are in
+    (grind (auto, lengths, stacks) , grind (auto, lengths, stacks) , (to + 1 , at , grind (auto, push) , rest , omega sum , grind (auto, sum, last)))
+
+-- ---- mark
+
+pub row-impl-Line-mark-loop-end-init : needs.row-impl-Line-mark-loop-end-init-goal
+row-impl-Line-mark-loop-end-init known =
+    let none = drop_of_length-le known.borrow-spread.new.marks {i = known.len-end.result} (grind (auto)) in
+    grind (auto, lengths, orders, none)
+
+pub row-impl-Line-mark-loop-end-preserved : needs.row-impl-Line-mark-loop-end-preserved-goal
+row-impl-Line-mark-loop-end-preserved known =
+    let marks = known.borrow-spread.new.marks in
+    let from = ordered_from known.end.result 0 known.borrow-spread.new.used known.element-value.value marks (grind (auto, lengths)) (grind (auto)) in
+    (grind (auto, lengths) , grind (auto, ordered_wider known.element-value.value.0 known.col.result known.borrow-spread.new.used known.borrow-spread.new.used _ (omega known.if-deref-col.is) omega from))
+
+-- ---- reflow
+
+pub reflow-impl-Joined-add-loop-col-preserved : needs.reflow-impl-Joined-add-loop-col-preserved-goal
+reflow-impl-Joined-add-loop-col-preserved known =
+    let at = known.in-Some.field-0.now.0 in
+    let start = known.len-start.result in
+    let used = known.args.row.now.used in
+    let (bound , least , are , more , low , high) = known.loop-col.invariant.1 in
+    let is : known.loop-col.col-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new = grind (auto) in
+    let (first , last , rest) = ordered_first least used known.in-Some.field-0.now known.borrow-next.new (transport (λ i. Ordered least used (is i)) more) in
+    elim known.if-col-len.branch [
+    | inl way ↦
+      let to = way.saturating_add.result in
+      let sum : to ≡ start + at = grind (auto, way, lengths) in
+      let push = ordered_push bound to (to + 1) known.in-Some.field-0.now.1 known.loop-col.self-marks (omega (low, first, sum)) omega are in
+      (grind (auto, lengths, stacks, way) , (to + 1 , at , grind (auto, way, push) , rest , omega sum , grind (way, sum)))
+    | inr way ↦ (grind (auto, lengths, stacks, way) , (bound , at , grind (auto, way, are) , rest , omega (low, first) , high))
+    ]
+
+pub reflow-wrap-loop-marks-init : needs.reflow-wrap-loop-marks-init-goal
+reflow-wrap-loop-marks-init known =
+    let start = known.loop-end.start in
+    ( grind (auto, lengths) , grind (auto, lengths) , grind (auto, lengths) , grind (auto, stacks) , grind (auto, stacks) , grind (auto) , grind (auto) , grind (auto)
+    , (0 , start , grind (auto, orders) , grind (auto) , omega , omega , grind))
+
+pub reflow-wrap-loop-marks-preserved : needs.reflow-wrap-loop-marks-preserved-goal
+reflow-wrap-loop-marks-preserved known =
+    let start = known.loop-end.start in
+    let it = known.element-marks.value in
+    let limit = length known.args.line.now.chars in
+    let (bound , least , are , more , after , low , high) = known.loop-marks.invariant.8 in
+    let is : known.loop-marks.marks.now ≡ it ∷ known.middle-rest.result.now = grind (auto) in
+    let (first , last , rest) = ordered_first least limit it known.middle-rest.result.now (transport (λ i. Ordered least limit (is i)) more) in
+    let to = known.saturating_sub.result in
+    let sum : to ≡ it.0 - start = grind (auto) in
+    let push = ordered_push bound to (to + 1) it.1 known.loop-marks.row-marks (omega (low, first, sum)) omega are in
+    ( grind (auto, lengths) , grind (auto, lengths) , grind (auto, lengths) , grind (auto, stacks) , grind (auto, stacks) , grind (auto) , grind (auto) , grind (auto)
+    , (to + 1 , it.0 , grind (auto, push) , rest , omega (first, after) , omega sum , grind (known.if-col-end.is, sum, first, after)))
+
+pub row-impl-Line-set_width-invariant_of-self : needs.row-impl-Line-set_width-invariant_of-self-goal
+row-impl-Line-set_width-invariant_of-self known =
+    elim known.if-used-cols.branch [
+    | inl way ↦
+      let old = way.borrow-spread.new in
+      let none = without_none known.args.cols (2 ^ usize_bits - 1) old.marks in
+      let less = without_less known.args.cols (2 ^ usize_bits - 1) 0 old.used old.marks (grind (auto, way)) in
+      let gap = ordered_gap known.args.cols (2 ^ usize_bits - 1) 0 old.used known.args.cols _ less none (grind (auto, way)) (inr omega) in
+      grind (auto, lengths, stacks, way, gap)
+    | inr way ↦ grind (auto, way)
+    ]
+
+pub packed-impl-Packed-unpack-invariant_of-line : needs.packed-impl-Packed-unpack-invariant_of-line-goal
+packed-impl-Packed-unpack-invariant_of-line known = grind (auto, lengths, stacks, orders)

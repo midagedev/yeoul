@@ -825,7 +825,10 @@ impl Line {
         self.chars[col..end].copy_from_slice(&part.chars);
         self.styles[col..end].copy_from_slice(&part.styles);
         if !part.marks.is_empty() {
-            let after = self.marks.partition_point(|&(at, _)| at < col);
+            let mut after = self.marks.len();
+            while after > 0 && self.marks[after - 1].0 >= col {
+                after -= 1;
+            }
             let mut rest = self.marks.split_off(after);
             for &(at, mark) in &part.marks {
                 self.marks.push((col.saturating_add(at), mark));
@@ -869,10 +872,10 @@ impl Line {
         self.spread();
         let col = col - usize::from(self.is_continuation(col));
         // Text comes from left to right, so it's nearly always the last cell with marks.
-        let end = match self.marks.last() {
-            Some(&(last, _)) if last > col => self.marks.partition_point(|&(at, _)| at <= col),
-            _ => self.marks.len(),
-        };
+        let mut end = self.marks.len();
+        while end > 0 && self.marks[end - 1].0 > col {
+            end -= 1;
+        }
         let mut first = end;
         while first > 0 && self.marks[first - 1].0 == col {
             first -= 1;

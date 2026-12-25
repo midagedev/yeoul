@@ -1,0 +1,75 @@
+-- The marks that are on each column of a row or a line.
+mod Placed where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
+from Rattle.yeoul.specs use Ordered, marks_at, marks_over
+from native.Bool use eqb
+from native.List use take
+from std.Bool use Bool, cond, false, true
+from std.List use List, append-nil, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+
+pub at_append : (col : ℕ) (one other : List (ℕ × ℕ)) → marks_at col (one ++ other) ≡ marks_at col one ++ marks_at col other
+unfolding marks_at
+at_append col [] other = refl
+at_append col ((at , mark) ∷ rest) other = go (eqb at col) (at_append col rest other)
+  where
+    go : (here : Bool) → marks_at col (rest ++ other) ≡ marks_at col rest ++ marks_at col other
+        → cond here (mark ∷ marks_at col (rest ++ other)) (marks_at col (rest ++ other)) ≡ cond here (mark ∷ marks_at col rest) (marks_at col rest) ++ marks_at col other
+    go true same = ap (λ it. mark ∷ it) same
+    go false same = same
+
+-- There are none before or behind those in order.
+pub at_none : (col least limit : ℕ) (list : List (ℕ × ℕ)) → Ordered least limit list → (col < least) ⊎ (limit ≤ col) → marks_at col list ≡ []
+unfolding marks_at Ordered
+at_none col least limit [] are out = refl
+at_none col least limit ((at , mark) ∷ rest) (first , last , are) out =
+    let other : eqb at col ≡ false = grind (first, last, out) in
+    let next : (col < at) ⊎ (limit ≤ col) = grind (first, out) in
+    (λ i. cond (other i) (mark ∷ marks_at col rest) (marks_at col rest)) ∙ at_none col at limit rest are next
+
+-- A mark goes from the front of one list, where it's on `from`, to the end of another, where it's on `to`.
+pub at_moved : (a b from to mark : ℕ) (now rest : List (ℕ × ℕ)) (all : List ℕ) → eqb to a ≡ eqb from b
+    → marks_at a now ++ marks_at b ((from , mark) ∷ rest) ≡ all → marks_at a (now ++ ((to , mark) ∷ [])) ++ marks_at b rest ≡ all
+unfolding marks_at
+at_moved a b from to mark now rest all same are =
+    ap (λ it. it ++ marks_at b rest) (at_append a now ((to , mark) ∷ [])) ∙ join_all (marks_at a now) (cond (eqb to a) (mark ∷ []) []) (marks_at b rest)
+      ∙ (λ i. marks_at a now ++ (cond (same i) (mark ∷ []) [] ++ marks_at b rest)) ∙ ap (λ it. marks_at a now ++ it) (one (eqb from b)) ∙ are
+  where
+    one : (here : Bool) → cond here (mark ∷ []) [] ++ marks_at b rest ≡ cond here (mark ∷ marks_at b rest) (marks_at b rest)
+    one true = refl
+    one false = refl
+
+pub at_passed : (col from mark : ℕ) (rest : List (ℕ × ℕ)) → eqb from col ≡ false → marks_at col ((from , mark) ∷ rest) ≡ marks_at col rest
+unfolding marks_at
+at_passed col from mark rest other = λ i. cond (other i) (mark ∷ marks_at col rest) (marks_at col rest)
+
+pub over_nothing : (start : ℕ) (list : List (ℕ × ℕ)) → marks_over start 0 list ≡ []
+unfolding marks_over
+over_nothing start list = refl
+
+pub over_split : (start a b : ℕ) (list : List (ℕ × ℕ)) → marks_over start (a + b) list ≡ marks_over start a list ++ marks_over (start + a) b list
+unfolding marks_over
+over_split start zero b list = ap (λ n. marks_over n b list) omega
+over_split start (suc a) b list =
+    let sum : suc start + a ≡ start + suc a = omega in
+    let count : suc a + b ≡ suc (a + b) = omega in
+    ap (λ n. marks_over start n list) count ∙ ap (λ it. marks_at start list ∷ it) (over_split (suc start) a b list ∙ ap (λ n. marks_over (suc start) a list ++ marks_over n b list) sum)
+
+pub over_take : (start count most : ℕ) (list : List (ℕ × ℕ)) → count ≤ most → take count (marks_over start most list) ≡ marks_over start count list
+unfolding marks_over
+over_take start zero most list less = refl
+over_take start (suc count) zero list less = absurd (omega less)
+over_take start (suc count) (suc most) list less = ap (λ it. marks_at start list ∷ it) (over_take (suc start) count most list (omega less))
+
+pub over_same : (a b count : ℕ) (one other : List (ℕ × ℕ)) → ((at : ℕ) → at < count → marks_at (a + at) one ≡ marks_at (b + at) other)
+    → marks_over a count one ≡ marks_over b count other
+unfolding marks_over
+over_same a b zero one other same = refl
+over_same a b (suc count) one other same =
+    let first : marks_at a one ≡ marks_at b other = ap (λ n. marks_at n one) omega ∙ same 0 omega ∙ ap (λ n. marks_at n other) omega in
+    let rest : (at : ℕ) → at < count → marks_at (suc a + at) one ≡ marks_at (suc b + at) other =
+      λ at less. ap (λ n. marks_at n one) omega ∙ same (suc at) (omega less) ∙ ap (λ n. marks_at n other) omega in
+    λ i. first i ∷ over_same (suc a) (suc b) count one other rest i

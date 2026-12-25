@@ -3,6 +3,7 @@ struct Joined
     ghost halves: { specs.Halves clusters 0 chars },
     ghost seconds: { clusters ≡ false → specs.Seconds chars },
     ghost stacked: { clusters ≡ false → specs.Stacked marks },
+    ghost ordered: { specs.Ordered 0 (length chars) marks },
 
 fn text_len(row: &Line) -> usize
     requires { row.now.spread ≡ true }

@@ -12,7 +12,7 @@ from Rattle.yeoul.crate.proofs.Ends use all_runs, but_last
 from Rattle.yeoul.crate.proofs.Halves use halves, one_halves, one_rest, take_front, two_halves, two_rest
 from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
 from Rattle.yeoul.crate.proofs.Points use width_most
-from Rattle.yeoul.specs use AreMarks, Fills, GoesOnAs, IsFirstCell, IsLed, IsOf, KeptRuns, MarksIn, Midway, Reads, RowText, Seconds, Starts, cells, columns, marks_of, width
+from Rattle.yeoul.specs use AreMarks, Fills, GoesOnAs, HasCells, IsFirstCell, IsLed, IsOf, KeptRuns, MarksIn, Midway, Reads, RowText, Seconds, Starts, cells, columns, marks_of, width
 from RattleGenerated.Prelude use ⊤
 from native.Bool use eqb
 from native.List use drop, drop-drop, length, lengths, replicate, set, take, take-append-drop
@@ -23,6 +23,7 @@ from std.Option use Option, none, some
 from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
 from Rattle.yeoul.crate.proofs.Stacks use stacks
 from Rattle.yeoul.crate.proofs.Seconds use seconds_none, seconds_padded, text_one, text_two
+from Rattle.yeoul.crate.proofs.Orders use led_ordered, orders
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
 -- ---- spread_out
@@ -80,6 +81,16 @@ row-impl-Line-spread_out-loop-run-init known =
         | inr way ↦ mid_end characters _ _ _ _ _ _ before (all_taken _ _ _ known.next.ensures.value.lower way.in-None.is)
         ] in
     grind (auto, lengths, done)
+
+pub row-impl-Line-spread_out-invariant_of-self : needs.row-impl-Line-spread_out-invariant_of-self-goal
+unfolding Fills RowText HasCells
+row-impl-Line-spread_out-invariant_of-self known =
+    let row : RowText known.args.self.old.text known.args.self.old.used = grind in
+    let (characters , scalars , led , is , sum) = row in
+    let fits : columns characters ≤ known.args.self.old.cols = grind (sum) in
+    let (_ , marks) = known.loop-run.invariant.10 characters (scalars , is , fits) in
+    let ordered = led_ordered characters led in
+    grind (halves, stacks, ordered, marks, sum)
 
 pub row-impl-Line-spread_out-returns-clause-text : needs.row-impl-Line-spread_out-returns-clause-text-goal
 unfolding Fills RowText
@@ -285,4 +296,4 @@ row-impl-Line-from_packed-invariant_of-line known =
           grind (auto, lengths, equal_copies, way.line-text-is, known.as_bytes.ensures.same, known.blank-line.ensures.empty) in
         transport (λ i. RowText (sym texts i) (sym way.line-used-is i)) done
       ] in
-    grind (auto, row)
+    grind (auto, row, orders)

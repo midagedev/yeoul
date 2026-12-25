@@ -11,6 +11,11 @@ from Rattle.yeoul.specs use
     MarksIn,
     IsLed,
     Midway,
+    NoneOn,
+    Ordered,
+    left_by,
+    right_by,
+    without,
     Reads,
     Clear,
     GetsRows,
@@ -264,6 +269,8 @@ row-put_wide = record {
 abbrev pub row-impl-Line-mark {𝓁} : row-impl-Line-mark-given {𝓁, _}
 row-impl-Line-mark = record {
   loop-first = λ now. (now.first ≤ now.end) × (now.end ≤ length now.self.old.marks);
+  loop-end = λ now. (now.end ≤ length now.self.old.marks) × Ordered now.col now.self.old.used (drop now.end now.self.old.marks);
+  loop-end-measure = λ now. now.end;
   loop-first-measure = λ now. now.first;
 }
 
@@ -299,46 +306,61 @@ row-impl-Line-erase_unprotected = record {
   loop-col = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
       × (now.self.old.used ≤ now.self.old.cols) × Halves now.self.old.clusters 0 now.self.old.chars × (now.self.old.text ≡ [])
-      × (now.self.old.clusters ≡ false → Seconds now.self.old.chars) × (now.self.old.clusters ≡ false → Stacked now.self.old.marks);
+      × (now.self.old.clusters ≡ false → Seconds now.self.old.chars) × (now.self.old.clusters ≡ false → Stacked now.self.old.marks)
+      × Ordered 0 now.self.old.used now.self.old.marks;
 }
 
 abbrev pub row-impl-Line-put_part {𝓁} : row-impl-Line-put_part-given {𝓁, _}
 row-impl-Line-put_part = record {
-  loop-at = λ now. (now.self.old.clusters ≡ false → Stacked now.self.old.marks) × (now.part.now.clusters ≡ false → Stacked now.at-iterator);
+  loop-after = λ now. (now.after ≤ length now.self.old.marks) × Ordered now.col now.self.old.used (drop now.after now.self.old.marks);
+  loop-after-measure = λ now. now.after;
+  loop-at = λ now. (now.self.old.clusters ≡ false → Stacked now.self.old.marks) × (now.part.now.clusters ≡ false → Stacked now.at-iterator)
+      × ((bound least : ℕ) × Ordered 0 bound now.self.old.marks × Ordered least (length now.part.now.chars) now.at-iterator
+        × (bound ≤ now.col + least + 1) × (bound ≤ now.end));
 }
 
 abbrev pub row-impl-Line-drop_marks {𝓁} : row-impl-Line-drop_marks-given {𝓁, _}
 row-impl-Line-drop_marks = record {
-  loop-at = λ now. (now.kept ≤ now.at) × (length now.self.old.marks ≡ now.at-end) × (Stacked now.args.self.old.marks → Stacked now.self.old.marks);
+  loop-at = λ now. (now.kept ≤ now.at) × (length now.self.old.marks ≡ now.at-end) × (Stacked now.args.self.old.marks → Stacked now.self.old.marks)
+      × (drop now.at now.self.old.marks ≡ drop now.at now.args.self.old.marks)
+      × (take now.kept now.self.old.marks ≡ without now.start now.end (take now.at now.args.self.old.marks));
 }
 
 abbrev pub row-impl-Line-insert {𝓁} : row-impl-Line-insert-given {𝓁, _}
 row-impl-Line-insert = record {
   loop-at = λ now. (now.self.old.clusters ≡ false → Stacked now.at-iterator.rest.old)
-      × (now.self.old.clusters ≡ false → Stacked now.at-iterator.rest.new → Stacked now.self.old.marks);
+      × (now.self.old.clusters ≡ false → Stacked now.at-iterator.rest.new → Stacked now.self.old.marks)
+      × ((done : List (ℕ × ℕ)) × Ordered 0 now.self.old.used (done ++ now.at-iterator.rest.old) × NoneOn (now.end - now.count) now.end (done ++ now.at-iterator.rest.old)
+        × (now.self.old.marks ≡ right_by now.col now.end now.count done ++ now.at-iterator.rest.new));
 }
 
 abbrev pub row-impl-Line-delete {𝓁} : row-impl-Line-delete-given {𝓁, _}
 row-impl-Line-delete = record {
   loop-at = λ now. (now.self.old.clusters ≡ false → Stacked now.at-iterator.rest.old)
-      × (now.self.old.clusters ≡ false → Stacked now.at-iterator.rest.new → Stacked now.self.old.marks);
+      × (now.self.old.clusters ≡ false → Stacked now.at-iterator.rest.new → Stacked now.self.old.marks)
+      × ((done : List (ℕ × ℕ)) × Ordered 0 now.self.old.used (done ++ now.at-iterator.rest.old) × NoneOn now.col (now.col + now.count) (done ++ now.at-iterator.rest.old)
+        × (now.self.old.marks ≡ left_by now.col now.end now.count done ++ now.at-iterator.rest.new));
 }
 
 abbrev pub row-impl-Line-part {𝓁} : row-impl-Line-part-given {𝓁, _}
 row-impl-Line-part = record {
-  loop-col = λ now. now.self.old.clusters ≡ false → Stacked now.marks × Stacked now.col-iterator;
+  loop-col = λ now. (now.self.old.clusters ≡ false → Stacked now.marks × Stacked now.col-iterator)
+      × ((bound least : ℕ) × Ordered 0 bound now.marks × Ordered least now.self.old.used now.col-iterator
+        × (bound ≤ least - now.start + 1) × (bound ≤ now.end - now.start));
 }
 
 abbrev pub reflow-impl-Joined-add {𝓁} : reflow-impl-Joined-add-given {𝓁, _}
 reflow-impl-Joined-add = record {
-  loop-col = λ now. now.self.old.clusters ≡ false → Stacked now.self.old.marks × Stacked now.col-iterator;
+  loop-col = λ now. (now.self.old.clusters ≡ false → Stacked now.self.old.marks × Stacked now.col-iterator)
+      × ((bound least : ℕ) × Ordered 0 bound now.self.old.marks × Ordered least now.row.now.used now.col-iterator
+        × (bound ≤ now.start + least + 1) × (bound ≤ now.start + now.len));
 }
 
 abbrev pub reflow-wrap {𝓁} : reflow-wrap-given {𝓁, _}
 reflow-wrap = record {
   loop-end = λ now. (now.start ≤ length now.line.now.chars) × (now.out.old.cols ≡ now.args.out.old.cols)
       × (length now.out.old.screen ≤ now.rows) × Clear now.start now.line.now.chars × (Tight now.out.old.history × ReadsBack now.out.old.cols now.out.old.history)
-      × (now.line.now.clusters ≡ false → Stacked now.marks.now)
+      × (now.line.now.clusters ≡ false → Stacked now.marks.now) × Ordered now.start (length now.line.now.chars) now.marks.now
       × ((lines : List Line) × GetsRows now.rows lines now.args.out.old now.out.old × GoOn now.args.out.old.cols lines
         × (own_chars lines ≡ take now.start now.line.now.chars) × (own_styles lines ≡ take now.start now.line.now.styles));
   loop-end-measure = λ now. length now.line.chars - now.start;
@@ -347,7 +369,9 @@ reflow-wrap = record {
         × Halves now.row.clusters 0 now.row.chars × (now.row.clusters ≡ false → Seconds now.row.chars))
       × (now.line.now.clusters ≡ false → Stacked now.marks.now) × (now.row.clusters ≡ false → Stacked now.row.marks)
       × (now.start < now.end → now.row.clusters ≡ now.line.now.clusters)
-      × (now.row ≡ record now.row-initial { marks = now.row.marks }) × (now.row.spread ≡ false → now.row.marks ≡ []);
+      × (now.row ≡ record now.row-initial { marks = now.row.marks }) × (now.row.spread ≡ false → now.row.marks ≡ [])
+      × ((bound least : ℕ) × Ordered 0 bound now.row.marks × Ordered least (length now.line.now.chars) now.marks.now × (now.start ≤ least)
+        × (bound ≤ least - now.start + 1) × (bound ≤ now.end - now.start));
   loop-marks-measure = λ now. length now.marks;
 }
 
@@ -399,12 +423,15 @@ packed-impl-History-push_runs = record {
 
 abbrev pub packed-impl-Packed-unpack {𝓁} : packed-impl-Packed-unpack-given {𝓁, _}
 packed-impl-Packed-unpack = record {
-  loop-text = λ now. (now.col ≤ now.cols) × (now.line.cols ≡ now.cols) × (now.line.spread ≡ true) × (now.line.clusters ≡ true);
+  loop-text = λ now. (now.col ≤ now.cols) × (now.line.cols ≡ now.cols) × (now.line.spread ≡ true) × (now.line.clusters ≡ true)
+      × (now.line.used ≤ now.col);
   loop-text-measure = λ now. length now.text;
-  loop-marks = λ now. (now.line.cols ≡ now.cols) × (now.line.spread ≡ true) × (now.line.clusters ≡ true);
+  loop-marks = λ now. (now.line.cols ≡ now.cols) × (now.line.spread ≡ true) × (now.line.clusters ≡ true)
+      × (now.line.used ≤ now.col + now.width);
   loop-marks-measure = λ now. length now.marks;
   loop-run = λ now. (now.line.cols ≡ now.cols) × (now.line.spread ≡ true) × (now.line.clusters ≡ true) × (length now.line.chars ≡ now.cols)
-      × (length now.line.styles ≡ now.cols) × (now.start ≤ now.cols) × Halves true 0 now.line.chars;
+      × (length now.line.styles ≡ now.cols) × (now.start ≤ now.cols) × Halves true 0 now.line.chars
+      × (now.line.used ≤ now.col) × Ordered 0 now.line.used now.line.marks;
 }
 
 abbrev pub packed-change_blocks {𝓁} : ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → (generics : _) → packed-change_blocks-given {𝓁, _} generics

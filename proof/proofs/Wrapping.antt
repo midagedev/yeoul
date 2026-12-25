@@ -2,19 +2,20 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Wrapping {𝓁} ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
 from Rattle.yeoul.crate.proofs.Halves use halves_first
 from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
-from Rattle.yeoul.specs use Clear, Tight, GetsRow, GetsRows, GoOn, IsFilled, Wraps, between, own_chars, own_styles, padded, plain
+from Rattle.yeoul.crate.proofs.Orders use ordered_first, ordered_led', ordered_nil, ordered_wider
+from Rattle.yeoul.specs use Clear, Tight, GetsRow, GetsRows, GoOn, IsFilled, Ordered, Wraps, between, own_chars, own_styles, padded, plain
 from Rattle.yeoul.types use cell-Style as Style, reflow-Rows as Rows, row-Line as Line
 from native.List use drop, drop_of_length-le, length, length-take, replicate, take_left, lengths, take, take-append-drop, take-take, take_of_length-le
 from native.Bool use ltb
 from std.Bool use cond, false, true
 from std.Logic use inl, inr
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
 pub one_more : (most : ℕ) (lines : List Line) (line : Line) (one two three : Rows)
@@ -68,7 +69,7 @@ no_styles = refl
 
 pub reflow-wrap-loop-end-init : needs.reflow-wrap-loop-end-init-goal
 reflow-wrap-loop-end-init known =
-    (grind (auto) , grind (auto) , grind (auto) , grind (auto, halves_first) , grind (auto) , grind (auto) , ([] , no_rows _ _ , none_on _ , no_chars , no_styles))
+    (grind (auto) , grind (auto) , grind (auto) , grind (auto, halves_first) , grind (auto) , grind (auto) , grind (auto) , ([] , no_rows _ _ , none_on _ , no_chars , no_styles))
 
 -- The cells that are a row's own, and that it only fills the rest.
 abbrev Own : (cols : ℕ) (chars : List ℕ) (styles : List Style) → Line → Type 0
@@ -109,11 +110,24 @@ reflow-wrap-loop-end-preserved known =
     let on : row.wrapped ≡ true = grind (auto) in
     let full : row.used + cond row.pushed_wide 1 0 ≡ cols = grind (auto, lengths, own) in
     let less : start ≤ end = grind (auto) in
-    (grind (auto) , grind (auto) , grind (auto) , grind (auto) , grind (auto) , grind (auto) , (before.6.0 ++ (row ∷ []) ,
-      one_more known.args.rows before.6.0 row known.args.out.old known.loop-end.out known.borrow-add.new before.6.1 known.add.ensures.row ,
-      on_and_on cols before.6.0 row before.6.2 own.0 on full ,
-      more_chars before.6.0 row ∙ grind (before.6.3, own.1, up_to line.chars start end less) ,
-      more_styles before.6.0 row ∙ grind (before.6.4, own.2, up_to line.styles start end less)))
+    let next : Ordered end (length line.chars) known.loop-marks.marks.now =
+      let (_ , least , _ , more , after , _ , _) = known.loop-marks.invariant.8 in
+      let marks = known.loop-marks.marks.now in
+      let limit = length line.chars in
+      elim known.not-then-len-ge1.branch [
+      | inl way ↦ ordered_nil end limit marks (grind (auto, lengths, way))
+      | inr (inl way) ↦
+        let it = way.element-marks.value in
+        let is : marks ≡ it ∷ drop 1 marks = way.element-marks.starts in
+        let (_ , last , rest) = ordered_first least limit it (drop 1 marks) (transport (λ i. Ordered least limit (is i)) more) in
+        transport (λ i. Ordered end limit (sym is i)) (ordered_led' end limit it (drop 1 marks) way.if-col-end.is last rest)
+      | inr (inr way) ↦ ordered_wider least end limit limit marks (omega (after, way.if-start-end.is)) omega more
+      ] in
+    (grind (auto) , grind (auto) , grind (auto) , grind (auto) , grind (auto) , grind (auto) , next , (before.7.0 ++ (row ∷ []) ,
+      one_more known.args.rows before.7.0 row known.args.out.old known.loop-end.out known.borrow-add.new before.7.1 known.add.ensures.row ,
+      on_and_on cols before.7.0 row before.7.2 own.0 on full ,
+      more_chars before.7.0 row ∙ grind (before.7.3, own.1, up_to line.chars start end less) ,
+      more_styles before.7.0 row ∙ grind (before.7.4, own.2, up_to line.styles start end less)))
 
 pub reflow-wrap-returns-then-end-len-clause-cells : needs.reflow-wrap-returns-then-end-len-clause-cells-goal
 reflow-wrap-returns-then-end-len-clause-cells known =
@@ -133,10 +147,10 @@ reflow-wrap-returns-then-end-len-clause-cells known =
     let less : start ≤ end = grind (auto) in
     let all : take end line.chars ≡ line.chars = take_of_length-le line.chars (grind (auto)) in
     let all' : take end line.styles ≡ line.styles = take_of_length-le line.styles (grind (auto)) in
-    (before.6.0 , row , rw (known.end-out) (one_more known.args.rows before.6.0 row known.args.out.old known.loop-end.out known.borrow-add.new before.6.1 known.add.ensures.row) ,
-      before.6.2 , own.0 , grind (auto) , grind (auto) ,
-      more_chars before.6.0 row ∙ grind (before.6.3, own.1, up_to line.chars start end less, all) ,
-      more_styles before.6.0 row ∙ grind (before.6.4, own.2, up_to line.styles start end less, all'))
+    (before.7.0 , row , rw (known.end-out) (one_more known.args.rows before.7.0 row known.args.out.old known.loop-end.out known.borrow-add.new before.7.1 known.add.ensures.row) ,
+      before.7.2 , own.0 , grind (auto) , grind (auto) ,
+      more_chars before.7.0 row ∙ grind (before.7.3, own.1, up_to line.chars start end less, all) ,
+      more_styles before.7.0 row ∙ grind (before.7.4, own.2, up_to line.styles start end less, all'))
 
 pub row-impl-Line-from_cells-returns-clause-cells : needs.row-impl-Line-from_cells-returns-clause-cells-goal
 row-impl-Line-from_cells-returns-clause-cells known = grind (auto, lengths, equal_copies, take_of_length-le)

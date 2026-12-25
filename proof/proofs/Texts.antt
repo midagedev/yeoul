@@ -16,13 +16,14 @@ from std.Bool use false
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+from Rattle.yeoul.crate.proofs.Orders use orders
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
 pub row-impl-Line-blank-invariant_of-result : needs.row-impl-Line-blank-invariant_of-result-goal
-row-impl-Line-blank-invariant_of-result known = grind (auto, no_text, stacks)
+row-impl-Line-blank-invariant_of-result known = grind (auto, no_text, stacks, orders)
 
 pub row-impl-Line-empty-invariant_of-self : needs.row-impl-Line-empty-invariant_of-self-goal
-row-impl-Line-empty-invariant_of-self known = grind (auto, no_text)
+row-impl-Line-empty-invariant_of-self known = grind (auto, no_text, orders)
 
 pub row-impl-Line-pad-loop-self-init : needs.row-impl-Line-pad-loop-self-init-goal
 row-impl-Line-pad-loop-self-init known =
@@ -39,7 +40,7 @@ row-impl-Line-pad-invariant_of-self known =
     let count = known.loop-self.for-counter - known.args.self.old.used in
     let row : RowText known.loop-self.self-text known.args.col =
       text_and_spaces known.args.self.old.text known.loop-self.self-text known.args.self.old.used known.args.col count before known.loop-self.invariant grind in
-    grind (auto, row)
+    grind (auto, row, orders)
 
 pub row-impl-Line-put-invariant_of-self : needs.row-impl-Line-put-invariant_of-self-goal
 row-impl-Line-put-invariant_of-self known =
@@ -50,7 +51,7 @@ row-impl-Line-put-invariant_of-self known =
       transport (λ i. IsRun (encode known.args.ch) (wide i)) (one_run known.args.ch scalar (omega (wide, known.requires))) in
     let row : RowText known.borrow-push.new (known.args.col + known.args.width) =
       transport (λ i. RowText (sym known.push.ensures.value i) (known.args.col + known.args.width)) (text_and_run _ _ _ _ before one) in
-    grind (auto, row)
+    grind (auto, row, orders)
 
 pub row-impl-Line-mark-invariant_of-self : needs.row-impl-Line-mark-invariant_of-self-goal
 row-impl-Line-mark-invariant_of-self known =
@@ -88,4 +89,4 @@ row-impl-Line-put_text-invariant_of-self known =
     let row : RowText known.after-if-len-le16.self-text known.end.result =
       transport (λ i. RowText (sym all i) (sym known.end.is i)) (text_and_text _ _ _ _ before known.fit-len.ensures.text) in
     let same : (line.cols ≡ known.args.self.old.cols) × (line.spread ≡ false) × (line.marks ≡ []) = grind in
-    grind (auto, row, same)
+    grind (auto, row, same, orders)

@@ -111,7 +111,7 @@ graphics@@!hidden.pictures.forget_one(None) && !shown.pictures.forget_one(kept)@
 graphics@@rows.saturating_sub(cut)@@rows.saturating_add(cut)
 term@@[b'\r', b'\n', more @ ..] => Some((text, more)),@@[b'\r', b'\n', ..] => Some((text, bytes)),
 # These leave the second half of a wide character without the first.
-row@@        self.cut(start);@@
+row@@        self.cut(start);@@        self.cut(0);
 row@@        self.cut(col + count);@@
 row@@            self.cut(end);@@
 row@@            self.cut(col + 1);@@            self.cut(col);
@@ -196,3 +196,7 @@ reflow@@None => self.screen.pop_front(),@@None => self.screen.pop_back(),
 row@@self.chars[end - 1] == ' ' && !@@self.chars[end - 1] != ' ' && !
 reflow@@self.clusters |= row.clusters;@@self.clusters = row.clusters;
 utf8@@text.push(ch as u8);@@text.push(ch as u8 & 0x3f);
+row@@if last >= start => {}@@if last > start => {}
+row@@if col < start || col >= end {@@if col < start || col > end {
+row@@self.marks[after - 1].0 >= col@@self.marks[after - 1].0 < col
+row@@self.marks[end - 1].0 > col@@self.marks[end - 1].0 < col

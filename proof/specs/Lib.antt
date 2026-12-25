@@ -714,3 +714,40 @@ unfoldable pub Rewrapping : (rows : ℕ) (before left after : Rows) (goes_on : B
 Rewrapping rows before left after goes_on chars styles = (taken : List (Line × ℕ)) × (made : List Line) × (start : Rows)
     × Gives taken before left × NoRows start × (start.cols ≡ after.cols) × GetsRows rows made start after
     × UpTo (λ it. it.chars) goes_on chars taken made × UpTo (λ it. it.styles) goes_on styles taken made
+
+-- the marks of a row
+
+-- The marks are in the order of the columns that they are on, from `least` on and before `limit`.
+unfoldable pub Ordered : (least limit : ℕ) → List (ℕ × ℕ) → Type 0
+Ordered least limit [] = ⊤
+Ordered least limit ((at , _) ∷ rest) = (least ≤ at) × (at < limit) × Ordered at limit rest
+
+-- None of them is on `start..end`.
+unfoldable pub NoneOn : (start end : ℕ) → List (ℕ × ℕ) → Type 0
+NoneOn start end [] = ⊤
+NoneOn start end ((at , _) ∷ rest) = ((at < start) ⊎ (end ≤ at)) × NoneOn start end rest
+
+-- The marks but for those on `start..end`.
+unfoldable pub without : (start end : ℕ) → List (ℕ × ℕ) → List (ℕ × ℕ)
+without start end [] = []
+without start end ((at , mark) ∷ rest) =
+    cond (ltb at start || leb end at) ((at , mark) ∷ without start end rest) (without start end rest)
+
+-- The marks on `start..end` go `count` columns to the right, or to the left.
+unfoldable pub right_by : (start end count : ℕ) → List (ℕ × ℕ) → List (ℕ × ℕ)
+right_by start end count [] = []
+right_by start end count ((at , mark) ∷ rest) = (cond (leb start at && ltb at end) (at + count) at , mark) ∷ right_by start end count rest
+
+unfoldable pub left_by : (start end count : ℕ) → List (ℕ × ℕ) → List (ℕ × ℕ)
+left_by start end count [] = []
+left_by start end count ((at , mark) ∷ rest) = (cond (leb start at && ltb at end) (at - count) at , mark) ∷ left_by start end count rest
+
+-- The marks on one column, in the order that they have.
+unfoldable pub marks_at : (col : ℕ) → List (ℕ × ℕ) → List ℕ
+marks_at col [] = []
+marks_at col ((at , mark) ∷ rest) = cond (eqb at col) (mark ∷ marks_at col rest) (marks_at col rest)
+
+-- For each of `count` columns from `start` on, the marks on it.
+unfoldable pub marks_over : (start count : ℕ) → List (ℕ × ℕ) → List (List ℕ)
+marks_over start zero list = []
+marks_over start (suc count) list = marks_at start list ∷ marks_over (suc start) count list

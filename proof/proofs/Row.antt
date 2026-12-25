@@ -15,14 +15,14 @@ from Rattle.yeoul.crate.proofs.Seconds use
     seconds_padded_cut, seconds_part, seconds_replicate, seconds_right_of, seconds_set, seconds_spaces, seconds_wide, space_is, text_one, text_two, unknown_is
 from native.List use lengths
 from Rattle.core.specs.Text.Utf8 use IsScalar
-from Rattle.yeoul.specs use Clear, Halves, IsRun, Printable, RowText, Seconds, Stacked, Starts, width
-from native.List use drop, drop-drop, length, replicate, take
+from Rattle.yeoul.specs use Clear, Halves, IsRun, Printable, RowText, Seconds, Ordered, Stacked, Starts, width, without
+from native.List use drop, drop-drop, length, replicate, take, take_of_length-le
 from std.Bool use false, ◌||◌
 from std.Path use transport, ◌≡◌
 from Prim.Native.Nat use ◌+◌, ◌-◌
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
 from Rattle.yeoul.crate.proofs.Points use run_ascii
-from Prim.Native.Nat use ℕ, suc, zero, ◌≤◌
+from Prim.Native.Nat use ℕ, suc, zero, ◌<◌, ◌≤◌
 from Rattle.core.specs.Traits.Clone use AreClones, Relation
 from native.List use get_elem?
 from std.Option use some
@@ -30,7 +30,10 @@ from std.Path use ap, ◌∙◌
 from std.Bool use Bool, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use sym
-from std.Logic use inl, inr
+from std.Logic use inl, inr, ◌⊎◌
+from Rattle.yeoul.crate.proofs.Orders use
+    left_done, none_drop, ordered_apart, ordered_append, ordered_before, ordered_gap, ordered_led, ordered_past, ordered_up, ordered_wider, orders, right_done,
+    without_less
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
 pub printable_at : (index : ℕ) (text : List ℕ) (b : ℕ) → Printable text → get_elem? text index ≡ some b → (32 ≤ b) × (b ≤ 126)
@@ -45,6 +48,16 @@ printable_drop zero text are = are
 printable_drop (suc count) [] are = are
 printable_drop (suc count) (c ∷ rest) (least , most , are) = printable_drop count rest are
 
+ordered_copy : (R : Relation (ℕ × ℕ)) → ((it copy : ℕ × ℕ) → R it copy → copy.0 ≡ it.0) → (least limit : ℕ) (list copies : List (ℕ × ℕ)) → AreClones R list copies
+    → Ordered least limit list → Ordered least limit copies
+unfolding Ordered
+ordered_copy R each least limit [] [] _ are = are
+ordered_copy R each least limit (it ∷ rest) (copy ∷ copies) (first , more) (low , high , are) =
+    let same = each it copy first in
+    (omega (same, low) , omega (same, high) , transport (λ i. Ordered (sym same i) limit copies) (ordered_copy R each it.0 limit rest copies more are))
+ordered_copy R each least limit [] (_ ∷ _) never _ = absurd never
+ordered_copy R each least limit (_ ∷ _) [] never _ = absurd never
+
 stacked_copy : (R : Relation (ℕ × ℕ)) → ((it copy : ℕ × ℕ) → R it copy → copy.1 ≡ it.1) → (list copies : List (ℕ × ℕ)) → AreClones R list copies
     → Stacked list → Stacked copies
 unfolding Stacked
@@ -56,9 +69,6 @@ stacked_copy R each (_ ∷ _) [] never _ = absurd never
 
 pub row-put_wide-loop-ch-init : needs.row-put_wide-loop-ch-init-goal
 row-put_wide-loop-ch-init known = grind (halves, stacks)
-
-pub row-impl-Line-spread_out-invariant_of-self : needs.row-impl-Line-spread_out-invariant_of-self-goal
-row-impl-Line-spread_out-invariant_of-self known = grind (halves, stacks)
 
 pub row-impl-Line-has_clusters-invariant_of-self : needs.row-impl-Line-has_clusters-invariant_of-self-goal
 row-impl-Line-has_clusters-invariant_of-self known = grind (halves, stacks)
@@ -161,9 +171,6 @@ row-impl-Line-cut-returns-clause-there known = grind (auto, cut_col_there)
 pub row-impl-Line-cut-returns-clause-others : needs.row-impl-Line-cut-returns-clause-others-goal
 row-impl-Line-cut-returns-clause-others known = grind (auto, cut_col_clear)
 
-pub row-impl-Line-erase-invariant_of-self : needs.row-impl-Line-erase-invariant_of-self-goal
-row-impl-Line-erase-invariant_of-self known = grind (auto, stacks, lengths, halves_lent, halves_solid, solid_replicate, no_text, seconds_lent, seconds_spaces)
-
 pub row-impl-Line-put-invariant_of-self-2 : needs.row-impl-Line-put-invariant_of-self-2-goal
 row-impl-Line-put-invariant_of-self-2 known =
     let second : known.if-not-plain.self-clusters ≡ false → Seconds known.if-width-eq2.self-chars = grind (auto, lengths, seconds_set, seconds_wide) in
@@ -175,17 +182,27 @@ row-impl-Line-put_text-invariant_of-self-2 known = grind (auto, stacks, lengths,
 pub row-impl-Line-insert-invariant_of-self : needs.row-impl-Line-insert-invariant_of-self-goal
 row-impl-Line-insert-invariant_of-self known =
     let second : known.args.self.old.clusters ≡ false → Seconds known.borrow-deref_mut.new = grind (auto, lengths, seconds_lent, seconds_right_of) in
-    grind (auto, stacks, lengths, halves_lent, halves_right, second)
+    let (done , are , none , same) = known.loop-at.invariant.2 in
+    let count = known.min-count.result in
+    let ordered = right_done known.args.col known.args.end count (known.args.end - count) known.borrow-drop_marks.new.used done _ _ known.borrow-into_iter.new
+      (grind (auto)) (grind (auto)) (grind (auto)) (grind (auto)) (grind (auto)) are none same in
+    grind (auto, stacks, lengths, halves_lent, halves_right, second, ordered)
 
 pub row-impl-Line-delete-invariant_of-self : needs.row-impl-Line-delete-invariant_of-self-goal
-row-impl-Line-delete-invariant_of-self known = grind (auto, stacks, lengths, halves_lent, halves_left, seconds_lent, seconds_left)
+row-impl-Line-delete-invariant_of-self known =
+    let (done , are , none , same) = known.loop-at.invariant.2 in
+    let ordered = left_done known.args.col known.args.end known.min-count.result known.borrow-drop_marks.new.used done _ _ known.borrow-into_iter.new
+      (grind (auto)) (grind (auto)) (grind (auto)) are none same in
+    grind (auto, stacks, lengths, halves_lent, halves_left, seconds_lent, seconds_left, ordered)
 
 pub row-impl-Line-part-invariant_of-result : needs.row-impl-Line-part-invariant_of-result-goal
 row-impl-Line-part-invariant_of-result known =
     let second : known.args.self.old.clusters ≡ false → Seconds known.if-is_continuation.chars = grind (auto, lengths, seconds_part, seconds_first, part_both, part_last) in
     let half : Halves known.args.self.old.clusters 0 known.if-is_continuation.chars = grind (auto, lengths, halves_last, part_cut, part_whole) in
     let marks : known.args.self.old.clusters ≡ false → Stacked known.loop-col.marks = grind (auto) in
-    grind (auto, lengths, second, half, marks)
+    let (bound , _ , are , _ , _ , high) = known.loop-col.invariant.1 in
+    let ordered = ordered_up bound (known.args.end - known.args.start) known.loop-col.marks high are in
+    grind (auto, lengths, second, half, marks, ordered)
 
 pub row-impl-Line-widen-invariant_of-self : needs.row-impl-Line-widen-invariant_of-self-goal
 row-impl-Line-widen-invariant_of-self known = grind (auto, stacks, lengths, widened)
@@ -196,7 +213,7 @@ row-impl-Line-set_width-invariant_of-self-3 known =
     grind (auto, stacks, lengths, halves_padded, nothing_in, seconds_padded_cut)
 
 pub row-impl-Line-from_cells-invariant_of-line : needs.row-impl-Line-from_cells-invariant_of-line-goal
-row-impl-Line-from_cells-invariant_of-line known = grind (auto, stacks, lengths, halves_padded, nothing_in, seconds_padded)
+row-impl-Line-from_cells-invariant_of-line known = grind (auto, stacks, lengths, halves_padded, nothing_in, seconds_padded, orders)
 
 pub row-impl-Line-kept_runs-returns : needs.row-impl-Line-kept_runs-returns-goal
 row-impl-Line-kept_runs-returns known = grind (auto, lengths, all_runs, but_last)
@@ -214,45 +231,25 @@ row-visible-returns known = grind (auto, printable_width known.args.byte)
 pub row-Line-impl-Clone-clone-invariant_of-result : needs.row-Line-impl-Clone-clone-invariant_of-result-goal
 row-Line-impl-Clone-clone-invariant_of-result known =
     let marks = stacked_copy _ (λ _ _ it. grind (it)) _ _ known.clone-8.ensures.value in
-    grind (auto, marks)
-
-pub row-impl-Line-drop_marks-loop-at-preserved : needs.row-impl-Line-drop_marks-loop-at-preserved-goal
-row-impl-Line-drop_marks-loop-at-preserved known = grind (auto, lengths, stacks)
+    let ordered = ordered_copy _ (λ _ _ it. grind (it)) 0 known.args.self.now.used _ _ known.clone-8.ensures.value (grind (auto)) in
+    grind (auto, marks, ordered)
 
 pub row-impl-Line-drop_marks-returns-clause-stacked : needs.row-impl-Line-drop_marks-returns-clause-stacked-goal
 row-impl-Line-drop_marks-returns-clause-stacked known = grind (auto, lengths, stacks)
 
 pub row-impl-Line-drop_marks-invariant_of-self : needs.row-impl-Line-drop_marks-invariant_of-self-goal
-row-impl-Line-drop_marks-invariant_of-self known = grind (auto, lengths, stacks)
+row-impl-Line-drop_marks-invariant_of-self known =
+    let old = known.args.self.old.marks in
+    let all : take known.loop-at.at old ≡ old = take_of_length-le old {i = known.loop-at.at} (grind (auto, lengths)) in
+    let same = known.truncate.ensures.keeps ∙ known.loop-at.invariant.4 ∙ (λ i. without known.args.start known.args.end (all i)) in
+    let less = without_less known.args.start known.args.end 0 known.args.self.old.used old (grind (auto)) in
+    grind (auto, lengths, stacks, same, less)
 
 pub row-impl-Line-erase_unprotected-invariant_of-self : needs.row-impl-Line-erase_unprotected-invariant_of-self-goal
-row-impl-Line-erase_unprotected-invariant_of-self known = grind (auto, lengths, stacks)
+row-impl-Line-erase_unprotected-invariant_of-self known = grind (auto, lengths, stacks, orders)
 
 pub row-impl-Line-erase_unprotected-invariant_of-self-2 : needs.row-impl-Line-erase_unprotected-invariant_of-self-2-goal
-row-impl-Line-erase_unprotected-invariant_of-self-2 known = grind (auto, lengths, stacks)
-
-pub row-impl-Line-insert-loop-at-preserved : needs.row-impl-Line-insert-loop-at-preserved-goal
-row-impl-Line-insert-loop-at-preserved known = grind (auto, lengths, stacks)
-
-pub row-impl-Line-delete-loop-at-preserved : needs.row-impl-Line-delete-loop-at-preserved-goal
-row-impl-Line-delete-loop-at-preserved known = grind (auto, lengths, stacks)
-
-pub row-impl-Line-part-loop-col-init : needs.row-impl-Line-part-loop-col-init-goal
-row-impl-Line-part-loop-col-init known = grind (auto, lengths, stacks)
-
-pub row-impl-Line-part-loop-col-preserved : needs.row-impl-Line-part-loop-col-preserved-goal
-row-impl-Line-part-loop-col-preserved known = grind (auto, lengths, stacks)
-
-pub row-impl-Line-put_part-loop-at-init : needs.row-impl-Line-put_part-loop-at-init-goal
-row-impl-Line-put_part-loop-at-init known = grind (auto, lengths, stacks)
-
-pub row-impl-Line-put_part-loop-at-preserved : needs.row-impl-Line-put_part-loop-at-preserved-goal
-row-impl-Line-put_part-loop-at-preserved known = grind (auto, lengths, stacks)
-
-pub row-impl-Line-mark-invariant_of-self-2 : needs.row-impl-Line-mark-invariant_of-self-2-goal
-row-impl-Line-mark-invariant_of-self-2 known =
-    let half : Halves known.if-sub-lt30.self-clusters 0 known.borrow-spread.new.chars = grind (auto, halves_more) in
-    grind (auto, lengths, stacks, half)
+row-impl-Line-erase_unprotected-invariant_of-self-2 known = grind (auto, lengths, stacks, orders)
 
 pub row-impl-Line-put_text-put_ascii-requires : needs.row-impl-Line-put_text-put_ascii-requires-goal
 row-impl-Line-put_text-put_ascii-requires known =
@@ -263,7 +260,75 @@ row-impl-Line-put_text-put_ascii-requires known =
     let are = run_ascii _ _ run (grind (auto, lengths)) in
     grind (auto, lengths, are)
 
+
+pub row-impl-Line-erase-invariant_of-self : needs.row-impl-Line-erase-invariant_of-self-goal
+row-impl-Line-erase-invariant_of-self known =
+    let ordered : Ordered 0 known.after-if-eq-2.self.used known.after-if-eq-2.self.marks = elim known.after-if-eq-2.branch [
+      | inl way ↦
+        let old = known.if-not-spread.self in
+        let end = known.min-end.result in
+        let now = known.after-if-eq-2.self.used in
+        let kept = way.cut.ensures.marks known.args.start end old.used in
+        let some_marks : Ordered 0 old.used old.marks = grind (auto) in
+        let are = kept.1 (known.open.ensures.ordered old.used some_marks) in
+        let none = kept.0 known.open.ensures.none in
+        let least : (old.used ≤ now) ⊎ (known.args.start ≤ now) = grind (auto, way) in
+        let gap = ordered_gap known.args.start end 0 old.used now way.borrow-cut.new.marks are none way.if-end-used-then-eq.is least in
+        grind (auto, way, gap)
+      | inr way ↦
+        let old = known.if-not-spread.self in
+        let some_marks : Ordered 0 old.used old.marks = grind (auto) in
+        let more = ordered_up old.used known.borrow-open.new.used known.borrow-open.new.marks (grind (auto)) (known.open.ensures.ordered old.used some_marks) in
+        grind (auto, way, more)
+      ] in
+    grind (auto, stacks, lengths, halves_lent, halves_solid, solid_replicate, no_text, seconds_lent, seconds_spaces, orders, ordered)
+
+
+pub row-impl-Line-mark-invariant_of-self-2 : needs.row-impl-Line-mark-invariant_of-self-2-goal
+row-impl-Line-mark-invariant_of-self-2 known =
+    let half : Halves known.if-sub-lt30.self-clusters 0 known.borrow-spread.new.chars = grind (auto, halves_more) in
+    let marks = known.borrow-spread.new.marks in
+    let used = known.borrow-spread.new.used in
+    let end = known.loop-end.end in
+    let col = known.col.result in
+    let most = known.max-used.result in
+    let some_marks : Ordered 0 used marks = grind (auto) in
+    let high : used ≤ most = grind (auto) in
+    let in_it : col < most = grind (auto) in
+    let before : Ordered 0 (col + 1) (take end marks) = elim known.not-then-end-gt0.branch [
+      | inl way ↦ grind (auto, lengths, way, orders)
+      | inr way ↦
+        let at = way.element-value.value in
+        let first = ordered_before (end - 1) 0 used at marks (grind (auto, way)) some_marks in
+        let count : end - 1 + 1 ≡ end = grind (way.if-end-gt0.is) in
+        ordered_wider 0 0 (at.0 + 1) (col + 1) (take end marks) omega (omega way.if-deref-col.is) (transport (λ i. Ordered 0 (at.0 + 1) (take (count i) marks)) first)
+      ] in
+    let behind : Ordered col most (drop end marks) = ordered_wider col col used most (drop end marks) omega high known.loop-end.invariant.1 in
+    let all : Ordered 0 most (take end marks ++ ((col , known.args.mark) ∷ drop end marks)) =
+      ordered_append 0 col most (take end marks) ((col , known.args.mark) ∷ drop end marks) omega (omega in_it) before (ordered_led col most known.args.mark (drop end marks) in_it behind) in_it in
+    let wider = ordered_up used most marks high some_marks in
+    let ordered : Ordered 0 most known.if-sub-lt30.self-marks = elim known.if-sub-lt30.branch [
+      | inl way ↦ grind (auto, way, all)
+      | inr way ↦ grind (auto, way, wider)
+      ] in
+    grind (auto, lengths, stacks, half, ordered)
+
+
 pub row-impl-Line-put_part-invariant_of-self : needs.row-impl-Line-put_part-invariant_of-self-goal
 row-impl-Line-put_part-invariant_of-self known =
     let second : (known.borrow-open.new.clusters || known.args.part.now.clusters) ≡ false → Seconds known.borrow-deref_mut.new = grind (auto, lengths, seconds_lent) in
-    grind (halves, stacks, second)
+    let some_marks : Ordered 0 known.borrow-open.new.used known.borrow-open.new.marks = grind (auto) in
+    let ordered : Ordered 0 known.borrow-open.new.used known.if-not-is_empty.self-marks = elim known.if-not-is_empty.branch [
+      | inl way ↦
+        let used = known.borrow-open.new.used in
+        let end = known.end.result in
+        let after = way.loop-after.after in
+        let (bound , _ , are , _ , _ , high) = way.loop-at.invariant.2 in
+        let none = none_drop known.args.col end after known.borrow-open.new.marks (grind (auto)) in
+        let behind = ordered_past known.args.col end used (drop after known.borrow-open.new.marks) way.loop-after.invariant.1 none in
+        let front = ordered_up bound end way.loop-at.self-marks high are in
+        let all = ordered_apart 0 end used way.loop-at.self-marks (drop after known.borrow-open.new.marks) omega (grind (auto)) front behind in
+        grind (auto, way, all)
+      | inr way ↦ grind (auto, way, some_marks)
+      ] in
+    grind (halves, stacks, second, ordered)
