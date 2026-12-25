@@ -160,7 +160,7 @@ packed@@if char_width(mark) == 0 => end += len,@@if char_width(ch) == 0 => end +
 # These let in text that isn't whole characters, or count other columns than it takes.
 utf8@@word & 0xc0c0_c0f8 == 0x8080_80f0@@word & 0xc0c0_80f8 == 0x8080_80f0
 utf8@@return (3, width);@@return (4, width);
-utf8@@if ascii == 0 { most } else { 0 }@@if ascii == 0 { 0 } else { 0 }
+utf8@@if ascii == 0 { most } else { 0 }@@if ascii == 0 { most / 2 } else { 0 }
 utf8@@if marks { MAX_MARKS } else { 0 }@@if marks { MAX_MARKS } else { 1 }
 utf8@@(word << 4) & 0x3_f000@@(word << 3) & 0x3_f000
 utf8@@word.wrapping_sub(SPACES)@@word.wrapping_sub(ONES)
