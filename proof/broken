@@ -195,3 +195,4 @@ reflow@@goes_on = row.wrapped;@@goes_on = !row.wrapped;
 reflow@@None => self.screen.pop_front(),@@None => self.screen.pop_back(),
 row@@self.chars[end - 1] == ' ' && !@@self.chars[end - 1] != ' ' && !
 reflow@@self.clusters |= row.clusters;@@self.clusters = row.clusters;
+utf8@@text.push(ch as u8);@@text.push(ch as u8 & 0x3f);

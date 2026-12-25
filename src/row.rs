@@ -536,6 +536,11 @@ impl Line {
     }
 
     fn drop_marks(&mut self, start: usize, end: usize) {
+        // Text comes from left to right, so there is nearly always nothing to drop.
+        match self.marks.last() {
+            Some(&(last, _)) if last >= start => {}
+            _ => return,
+        }
         let mut kept = 0;
         for at in 0..self.marks.len() {
             let (col, mark) = self.marks[at];

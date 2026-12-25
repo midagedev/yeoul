@@ -4,6 +4,7 @@ mod Utf8 {𝓁} ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
 from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_ascii, encode_length
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
 from Rattle.yeoul.crate.proofs.Ends use no_spaces, overlapped, spaces_more
 from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
@@ -38,3 +39,6 @@ utf8-append-loop-rest-preserved known = grind (auto, lengths,
 
 pub utf8-append-returns : needs.utf8-append-returns-goal
 utf8-append-returns known = grind (auto, lengths, equal_copies, join_none, overlapped)
+
+pub utf8-push-returns : needs.utf8-push-returns-goal
+utf8-push-returns known = grind (auto, lengths, encode_ascii {c = known.args.ch}, encode_length known.args.ch)

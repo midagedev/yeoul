@@ -242,8 +242,13 @@ pub(crate) fn checked(text: &[u8]) -> &str {
 }
 
 /// Adds `ch` to the end of `text`.
+#[inline]
 pub(crate) fn push(text: &mut Vec<u8>, ch: char) {
-    text.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes());
+    if ch.is_ascii() {
+        text.push(ch as u8);
+        return;
+    }
+    append(text, ch.encode_utf8(&mut [0; 4]).as_bytes());
 }
 
 #[cfg(test)]
