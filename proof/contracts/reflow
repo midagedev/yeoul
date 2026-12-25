@@ -8,6 +8,7 @@ fn text_len(row: &Line) -> usize
     requires { row.now.spread ≡ true }
     ensures { result ≤ row.now.cols }
     ensures whole { specs.Clear result row.now.chars }
+    ensures text { specs.HasText result row.now }
 
 pub(crate) struct Rows
     ghost small: { (2 ≤ cols) × (cols < 2 ^ 31) },
@@ -19,6 +20,7 @@ fn take(&mut self) -> Option<Line>
     ensures same { self.new.cols ≡ self.old.cols }
     ensures wide { elim result [ None ↦ ⊤ | Some line ↦ line.cols ≡ self.old.cols ] }
     ensures fewer { elim result [ None ↦ ⊤ | Some _ ↦ specs.unwrapped self.new < specs.unwrapped self.old ] }
+    ensures row { elim result [ None ↦ specs.NoRows self.old | Some line ↦ specs.TakesRow line self.old self.new ] }
 
 fn add(&mut self, line: Line, rows: usize)
     requires { (line.cols ≡ self.old.cols) × (1 ≤ rows) × (length self.old.screen ≤ rows) }
@@ -28,12 +30,16 @@ fn add(&mut self, line: Line, rows: usize)
 pub(crate) fn reflow(mut old: Rows, cols: usize, rows: usize, marks: &mut [Mark]) -> Rows
     requires { (2 ≤ cols) × (cols < 2 ^ 31) × (1 ≤ rows) }
     ensures { (result.cols ≡ cols) × (length result.screen ≤ rows) }
+    ensures cells { specs.Rewraps rows old result }
 
 fn add(&mut self, row: &Line, len: usize)
     requires { (row.now.spread ≡ true) × (len ≤ row.now.cols) × specs.Clear len row.now.chars }
     ensures cells {
         (self.new.chars ≡ self.old.chars ++ take len row.now.chars) × (self.new.styles ≡ self.old.styles ++ take len row.now.styles)
     }
+
+fn clear(&mut self)
+    ensures { (self.new.chars ≡ []) × (self.new.styles ≡ []) }
 
 fn move_marks(starts: &[usize], len: usize, cols: usize, first: usize, offsets: &mut [Option<usize>], moved: &mut [Mark])
     requires { 1 ≤ cols }

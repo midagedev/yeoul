@@ -652,3 +652,65 @@ SameTexts _ _ = ⊥
 unfoldable pub Written : (chars : List ℕ) (col : ℕ) (before after : List ℕ) → Type 0
 Written chars col before after = (characters : List ℕ) × AreScalars characters × IsLed characters × (after ≡ before ++ encode_all characters)
     × ((columns characters ≤ col) ⊎ ((columns characters ≤ col + 1) × Half col chars))
+
+-- wrapping all rows again
+
+-- The oldest row goes: the first one of the scrollback, which comes back from it, or else the first one of the screen.
+unfoldable pub TakesRow : Line → (before after : Rows) → Type 0
+TakesRow line before after = (after.cols ≡ before.cols)
+    × (1 ≤ length (kept before.history) → (kept after.history ≡ without_first (kept before.history)) × (after.screen ≡ before.screen)
+      × ComesBack (some line) (row_at (kept before.history) 0))
+    × (kept before.history ≡ [] → (kept after.history ≡ []) × (before.screen ≡ line ∷ after.screen))
+
+-- The same row, but spread out.
+unfoldable pub Opens : (one other : Line) → Type 0
+Opens one other = (other.cols ≡ one.cols) × (other.used ≡ one.used) × (other.wrapped ≡ one.wrapped) × (other.pushed_wide ≡ one.pushed_wide)
+    × (one.spread ≡ true → other ≡ one)
+    × (one.spread ≡ false → (characters : List ℕ) → Fills characters one.text one.cols → HasCells other characters)
+
+-- The first `len` cells of a row are what it has of its line. If the line ends there, only spaces are behind them. If it goes on, they
+-- are all, or all but the one that a wide character didn't fit into.
+unfoldable pub HasText : (len : ℕ) → Line → Type 0
+HasText len line = (len ≤ line.cols) × (line.wrapped ≡ false → Blank len line.used line.chars)
+    × (line.wrapped ≡ true → line.cols ≤ len + cond line.pushed_wide 1 0)
+
+-- These rows go, one after the other, from the oldest one.
+unfoldable pub Gives : List (Line × ℕ) → (before after : Rows) → Type 0
+Gives [] before after = after ≡ before
+Gives ((line , len) ∷ rest) before after = (between : Rows) × (taken : Line)
+    × TakesRow taken before between × Opens taken line × HasText len line × Gives rest between after
+
+-- The lines that rows are parts of. For each row there are its cells and whether the line goes on in the next one. `begun` is what there
+-- is of the first line already, if it goes on from before.
+unfoldable pub lines_of : {A : Type 0} → (goes_on : Bool) (begun : List A) → List (List A × Bool) → List (List A)
+lines_of goes_on begun [] = cond goes_on (begun ∷ []) []
+lines_of goes_on begun ((cells , wrapped) ∷ rest) = cond wrapped (lines_of true (begun ++ cells) rest) ((begun ++ cells) ∷ lines_of false [] rest)
+
+unfoldable pub old_rows : {A : Type 0} → (Line → List A) → List (Line × ℕ) → List (List A × Bool)
+old_rows of [] = []
+old_rows of ((line , len) ∷ rest) = (take len (of line) , line.wrapped) ∷ old_rows of rest
+
+unfoldable pub new_rows : {A : Type 0} → (Line → List A) → List Line → List (List A × Bool)
+new_rows of [] = []
+new_rows of (line ∷ rest) = (take line.used (of line) , line.wrapped) ∷ new_rows of rest
+
+abbrev pub NoRows : Rows → Type 0
+NoRows it = (kept it.history ≡ []) × (it.screen ≡ [])
+
+-- All rows went, and those that came are of the same lines, with the same cells between them, each once and in order.
+unfoldable pub Rewraps : (rows : ℕ) (before after : Rows) → Type 0
+Rewraps rows before after = (taken : List (Line × ℕ)) × (made : List Line) × (start end : Rows)
+    × Gives taken before end × NoRows end × NoRows start × (start.cols ≡ after.cols) × GetsRows rows made start after
+    × (lines_of false [] (new_rows (λ it. it.chars) made) ≡ lines_of false [] (old_rows (λ it. it.chars) taken))
+    × (lines_of false [] (new_rows (λ it. it.styles) made) ≡ lines_of false [] (old_rows (λ it. it.styles) taken))
+
+-- The rows that were made have the lines of those that went, but for the last one if it goes on, of which there is `begun`.
+unfoldable pub UpTo : {A : Type 0} → (Line → List A) → (goes_on : Bool) (begun : List A) → List (Line × ℕ) → List Line → Type 0
+UpTo {A} of goes_on begun taken made = (done : List (List A))
+    × ((rest : List (List A × Bool)) → lines_of false [] (old_rows of taken ++ rest) ≡ done ++ lines_of goes_on begun rest)
+    × ((rest : List (List A × Bool)) → lines_of false [] (new_rows of made ++ rest) ≡ done ++ lines_of false [] rest)
+
+unfoldable pub Rewrapping : (rows : ℕ) (before left after : Rows) (goes_on : Bool) (chars : List ℕ) (styles : List Style) → Type 0
+Rewrapping rows before left after goes_on chars styles = (taken : List (Line × ℕ)) × (made : List Line) × (start : Rows)
+    × Gives taken before left × NoRows start × (start.cols ≡ after.cols) × GetsRows rows made start after
+    × UpTo (λ it. it.chars) goes_on chars taken made × UpTo (λ it. it.styles) goes_on styles taken made

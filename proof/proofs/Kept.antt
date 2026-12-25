@@ -215,6 +215,10 @@ pub no_rows : (list : List Entry) → length list ≡ 0 → list ≡ []
 no_rows [] is = refl
 no_rows (x ∷ list) is = grind_qf
 
+pub no_items : {A : Type 0} (list : List A) → length list ≡ 0 → list ≡ []
+no_items [] is = refl
+no_items (x ∷ list) is = grind_qf
+
 -- What was added for the next row can go again.
 pub kept_cut : (full : List Block) (text cut : List ℕ) (runs cut' : List Run) (rows : List Entry) (gone index at at' : ℕ)
     → Rising (λ row. row.text) 0 rows (length text) → Rising (λ row. row.runs) 0 rows (length runs) → index ≡ length rows

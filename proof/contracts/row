@@ -39,10 +39,12 @@ pub(crate) fn cols(&self) -> usize
 pub(crate) fn spread(&mut self)
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ true) × (self.new.used ≡ self.old.used) × (self.new.clusters ≡ self.old.clusters) }
     ensures nothing { self.old.spread ≡ true → self.new ≡ self.old }
+    ensures row { specs.Opens self.old self.new }
 
 fn spread_out(&mut self)
     requires { self.old.spread ≡ false }
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ true) × (self.new.used ≡ self.old.used) × (self.new.clusters ≡ self.old.clusters) }
+    ensures wrapped { (self.new.wrapped ≡ self.old.wrapped) × (self.new.pushed_wide ≡ self.old.pushed_wide) }
     ensures cells {
         (characters : List ℕ) → specs.Fills characters self.old.text self.old.cols → specs.HasCells self.new characters
     }
@@ -95,6 +97,7 @@ pub(crate) fn text_end(&self) -> usize
 pub(crate) fn content_end(&self) -> usize
     requires { self.now.spread ≡ true }
     ensures { result ≤ self.now.cols }
+    ensures rest { specs.Blank result self.now.used self.now.chars }
 
 fn drop_marks(&mut self, start: usize, end: usize)
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ self.old.spread) × (self.new.used ≡ self.old.used) × (self.new.clusters ≡ self.old.clusters) × (self.new.chars ≡ self.old.chars) }

@@ -10,6 +10,7 @@ pub mod Decoding
 pub mod Fits
 pub mod Ends
 pub mod Fresh
+pub mod Gives
 pub mod Halves
 pub mod Image
 pub mod Inflate
@@ -20,6 +21,7 @@ pub mod Places
 pub mod Points
 pub mod Painting
 pub mod Reflow
+pub mod Rewraps
 pub mod Row
 pub mod Rows
 pub mod Runs

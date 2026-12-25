@@ -189,3 +189,9 @@ grid@@        self.clear_history();@@        self.trim_history();
 packed@@let mut marked = width != char_width(ch);@@let mut marked = width > char_width(ch);
 packed@@marked |= char_width(mark) > 0;@@marked |= char_width(mark) > 1;
 term@@bytes.len().min(cols)@@bytes.len().min(cols + 1)
+
+# These lose rows or cells when all of them are wrapped again.
+reflow@@goes_on = row.wrapped;@@goes_on = !row.wrapped;
+reflow@@None => self.screen.pop_front(),@@None => self.screen.pop_back(),
+row@@self.chars[end - 1] == ' ' && !@@self.chars[end - 1] != ' ' && !
+reflow@@self.clusters |= row.clusters;@@self.clusters = row.clusters;

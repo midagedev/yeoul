@@ -1,0 +1,76 @@
+-- The goals of `reflow.rs` about the cells of all rows.
+from RattleGenerated.Prelude use ThisTarget
+mod Rewraps {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.crate.proofs.Back use kept_length
+from Rattle.yeoul.crate.proofs.Gives use all_read, last_read, reads_line, reads_row
+from Rattle.yeoul.crate.proofs.Kept use no_items
+from Rattle.yeoul.specs use HasText, NoRows, Opens, Rewrapping, Rewraps, TakesRow, kept
+from native.List use drop, length, lengths
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, sym, transport, ◌∙◌, ◌≡◌
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+pub row-impl-Line-spread-returns-clause-row : needs.row-impl-Line-spread-returns-clause-row-goal
+unfolding Opens
+row-impl-Line-spread-returns-clause-row known = grind (auto)
+
+pub reflow-text_len-returns-clause-text : needs.reflow-text_len-returns-clause-text-goal
+unfolding HasText
+reflow-text_len-returns-clause-text known = grind (auto)
+
+pub reflow-impl-Rows-take-returns-clause-row : needs.reflow-impl-Rows-take-returns-clause-row-goal
+unfolding TakesRow
+reflow-impl-Rows-take-returns-clause-row known =
+    let old = known.args.self.old.history in
+    let count = kept_length old (grind (auto)) in
+    let same = known.take_first.ensures.same (grind (auto)) in
+    grind (auto, lengths, count, same, no_items (kept old), no_items known.args.self.old.screen)
+
+pub reflow-reflow-loop-old-preserved : needs.reflow-reflow-loop-old-preserved-goal
+reflow-reflow-loop-old-preserved known =
+    let rows = known.args.rows in
+    let before = known.args.old in
+    let was = known.loop-old in
+    let left = known.borrow-take.new in
+    let row = known.borrow-spread.new in
+    let len = known.text_len-len.result in
+    let line = known.borrow-add.new in
+    let now = known.if-not-goes_on in
+    let takes : TakesRow known.in-Some.field-0 was.old left = grind (auto) in
+    let read : Rewrapping rows before was.old was.new was.goes_on was.line.chars was.line.styles = grind (auto) in
+    let (more , more') = known.add.ensures.cells in
+    let done : Rewrapping rows before left now.new row.wrapped now.line.chars now.line.styles =
+      elim now.branch [
+      | inl way ↦
+        let ended = reads_line rows before was.old left was.new way.borrow-wrap.new was.goes_on was.line.chars line.chars was.line.styles line.styles
+          known.in-Some.field-0 row len takes known.spread.ensures.row known.text_len-len.ensures.text way.if-not-goes_on.is more more'
+          way.wrap-starts.ensures.value.0 way.wrap-starts.ensures.cells read in
+        grind (auto, way, ended)
+      | inr way ↦
+        let goes = reads_row rows before was.old left was.new was.goes_on was.line.chars line.chars was.line.styles line.styles
+          known.in-Some.field-0 row len takes known.spread.ensures.row known.text_len-len.ensures.text way.if-not-goes_on.is more more' read in
+        grind (auto, way, goes)
+      ] in
+    grind (auto, lengths, done)
+
+pub reflow-reflow-returns-clause-cells : needs.reflow-reflow-returns-clause-cells-goal
+reflow-reflow-returns-clause-cells known =
+    let rows = known.args.rows in
+    let before = known.args.old in
+    let left = known.loop-old.old in
+    let new = known.loop-old.new in
+    let line = known.loop-old.line in
+    let none : NoRows left = grind (auto) in
+    let read : Rewrapping rows before left new known.loop-old.goes_on line.chars line.styles = grind (auto) in
+    elim known.if-goes_on.branch [
+    | inl way ↦
+      let last = last_read rows before left new way.borrow-wrap-then-goes_on.new line.chars line.styles none
+        way.wrap-starts-then-goes_on.ensures.value.0 way.wrap-starts-then-goes_on.ensures.cells (grind (way, read)) in
+      grind (auto, way, last)
+    | inr way ↦
+      let all = all_read rows before left new line.chars line.styles none (grind (way, read)) in
+      grind (auto, way, all)
+    ]

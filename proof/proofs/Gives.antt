@@ -1,0 +1,154 @@
+-- Wrapping all rows again keeps their lines and the cells of these.
+mod Gives where
+
+from Prim.Native.Nat use ℕ
+from Rattle.yeoul.crate.proofs.Kept use join_all
+from Rattle.yeoul.specs use Gives, GetsRow, GetsRows, GoOn, HasText, NoRows, Opens, Rewrapping, Rewraps, TakesRow, UpTo, Wraps, lines_of, new_rows, old_rows, own_chars, own_styles
+from Rattle.yeoul.types use cell-Style as Style, reflow-Rows as Rows, row-Line as Line
+from native.List use take
+from std.Bool use Bool, cond, false, true
+from std.List use List, append-nil, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+
+gives_one : (all : List (Line × ℕ)) (taken line : Line) (len : ℕ) (one two three : Rows)
+    → Gives all one two → TakesRow taken two three → Opens taken line → HasText len line → Gives (all ++ ((line , len) ∷ [])) one three
+unfolding Gives
+gives_one [] taken line len one two three is takes opens fits = (three , taken , transport (λ i. TakesRow taken (is i) three) takes , opens , fits , refl)
+gives_one (it ∷ all) taken line len one two three (mid , first , a , b , c , rest) takes opens fits =
+    (mid , first , a , b , c , gives_one all taken line len mid two three rest takes opens fits)
+
+gets_join : (most : ℕ) (a b : List Line) (one two three : Rows) → GetsRows most a one two → GetsRows most b two three → GetsRows most (a ++ b) one three
+unfolding GetsRows
+gets_join most [] b one two three is gets = transport (λ i. GetsRows most b (is i) three) gets
+gets_join most (it ∷ a) b one two three (mid , first , rest) gets = (mid , first , gets_join most a b mid two three rest gets)
+
+mod _ {A : Type 0} (of : Line → List A) where
+  -- The cells of these rows, whatever lines they are of.
+  own : List Line → List A
+  own [] = []
+  own (line ∷ rest) = take line.used (of line) ++ own rest
+
+  old_one : (all : List (Line × ℕ)) (line : Line) (len : ℕ) (rest : List (List A × Bool))
+      → old_rows of (all ++ ((line , len) ∷ [])) ++ rest ≡ old_rows of all ++ ((take len (of line) , line.wrapped) ∷ rest)
+  unfolding old_rows
+  old_one [] line len rest = refl
+  old_one ((it , n) ∷ all) line len rest = ap (λ more. (take n (of it) , it.wrapped) ∷ more) (old_one all line len rest)
+
+  new_join : (a b : List Line) (rest : List (List A × Bool)) → new_rows of (a ++ b) ++ rest ≡ new_rows of a ++ (new_rows of b ++ rest)
+  unfolding new_rows
+  new_join [] b rest = refl
+  new_join (it ∷ a) b rest = ap (λ more. (take it.used (of it) , it.wrapped) ∷ more) (new_join a b rest)
+
+  up_to_none : UpTo of false [] [] []
+  unfolding UpTo old_rows new_rows
+  up_to_none = ([] , (λ rest. refl) , λ rest. refl)
+
+  -- A row after which the line goes on, or one that ends it.
+  up_to_more : (begun next : List A) (goes_on : Bool) (all : List (Line × ℕ)) (made : List Line) (line : Line) (len : ℕ)
+      → line.wrapped ≡ true → next ≡ begun ++ take len (of line) → UpTo of goes_on begun all made → UpTo of true next (all ++ ((line , len) ∷ [])) made
+  unfolding UpTo lines_of
+  up_to_more begun next goes_on all made line len on is (done , old , new) =
+      (done , (λ rest. ap (lines_of false []) (old_one all line len rest) ∙ old ((take len (of line) , line.wrapped) ∷ rest)
+        ∙ (λ i. done ++ cond (on i) (lines_of true (begun ++ take len (of line)) rest) ((begun ++ take len (of line)) ∷ lines_of false [] rest))
+        ∙ (λ i. done ++ lines_of true (sym is i) rest)) , new)
+
+  -- The rows of one line.
+  one_line : (cols : ℕ) (lines : List Line) (last : Line) (goes_on : Bool) (begun : List A) (rest : List (List A × Bool)) → GoOn cols lines → last.wrapped ≡ false
+      → lines_of goes_on begun (new_rows of (lines ++ (last ∷ [])) ++ rest) ≡ (begun ++ own (lines ++ (last ∷ []))) ∷ lines_of false [] rest
+  unfolding GoOn lines_of new_rows own
+  one_line cols [] last goes_on begun rest on ends =
+      (λ i. cond (ends i) (lines_of true (begun ++ take last.used (of last)) rest) ((begun ++ take last.used (of last)) ∷ lines_of false [] rest))
+        ∙ (λ i. (begun ++ sym (append-nil (take last.used (of last))) i) ∷ lines_of false [] rest)
+  one_line cols (it ∷ lines) last goes_on begun rest ((_ , wrapped , _) , on) ends =
+      (λ i. cond (wrapped i) (lines_of true (begun ++ take it.used (of it)) (new_rows of (lines ++ (last ∷ [])) ++ rest))
+          ((begun ++ take it.used (of it)) ∷ lines_of false [] (new_rows of (lines ++ (last ∷ [])) ++ rest)))
+        ∙ one_line cols lines last true (begun ++ take it.used (of it)) rest on ends
+        ∙ (λ i. join_all begun (take it.used (of it)) (own (lines ++ (last ∷ []))) i ∷ lines_of false [] rest)
+
+  -- A line that is done, once its rows are made.
+  made_line : (cols : ℕ) (begun : List A) (all : List (Line × ℕ)) (made lines : List Line) (last : Line) → GoOn cols lines → last.wrapped ≡ false
+      → own (lines ++ (last ∷ [])) ≡ begun → (done : List (List A))
+      → ((rest : List (List A × Bool)) → lines_of false [] (new_rows of made ++ rest) ≡ done ++ lines_of false [] rest)
+      → (rest : List (List A × Bool)) → lines_of false [] (new_rows of (made ++ (lines ++ (last ∷ []))) ++ rest) ≡ (done ++ (begun ∷ [])) ++ lines_of false [] rest
+  made_line cols begun all made lines last on ends has done new rest =
+      ap (lines_of false []) (new_join made (lines ++ (last ∷ [])) rest) ∙ new (new_rows of (lines ++ (last ∷ [])) ++ rest)
+        ∙ ap (λ it. done ++ it) (one_line cols lines last false [] rest on ends) ∙ (λ i. done ++ (has i ∷ lines_of false [] rest))
+        ∙ sym (join_all done (begun ∷ []) (lines_of false [] rest))
+
+  up_to_ended : (cols : ℕ) (begun next : List A) (goes_on : Bool) (all : List (Line × ℕ)) (made lines : List Line) (last line : Line) (len : ℕ)
+      → line.wrapped ≡ false → next ≡ begun ++ take len (of line) → GoOn cols lines → last.wrapped ≡ false → own (lines ++ (last ∷ [])) ≡ next
+      → UpTo of goes_on begun all made → UpTo of false [] (all ++ ((line , len) ∷ [])) (made ++ (lines ++ (last ∷ [])))
+  unfolding UpTo lines_of
+  up_to_ended cols begun next goes_on all made lines last line len off is on ends has (done , old , new) =
+      (done ++ (next ∷ []) , (λ rest. ap (lines_of false []) (old_one all line len rest) ∙ old ((take len (of line) , line.wrapped) ∷ rest)
+        ∙ (λ i. done ++ cond (off i) (lines_of true (begun ++ take len (of line)) rest) ((begun ++ take len (of line)) ∷ lines_of false [] rest))
+        ∙ (λ i. done ++ (sym is i ∷ lines_of false [] rest)) ∙ sym (join_all done (next ∷ []) (lines_of false [] rest)))
+      , made_line cols next all made lines last on ends has done new)
+
+  -- The end, where the last line may still go on.
+  up_to_last : (cols : ℕ) (begun : List A) (all : List (Line × ℕ)) (made lines : List Line) (last : Line)
+      → GoOn cols lines → last.wrapped ≡ false → own (lines ++ (last ∷ [])) ≡ begun → UpTo of true begun all made
+      → lines_of false [] (new_rows of (made ++ (lines ++ (last ∷ [])))) ≡ lines_of false [] (old_rows of all)
+  unfolding UpTo lines_of
+  up_to_last cols begun all made lines last on ends has (done , old , new) =
+      ap (lines_of false []) (sym (append-nil (new_rows of (made ++ (lines ++ (last ∷ [])))))) ∙ made_line cols begun all made lines last on ends has done new []
+        ∙ append-nil (done ++ (begun ∷ [])) ∙ sym (old []) ∙ ap (lines_of false []) (append-nil (old_rows of all))
+
+  up_to_all : (begun : List A) (all : List (Line × ℕ)) (made : List Line) → UpTo of false begun all made
+      → lines_of false [] (new_rows of made) ≡ lines_of false [] (old_rows of all)
+  unfolding UpTo lines_of
+  up_to_all begun all made (done , old , new) =
+      ap (lines_of false []) (sym (append-nil (new_rows of made))) ∙ new [] ∙ sym (old []) ∙ ap (lines_of false []) (append-nil (old_rows of all))
+
+own_is : (list : List Line) → own (λ it. it.chars) list ≡ own_chars list
+unfolding own_chars own
+own_is [] = refl
+own_is (it ∷ list) = ap (λ rest. take it.used it.chars ++ rest) (own_is list)
+
+own_is' : (list : List Line) → own (λ it. it.styles) list ≡ own_styles list
+unfolding own_styles own
+own_is' [] = refl
+own_is' (it ∷ list) = ap (λ rest. take it.used it.styles ++ rest) (own_is' list)
+
+pub starts : (rows : ℕ) (before fresh : Rows) → NoRows fresh → Rewrapping rows before before fresh false [] []
+unfolding Rewrapping Gives GetsRows
+starts rows before fresh none = ([] , [] , fresh , refl , none , refl , refl , up_to_none (λ it. it.chars) , up_to_none (λ it. it.styles))
+
+-- One more row is read, and its line goes on.
+pub reads_row : (rows : ℕ) (before left less after : Rows) (goes_on : Bool) (chars chars' : List ℕ) (styles styles' : List Style) (taken line : Line) (len : ℕ)
+    → TakesRow taken left less → Opens taken line → HasText len line → line.wrapped ≡ true
+    → chars' ≡ chars ++ take len line.chars → styles' ≡ styles ++ take len line.styles
+    → Rewrapping rows before left after goes_on chars styles → Rewrapping rows before less after true chars' styles'
+unfolding Rewrapping
+reads_row rows before left less after goes_on chars chars' styles styles' taken line len takes opens fits on more more' (all , made , start , gives , none , cols , gets , same , same') =
+    (all ++ ((line , len) ∷ []) , made , start , gives_one all taken line len before left less gives takes opens fits , none , cols , gets
+    , up_to_more (λ it. it.chars) chars chars' goes_on all made line len on more same
+    , up_to_more (λ it. it.styles) styles styles' goes_on all made line len on more' same')
+
+-- Or the line ends with it, and is wrapped.
+pub reads_line : (rows : ℕ) (before left less after next : Rows) (goes_on : Bool) (chars chars' : List ℕ) (styles styles' : List Style) (taken line : Line) (len : ℕ)
+    → TakesRow taken left less → Opens taken line → HasText len line → line.wrapped ≡ false
+    → chars' ≡ chars ++ take len line.chars → styles' ≡ styles ++ take len line.styles
+    → next.cols ≡ after.cols → Wraps chars' styles' rows after next
+    → Rewrapping rows before left after goes_on chars styles → Rewrapping rows before less next false [] []
+unfolding Rewrapping
+reads_line rows before left less after next goes_on chars chars' styles styles' taken line len takes opens fits off more more' wide
+  (lines , last , adds , on , _ , ends , _ , has , has') (all , made , start , gives , none , cols , gets , same , same') =
+    (all ++ ((line , len) ∷ []) , made ++ (lines ++ (last ∷ [])) , start , gives_one all taken line len before left less gives takes opens fits , none , cols ∙ sym wide
+    , gets_join rows made (lines ++ (last ∷ [])) start after next gets adds
+    , up_to_ended (λ it. it.chars) after.cols chars chars' goes_on all made lines last line len off more on ends (own_is (lines ++ (last ∷ [])) ∙ has) same
+    , up_to_ended (λ it. it.styles) after.cols styles styles' goes_on all made lines last line len off more' on ends (own_is' (lines ++ (last ∷ [])) ∙ has') same')
+
+pub all_read : (rows : ℕ) (before left after : Rows) (chars : List ℕ) (styles : List Style) → NoRows left
+    → Rewrapping rows before left after false chars styles → Rewraps rows before after
+unfolding Rewrapping Rewraps
+all_read rows before left after chars styles done (all , made , start , gives , none , cols , gets , same , same') =
+    (all , made , start , left , gives , done , none , cols , gets , up_to_all (λ it. it.chars) chars all made same , up_to_all (λ it. it.styles) styles all made same')
+
+pub last_read : (rows : ℕ) (before left after next : Rows) (chars : List ℕ) (styles : List Style) → NoRows left → next.cols ≡ after.cols → Wraps chars styles rows after next
+    → Rewrapping rows before left after true chars styles → Rewraps rows before next
+unfolding Rewrapping Rewraps
+last_read rows before left after next chars styles done wide (lines , last , adds , on , _ , ends , _ , has , has') (all , made , start , gives , none , cols , gets , same , same') =
+    (all , made ++ (lines ++ (last ∷ [])) , start , left , gives , done , none , cols ∙ sym wide , gets_join rows made (lines ++ (last ∷ [])) start after next gets adds
+    , up_to_last (λ it. it.chars) after.cols chars all made lines last on ends (own_is (lines ++ (last ∷ [])) ∙ has) same
+    , up_to_last (λ it. it.styles) after.cols styles all made lines last on ends (own_is' (lines ++ (last ∷ [])) ∙ has') same')

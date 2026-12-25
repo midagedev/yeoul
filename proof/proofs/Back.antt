@@ -95,9 +95,12 @@ pub reads_nothing : (cols : ℕ) (it : History) → kept it ≡ [] → ReadsBack
 unfolding ReadsBack
 reads_nothing cols it is = transport (λ i. AreReadable cols (sym is i)) (reads_none cols)
 
-pub reads_empty : (cols : ℕ) (it : History) → it.full ≡ [] → it.rows ≡ [] → ReadsBack cols it
+pub kept_empty : (it : History) → it.full ≡ [] → it.rows ≡ [] → kept it ≡ []
 unfolding in_blocks stored
-reads_empty cols it full rows = reads_nothing cols it (grind_qf (full, rows, drop_of_length-le (in_blocks it.full ++ stored it.text it.runs 0 0 it.rows) {i = it.gone}))
+kept_empty it full rows = grind_qf (full, rows, drop_of_length-le (in_blocks it.full ++ stored it.text it.runs 0 0 it.rows) {i = it.gone})
+
+pub reads_empty : (cols : ℕ) (it : History) → it.full ≡ [] → it.rows ≡ [] → ReadsBack cols it
+reads_empty cols it full rows = reads_nothing cols it (kept_empty it full rows)
 
 -- Other styles change no text.
 pub reads_same : (cols : ℕ) (old new : History) → SameTexts old.full new.full → new.text ≡ old.text → new.rows ≡ old.rows → new.gone ≡ old.gone

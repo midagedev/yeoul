@@ -28,6 +28,7 @@ from Rattle.yeoul.specs use
     SameStyle,
     Seconds,
     ReadsBack,
+    Rewrapping,
     SameTexts,
     Stacked,
     Written,
@@ -245,7 +246,7 @@ row-impl-Line-text_end = record {
 
 abbrev pub row-impl-Line-content_end {𝓁} : row-impl-Line-content_end-given {𝓁, _}
 row-impl-Line-content_end = record {
-  loop-end = λ now. now.end ≤ now.self.now.used;
+  loop-end = λ now. (now.end ≤ now.self.now.used) × Blank now.end now.self.now.used now.self.now.chars;
   loop-end-measure = λ now. now.end;
 }
 
@@ -359,7 +360,8 @@ reflow-wrap = record {
 
 abbrev pub reflow-reflow {𝓁} : reflow-reflow-given {𝓁, _}
 reflow-reflow = record {
-  loop-old = λ now. (length now.moved ≡ length now.args.marks.old) × (now.new.cols ≡ now.cols) × (length now.new.screen ≤ now.rows) × (Tight now.new.history × ReadsBack now.new.cols now.new.history) × (Tight now.old.history × ReadsBack now.old.cols now.old.history);
+  loop-old = λ now. (length now.moved ≡ length now.args.marks.old) × (now.new.cols ≡ now.cols) × (length now.new.screen ≤ now.rows) × (Tight now.new.history × ReadsBack now.new.cols now.new.history) × (Tight now.old.history × ReadsBack now.old.cols now.old.history)
+      × Rewrapping now.rows now.args.old now.old now.new now.goes_on now.line.chars now.line.styles × (now.goes_on ≡ false → (now.line.chars ≡ []) × (now.line.styles ≡ []));
   loop-old-measure = λ now. unwrapped now.old;
   loop-mark = λ now. ⊤;
 }
