@@ -179,7 +179,7 @@ void main() {
     expect(take(), '가!');
   });
 
-  // What Flutter tells on iOS 26.2 when the keys of its Korean keyboard are pressed: see tools/ios.
+  // What Flutter tells on iOS 26.2 when the keys of its Korean keyboard are pressed: see tool/ios.
   testWidgets('Korean on iOS, as recorded', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     try {

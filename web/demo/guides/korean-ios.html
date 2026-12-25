@@ -27,7 +27,7 @@
 <img src="https://raw.githubusercontent.com/midagedev/yeoul/media/ios-flutter.webp" alt="Before, on the left: ㅂㅅ twice in place of 값, and empty lines. After, on the right: 값, 하나, 하, ㄱ다, 한 글, 안녕하세요, each on its line" loading="lazy" width="1200" height="479">
 <p>A log of all that iOS tells Flutter had the reason. To turn <code>ㄱ</code> into <code>가</code>, iOS deletes it <b>together with the character before it</b> and types both again. yeoul saw an empty field in the middle of that and reset it, which ended the composition each time.
   Enter came twice, as an action and as text, and so did each line.</p>
-<p>Now a field that got shorter isn't believed for 40 milliseconds, and the last syllable is held until the next key. The fix is in the repository, and not yet in 0.1.1 on pub.dev.</p>
+<p>Now a field that got shorter isn't believed for 40 milliseconds, and the last syllable is held until the next key. That is in 0.1.2 on pub.dev.</p>
 
 <h2>After the fixes</h2>
 <ol>
@@ -37,7 +37,7 @@
   <li>The published page was opened again and got the same keys. That is the right half of the first picture.</li>
 </ol>
 <pre>node web/tools/ios/run.mjs 26.2        # Safari
-bash flutter/tools/ios/run.sh 26.2     # Flutter</pre>
+bash flutter/tool/ios/run.sh 26.2     # Flutter</pre>
 
 <h2>What was checked on each platform</h2>
 <table>

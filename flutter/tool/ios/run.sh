@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Korean keyboard of iOS in the Flutter view: bash flutter/tools/ios/run.sh [RUNTIME, such as 26.2]. It wants Xcode, xcodegen, flutter and
+# The Korean keyboard of iOS in the Flutter view: bash flutter/tool/ios/run.sh [RUNTIME, such as 26.2]. It wants Xcode, xcodegen, flutter and
 # Rust's targets aarch64-apple-ios-sim and x86_64-apple-ios. PICTURE=FILE keeps what the screen showed. It works on a copy of what git has or would add, in a simulator of its own, and deletes both.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -15,9 +15,9 @@ xcrun simctl spawn "$device" defaults write -g AppleKeyboards -array 'ko_KR@sw=K
 xcrun simctl shutdown "$device"
 cd "$work/yeoul/flutter/example"
 flutter create --platforms ios --org dev.yeoul --project-name yeoul_example . > /dev/null
-cp "$root/flutter/tools/ios/main.dart" lib/main.dart
+cp "$root/flutter/tool/ios/main.dart" lib/main.dart
 flutter build ios --simulator --debug --dart-define="RESULT=$work/result" | tail -1
-cp "$root"/web/tools/ios/{project.yml,Host.swift} "$work/keys/" && cp "$root/flutter/tools/ios/Keys.swift" "$work/keys/Tests/"
+cp "$root"/web/tools/ios/{project.yml,Host.swift} "$work/keys/" && cp "$root/flutter/tool/ios/Keys.swift" "$work/keys/Tests/"
 xcrun simctl boot "$device" && xcrun simctl bootstatus "$device" > /dev/null
 xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
 cd "$work/keys" && xcodegen -q

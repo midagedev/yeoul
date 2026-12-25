@@ -28,7 +28,7 @@
 <img src="https://raw.githubusercontent.com/midagedev/yeoul/media/ios-flutter.webp" alt="왼쪽은 고치기 전. 값 대신 ㅂㅅ이 두 번 찍히고 빈 줄이 섞인다. 오른쪽은 고친 뒤. 값, 하나, 하, ㄱ다, 한 글, 안녕하세요가 한 줄씩 있다" loading="lazy" width="1200" height="479">
 <p>iOS가 Flutter에 알려 주는 것을 모두 적어 보니 이유가 나왔습니다. <code>ㄱ</code>을 <code>가</code>로 바꿀 때 iOS는 <b>앞 글자까지 지웠다가</b> 둘을 다시 넣습니다.
   여울은 그 중간에 “칸이 비었다”고 보고 입력 칸을 초기화했고, 그때마다 조합이 끊겼습니다. Enter는 동작으로 한 번, 글자로 또 한 번 와서 줄도 두 번 들어갔습니다.</p>
-<p>지금은 줄어든 값을 바로 믿지 않고 40밀리초를 기다립니다. 마지막 글자는 다음 키가 올 때까지 보내지 않습니다. 고친 코드는 저장소에 있고, pub.dev의 0.1.1에는 아직 없습니다.</p>
+<p>지금은 줄어든 값을 바로 믿지 않고 40밀리초를 기다립니다. 마지막 글자는 다음 키가 올 때까지 보내지 않습니다. pub.dev의 0.1.2부터 들어 있습니다.</p>
 
 <h2>고친 다음에 한 일</h2>
 <ol>
@@ -38,7 +38,7 @@
   <li>게시된 시험장을 다시 열어 같은 키를 눌렀습니다. 위 그림의 오른쪽이 그 화면입니다.</li>
 </ol>
 <pre>node web/tools/ios/run.mjs 26.2        # Safari
-bash flutter/tools/ios/run.sh 26.2     # Flutter</pre>
+bash flutter/tool/ios/run.sh 26.2     # Flutter</pre>
 
 <h2>플랫폼마다 확인한 것</h2>
 <table>

@@ -13,7 +13,7 @@ system's. “Tests” play events or calls that were recorded or written down. T
 | Swift: macOS | `swift test` | each push that touches it | passes |
 | Swift: iOS | tests of the engine in the simulator | each push that touches it | pass; there is no view for iOS |
 | Flutter: Linux, macOS | `flutter test` | Linux on each push that touches it, macOS by hand | passes |
-| Flutter: iOS 26.2 and 18.6 | pressed, in the simulator: `flutter/tools/ios` | by hand | passes since 0.1.2 |
+| Flutter: iOS 26.2 and 18.6 | pressed, in the simulator: `flutter/tool/ios` | by hand | passes since 0.1.2 |
 | Flutter: Android | an app is built, not run | each push that touches it | builds |
 | Android: 14 | tests in the emulator | each push that touches it | pass |
 | Go: Linux, Windows, macOS | `go test` | each push that touches it | passes |
@@ -50,7 +50,7 @@ The story with pictures: [English](https://yeoul.midagedev.com/korean-ios.html),
 ```sh
 cd web && npm ci && tools/build-wasm.sh out/yeoul.wasm && node tools/build.mjs
 node tools/ios/run.mjs 26.2              # Safari. ONLY=Backspace EVENTS=1 for one case with its events, PICTURES=DIR for the screens
-bash ../flutter/tools/ios/run.sh 26.2    # Flutter
+bash ../flutter/tool/ios/run.sh 26.2    # Flutter
 gh workflow run input-methods.yml        # Linux
 ```
 
