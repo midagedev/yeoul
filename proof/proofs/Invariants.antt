@@ -276,8 +276,9 @@ row-put_wide = record {
 
 abbrev pub row-impl-Line-mark {𝓁} : row-impl-Line-mark-given {𝓁, _}
 row-impl-Line-mark = record {
-  loop-first = λ now. (now.first ≤ now.end) × (now.end ≤ length now.self.old.marks);
-  loop-end = λ now. (now.end ≤ length now.self.old.marks) × Ordered now.col now.self.old.used (drop now.end now.self.old.marks);
+  loop-first = λ now. (now.first ≤ now.end) × (now.end ≤ length now.self.old.marks)
+      × (now.end - now.first ≤ length (marks_at now.col (drop now.first now.self.old.marks)));
+  loop-end = λ now. (now.end ≤ length now.self.old.marks) × Ordered (now.col + 1) now.self.old.used (drop now.end now.self.old.marks);
   loop-end-measure = λ now. now.end;
   loop-first-measure = λ now. now.first;
 }

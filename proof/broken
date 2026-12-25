@@ -213,3 +213,6 @@ reflow@@&& *col < end@@&& *col <= end
 row@@        self.styles.clear();@@
 row@@run.end().min(self.cols).max(start)@@run.end().min(self.cols - 1).max(start)
 cell@@u64::from(bg) << 32 | u64::from(fg)@@u64::from(fg) << 32 | u64::from(bg)
+row@@self.marks.insert(end, (col, mark));@@self.marks.insert(first, (col, mark));
+row@@self.marks[end - 1].0 > col@@self.marks[end - 1].0 >= col
+row@@self.marks[first - 1].0 == col@@self.marks[first - 1].0 <= col

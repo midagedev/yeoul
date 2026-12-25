@@ -542,6 +542,11 @@ unfoldable pub marks_at : (col : ℕ) → List (ℕ × ℕ) → List ℕ
 marks_at col [] = []
 marks_at col ((at , mark) ∷ rest) = cond (eqb at col) (mark ∷ marks_at col rest) (marks_at col rest)
 
+-- A mark more on one column, behind those that are there, unless there are `most` already.
+abbrev pub GetsMark : (most col mark : ℕ) → (before after : List (ℕ × ℕ)) → Type 0
+GetsMark most col mark before after = ((at : ℕ) → (at ≡ col → ⊥) → marks_at at after ≡ marks_at at before)
+    × ((marks_at col after ≡ marks_at col before ++ (mark ∷ [])) ⊎ ((marks_at col after ≡ marks_at col before) × (most ≤ length (marks_at col before))))
+
 -- For each of `count` columns from `start` on, the marks on it.
 unfoldable pub marks_over : (start count : ℕ) → List (ℕ × ℕ) → List (List ℕ)
 marks_over start zero list = []

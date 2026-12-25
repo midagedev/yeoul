@@ -4,14 +4,14 @@ mod Marks {𝓁} ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.yeoul.crate.proofs.Placed use at_append, at_moved, at_none, at_nothing, at_passed, eqb_same, over_same, over_split, over_take
+from Rattle.yeoul.crate.proofs.Placed use at_append, at_led, at_moved, at_none, at_nothing, at_part, at_passed, drop_led, eqb_same, gets_mark, over_same, over_split, over_take
 from Rattle.yeoul.crate.proofs.Orders use
     drops_one, ends_before, inside_of, keeps_one, left_done, left_next, orders, ordered_at, ordered_before, ordered_from, ordered_past, ordered_push,
     ordered_first, ordered_gap, ordered_wider, right_done, right_next, without_all, without_less, without_none
 from Rattle.yeoul.crate.proofs.Stacks use stacks
-from Rattle.yeoul.specs use NoneOn, Ordered, cell_marks, left_by, marks_at, marks_over, right_by, without
+from Rattle.yeoul.specs use GetsMark, Half, NoneOn, Ordered, cell_marks, left_by, marks_at, marks_over, right_by, without
 from native.Bool use eqb, leb, ltb
-from native.List use drop, drop_of_length-le, get_elem?, length, lengths, take, take_of_length-le
+from native.List use drop, drop_of_length-le, get_elem?, length, lengths, take, take-append-drop, take_of_length-le
 from std.Bool use cond, false, ◌&&◌
 from std.List use List, append-nil, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
@@ -190,7 +190,7 @@ pub row-impl-Line-mark-loop-end-preserved : needs.row-impl-Line-mark-loop-end-pr
 row-impl-Line-mark-loop-end-preserved known =
     let marks = known.borrow-spread.new.marks in
     let from = ordered_from known.end.result 0 known.borrow-spread.new.used known.element-value.value marks (grind (auto, lengths)) (grind (auto)) in
-    (grind (auto, lengths) , grind (auto, ordered_wider known.element-value.value.0 known.col.result known.borrow-spread.new.used known.borrow-spread.new.used _ (omega known.if-deref-col.is) omega from))
+    (grind (auto, lengths) , grind (auto, ordered_wider known.element-value.value.0 (known.col.result + 1) known.borrow-spread.new.used known.borrow-spread.new.used _ (omega known.if-deref-col.is) omega from))
 
 -- ---- reflow
 
@@ -309,3 +309,35 @@ reflow-impl-Joined-add-loop-col-init known =
     let are : Ordered 0 (length old.chars) old.marks = grind (auto) in
     (grind (auto, stacks) , (start , 0 , grind (auto, is, are) , grind (auto) , omega , omega) , (λ col low. refl)
       , λ col low. grind (at_none (start + col) 0 (length old.chars) old.marks are (inr (omega is)), auto))
+
+pub row-impl-Line-mark-loop-first-preserved : needs.row-impl-Line-mark-loop-first-preserved-goal
+row-impl-Line-mark-loop-first-preserved known =
+    let marks = known.borrow-spread.new.marks in
+    let first = known.loop-first.first in
+    let col = known.col.result in
+    let it = known.element-value.value in
+    let count : first - 1 + 1 ≡ first = grind (known.if-first-gt0.is) in
+    let is : drop (first - 1) marks ≡ it ∷ drop first marks =
+      drop_led (first - 1) it marks (grind (auto)) ∙ ap (λ n. it ∷ drop n marks) count in
+    let same : it.0 ≡ col = known.if-deref-col-then-first-gt0.is in
+    let more : marks_at col (drop (first - 1) marks) ≡ it.1 ∷ marks_at col (drop first marks) =
+      ap (marks_at col) is ∙ (λ i. marks_at col ((same i , it.1) ∷ drop first marks)) ∙ at_led col it.1 (drop first marks) in
+    grind (auto, lengths, more)
+
+pub row-impl-Line-mark-returns-clause-behind : needs.row-impl-Line-mark-returns-clause-behind-goal
+row-impl-Line-mark-returns-clause-behind known spread =
+    let old = known.args.self.old.marks in
+    let marks = known.borrow-spread.new.marks in
+    let end = known.loop-end.end in
+    let cell = known.col.result in
+    let was : marks ≡ old = grind (auto) in
+    let place : (cell ≡ known.args.col) ⊎ ((cell + 1 ≡ known.args.col) × Half known.args.col known.args.self.old.chars) = grind (auto) in
+    let gets : GetsMark 30 cell known.args.mark old known.if-sub-lt30.self-marks = elim known.if-sub-lt30.branch [
+      | inl way ↦ gets_mark 30 cell known.args.mark known.borrow-spread.new.used (take end marks) (drop end marks) old known.if-sub-lt30.self-marks known.loop-end.invariant.1
+          (sym was ∙ sym (take-append-drop end marks)) (way.self-marks-is ∙ way.insert.ensures.value)
+      | inr way ↦
+        let same : known.if-sub-lt30.self-marks ≡ old = way.self-marks-is ∙ was in
+        let some_of = at_part cell known.loop-first.first marks in
+        ((λ at other. ap (marks_at at) same) , inr (ap (marks_at cell) same , grind (way.if-sub-lt30.is, known.loop-first.invariant.2, some_of, was)))
+      ] in
+    (cell , place , grind (auto, gets))

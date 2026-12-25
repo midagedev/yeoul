@@ -303,7 +303,7 @@ row-impl-Line-mark-invariant_of-self-2 known =
         let count : end - 1 + 1 ≡ end = grind (way.if-end-gt0.is) in
         ordered_wider 0 0 (at.0 + 1) (col + 1) (take end marks) omega (omega way.if-deref-col.is) (transport (λ i. Ordered 0 (at.0 + 1) (take (count i) marks)) first)
       ] in
-    let behind : Ordered col most (drop end marks) = ordered_wider col col used most (drop end marks) omega high known.loop-end.invariant.1 in
+    let behind : Ordered col most (drop end marks) = ordered_wider (col + 1) col used most (drop end marks) omega high known.loop-end.invariant.1 in
     let all : Ordered 0 most (take end marks ++ ((col , known.args.mark) ∷ drop end marks)) =
       ordered_append 0 col most (take end marks) ((col , known.args.mark) ∷ drop end marks) omega (omega in_it) before (ordered_led col most known.args.mark (drop end marks) in_it behind) in_it in
     let wider = ordered_up used most marks high some_marks in

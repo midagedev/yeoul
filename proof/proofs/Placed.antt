@@ -3,9 +3,10 @@ mod Placed where
 
 from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
-from Rattle.yeoul.specs use Ordered, marks_at, marks_over
+from Rattle.yeoul.specs use GetsMark, Ordered, marks_at, marks_over
 from native.Bool use eqb
-from native.List use take
+from std.Option use some
+from native.List use drop, get_elem?, length, lengths, take, take-append-drop
 from std.Bool use Bool, cond, false, true
 from std.List use List, append-nil, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
@@ -99,3 +100,41 @@ over_next start end line less =
     let none : start ≡ 0 + start = omega in
     let all : start + (end - start) ≡ end = omega less in
     (λ i. marks_over 0 start line ++ marks_over (none i) (end - start) line) ∙ sym (over_split 0 start (end - start) line) ∙ ap (λ n. marks_over 0 n line) all
+
+-- The mark is put behind the last one of its column, and those of later columns come after it.
+pub gets_mark : (most col mark limit : ℕ) (front rest old new : List (ℕ × ℕ)) → Ordered (col + 1) limit rest
+    → old ≡ front ++ rest → new ≡ front ++ ((col , mark) ∷ rest) → GetsMark most col mark old new
+unfolding marks_at
+gets_mark most col mark limit front rest old new are was is =
+    let none : marks_at col rest ≡ [] = at_none col (col + 1) limit rest are (inl omega) in
+    let here : eqb col col ≡ true = grind in
+    ( (λ at other.
+        let not_here : eqb col at ≡ false = grind (other) in
+        ap (marks_at at) is ∙ at_append at front ((col , mark) ∷ rest) ∙ (λ i. marks_at at front ++ cond (not_here i) (mark ∷ marks_at at rest) (marks_at at rest))
+          ∙ sym (at_append at front rest) ∙ ap (marks_at at) (sym was))
+    , inl (ap (marks_at col) is ∙ at_append col front ((col , mark) ∷ rest) ∙ (λ i. marks_at col front ++ cond (here i) (mark ∷ none i) (none i))
+        ∙ (λ i. sym (append-nil (marks_at col front)) i ++ (mark ∷ [])) ∙ (λ i. (marks_at col front ++ sym none i) ++ (mark ∷ []))
+        ∙ (λ i. sym (at_append col front rest) i ++ (mark ∷ [])) ∙ (λ i. marks_at col (sym was i) ++ (mark ∷ []))))
+
+-- One more of a column's marks, from behind.
+pub at_led : (col mark : ℕ) (rest : List (ℕ × ℕ)) → marks_at col ((col , mark) ∷ rest) ≡ mark ∷ marks_at col rest
+unfolding marks_at
+at_led col mark rest =
+    let here : eqb col col ≡ true = grind in
+    λ i. cond (here i) (mark ∷ marks_at col rest) (marks_at col rest)
+
+pub at_part : (col n : ℕ) (list : List (ℕ × ℕ)) → length (marks_at col (drop n list)) ≤ length (marks_at col list)
+at_part col n list =
+    let whole : marks_at col list ≡ marks_at col (take n list) ++ marks_at col (drop n list) =
+      ap (marks_at col) (sym (take-append-drop n list)) ∙ at_append col (take n list) (drop n list) in
+    grind (whole, lengths)
+
+pub drop_led : (n : ℕ) (it : ℕ × ℕ) (list : List (ℕ × ℕ)) → get_elem? list n ≡ some it → drop n list ≡ it ∷ drop (n + 1) list
+drop_led n it [] is = grind_qf (is)
+drop_led zero it (x ∷ list) is =
+    let one : 1 ≡ 0 + 1 = omega in
+    let same : x ≡ it = grind_qf (is) in
+    (λ i. same i ∷ list) ∙ ap (λ m. it ∷ drop m (x ∷ list)) one
+drop_led (suc n) it (x ∷ list) is =
+    let more : suc (n + 1) ≡ suc n + 1 = omega in
+    drop_led n it list is ∙ ap (λ m. it ∷ drop m (x ∷ list)) more

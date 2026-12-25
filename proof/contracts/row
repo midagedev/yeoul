@@ -193,6 +193,10 @@ pub(crate) fn mark(&mut self, col: usize, mark: char)
     ensures { (self.new.cols ≡ self.old.cols) × (self.old.spread ≡ true → self.new.spread ≡ true) }
     ensures clusters { (self.old.clusters ≡ true → self.new.clusters ≡ true) × (specs.width mark ≡ 0 → self.new.clusters ≡ self.old.clusters) }
     ensures most { (limit : ℕ) → self.old.used ≤ limit → col < limit → self.new.used ≤ limit }
+    ensures behind {
+        self.old.spread ≡ true → (cell : ℕ) × ((cell ≡ col) ⊎ ((cell + 1 ≡ col) × specs.Half col self.old.chars))
+            × specs.GetsMark 30 cell mark self.old.marks self.new.marks
+    }
 
 pub(crate) fn widen(&mut self, col: usize)
     requires { col + 2 ≤ self.old.cols }
