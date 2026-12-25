@@ -3,14 +3,15 @@ mod Points where
 
 from Prim.Native.Nat use bit_and, bit_or, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Text.Utf8 use IsScalar, encode
-from Rattle.yeoul.crate.proofs.Runs use each, each_is, one_run, printable_run, run_more
-from Rattle.yeoul.specs use Fitted, IsRun, Printable, Starts, from_table, width
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_length
+from Rattle.yeoul.crate.proofs.Runs use each, each_is, one_run, printable_run, run_more, run_text, text_and_mark, text_and_run
+from Rattle.yeoul.specs use Fitted, IsRun, Measured, Printable, RowText, Starts, from_table, width
 from Rattle.yeoul.types use width-WIDTHS
 from native.Bits use bit_and-div-two-pow, bit_and-le_right, bit_and-mod-two-pow, bit_and-two-pow-sub-one, bit_and-zero, mul-two-pow-bit_or, two-pow-pos
 from native.Bool use eqb, leb
-from native.List use drop, drop-drop, get_or, length, length-drop, length-take, length-take_of_le, lengths, replicate, take, take-add, take-take, take_left
+from native.List use drop, drop-drop, get_or, length, length-append, length-drop, length-take, length-take_of_le, lengths, replicate, take, take-add, take-take, take_left
 from native.Nat use div-div-eq-div-mul, div-one, min-eq_left, mod-add-div, mul-div_left, mul-mod_left, pow-add, zero-div
-from std.Bool use Bool, cond, true, ◌&&◌
+from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
@@ -251,40 +252,92 @@ width_table c least less = grind
 taken : (bytes : List ℕ) (m n : ℕ) → take (m + n) bytes ≡ take m bytes ++ take n (drop m bytes)
 taken bytes m n = take-add m n bytes
 
-pub fits_more : (bytes rest rest' : List ℕ) (room left len cols left' : ℕ) → Fitted bytes rest room left → len ≤ length rest → cols ≤ left
-    → IsRun (take len rest) cols → rest' ≡ drop len rest → left' ≡ left - cols → Fitted bytes rest' room left'
-fits_more bytes rest rest' room left len cols left' (shorter , less , is , run) in_it enough more is' left_is =
+its_bytes : (text : List ℕ) (c len : ℕ) → Starts text c len → encode c ≡ take len text
+its_bytes text c len (long , is) = sym (take_left (encode c) (drop len text)) ∙ (λ i. take (sym long i) (sym is i))
+
+starts_within : (text : List ℕ) (c len : ℕ) → Starts text c len → len ≤ length text
+starts_within text c len (long , is) = omega (long, ap length is ∙ length-append (encode c) (drop len text))
+
+pub character_run : (text : List ℕ) (c len : ℕ) → IsScalar c → 1 ≤ width c → Starts text c len → IsRun (take len text) (width c)
+character_run text c len scalar least at = transport (λ i. IsRun (its_bytes text c len at i) (width c)) (one_run c scalar least)
+
+pub fits_more : (marks : Bool) (bytes rest rest' : List ℕ) (room left len cols left' : ℕ) → Fitted marks bytes rest room left → len ≤ length rest → cols ≤ left
+    → IsRun (take len rest) cols → rest' ≡ drop len rest → left' ≡ left - cols → Fitted marks bytes rest' room left'
+fits_more marks bytes rest rest' room left len cols left' (shorter , less , is , text , run) in_it enough more is' left_is =
     let before = length bytes - length rest in
     let long : length rest' ≡ length rest - len = ap length is' ∙ length-drop len rest in
     let behind : before + len ≡ length bytes - length rest' = omega (long, in_it, shorter) in
     let sum : (room - left) + cols ≡ room - left' = omega (left_is, enough, less) in
-    let text : take before bytes ++ take len rest ≡ take (length bytes - length rest') bytes =
+    let all : take before bytes ++ take len rest ≡ take (length bytes - length rest') bytes =
       (λ i. take before bytes ++ take len (is i)) ∙ sym (taken bytes before len) ∙ ap (λ n. take n bytes) behind in
     (omega (long, shorter) , omega (left_is, less)
     , is' ∙ ap (drop len) is ∙ drop-drop len before bytes ∙ ap (λ n. drop n bytes) behind
-    , transport (λ i. IsRun (text i) (sum i)) (run_more (take before bytes) (take len rest) (room - left) cols run more))
+    , transport (λ i. RowText (all i) (sum i)) (text_and_run (take before bytes) (take len rest) (room - left) cols text more)
+    , λ none. transport (λ i. IsRun (all i) (sum i)) (run_more (take before bytes) (take len rest) (room - left) cols (run none) more))
 
-pub character_run : (text : List ℕ) (c len : ℕ) → IsScalar c → 1 ≤ width c → Starts text c len → IsRun (take len text) (width c)
-character_run text c len scalar least (long , is) =
-    let taken_is : encode c ≡ take len text = sym (take_left (encode c) (drop len text)) ∙ (λ i. take (sym long i) (sym is i)) in
-    transport (λ i. IsRun (taken_is i) (width c)) (one_run c scalar least)
+fits_mark : (marks : Bool) (bytes rest rest' : List ℕ) (room left len c : ℕ) → Fitted marks bytes rest room left → IsScalar c → Starts rest c len → width c ≡ 0
+    → 1 ≤ room - left → (marks ≡ false → ⊥) → rest' ≡ drop len rest → Fitted marks bytes rest' room left
+fits_mark marks bytes rest rest' room left len c (shorter , less , is , text , run) scalar starts none some free is' =
+    let before = length bytes - length rest in
+    let in_it : len ≤ length rest = starts_within rest c len starts in
+    let long : length rest' ≡ length rest - len = ap length is' ∙ length-drop len rest in
+    let behind : before + len ≡ length bytes - length rest' = omega (long, in_it, shorter) in
+    let mark : encode c ≡ take len rest = its_bytes rest c len starts in
+    let all : take before bytes ++ encode c ≡ take (length bytes - length rest') bytes =
+      (λ i. take before bytes ++ mark i) ∙ (λ i. take before bytes ++ take len (is i)) ∙ sym (taken bytes before len) ∙ ap (λ n. take n bytes) behind in
+    (omega (long, shorter) , less
+    , is' ∙ ap (drop len) is ∙ drop-drop len before bytes ∙ ap (λ n. drop n bytes) behind
+    , transport (λ i. RowText (all i) (room - left)) (text_and_mark (take before bytes) c (room - left) text some scalar none)
+    , λ no. absurd (free no))
 
-not_surrogate : (point cols : ℕ) → point < 65536 → cols ≡ from_table point → 1 ≤ cols → IsScalar point
+-- Something that takes a column has a byte too.
+pub measured_some : (text : List ℕ) (size cols : ℕ) → Measured text size cols → 1 ≤ cols → 1 ≤ size
+unfolding Measured
+measured_some text size cols (inl (none , nothing)) least = omega (nothing, least)
+measured_some text size cols (inr (c , scalar , starts , is)) least = omega (starts.0, (encode_length c).0)
+
+pub measured_within : (text : List ℕ) (size cols : ℕ) → Measured text size cols → size ≤ length text
+unfolding Measured
+measured_within text size cols (inl (none , nothing)) = omega (none)
+measured_within text size cols (inr (c , scalar , starts , is)) = starts_within text c size starts
+
+-- What `measure` found is taken.
+pub fits_measured : (marks : Bool) (bytes rest rest' : List ℕ) (room left size cols left' : ℕ) → Fitted marks bytes rest room left → Measured rest size cols
+    → cols ≤ left → (1 ≤ cols) ⊎ ((1 ≤ size) × (cols ≡ 0) × (1 ≤ room - left) × (marks ≡ false → ⊥)) → rest' ≡ drop size rest → left' ≡ left - cols
+    → Fitted marks bytes rest' room left'
+unfolding Measured
+fits_measured marks bytes rest rest' room left size cols left' fits (inl (none , nothing)) enough some is' left_is = absurd (elim some [
+    | inl least ↦ omega (least, nothing)
+    | inr mark ↦ omega (mark.0, none)
+    ])
+fits_measured marks bytes rest rest' room left size cols left' fits (inr (c , scalar , starts , is)) enough (inl least) is' left_is =
+    fits_more marks bytes rest rest' room left size cols left' fits (starts_within rest c size starts) enough
+      (transport (λ i. IsRun (take size rest) (sym is i)) (character_run rest c size scalar (omega (least, is)) starts)) is' left_is
+fits_measured marks bytes rest rest' room left size cols left' fits (inr (c , scalar , starts , is)) enough (inr (some , none , base , free)) is' left_is =
+    let same : left ≡ left' = omega (left_is, none) in
+    transport (λ i. Fitted marks bytes rest' room (same i)) (fits_mark marks bytes rest rest' room left size c fits scalar starts (sym is ∙ none) base free is')
+
+not_surrogate : (point cols : ℕ) → point < 65536 → cols ≡ from_table point → (1 ≤ cols) ⊎ (55296 ≤ point → point < 57344 → ⊥) → IsScalar point
 not_surrogate point cols small from some = go (cases point)
   where
     cases : (p : ℕ) → (p < 55296) ⊎ ((55296 ≤ p × p < 57344) ⊎ (57344 ≤ p))
     cases p = grind
     go : (point < 55296) ⊎ ((55296 ≤ point × point < 57344) ⊎ (57344 ≤ point)) → IsScalar point
     go (inl low) = inl low
-    go (inr (inl (least , most))) = absurd (omega (table_surrogate point least most, from, some))
+    go (inr (inl (least , most))) = absurd (elim some [
+      | inl one ↦ omega (table_surrogate point least most, from, one)
+      | inr outside ↦ outside least most
+      ])
     go (inr (inr high)) = inr (high , omega (small))
 
 -- Three bytes, as `fit_any` reads them from eight.
-pub three_run : (a b c r word cols : ℕ) (rest : List ℕ) → a < 256 → b < 256 → c < 256 → word ≡ a + 256 * (b + 256 * (c + 256 * r))
+pub three_is : (a b c r word cols : ℕ) (rest : List ℕ) → a < 256 → b < 256 → c < 256 → word ≡ a + 256 * (b + 256 * (c + 256 * r))
     → bit_and word 12632304 ≡ 8421600
     → let point = bit_or (bit_or ((bit_and word 15 * 2 ^ 12) % 2 ^ 64) (bit_and (word / 2 ^ 2) 4032)) (bit_and (word / 2 ^ 16) 63) in
-      2048 ≤ point → cols ≡ from_table (point % 2 ^ 32) → 1 ≤ cols → IsRun (take 3 (a ∷ b ∷ c ∷ rest)) cols
-three_run a b c r word cols rest sa sb sc is masked long table some =
+      2048 ≤ point → cols ≡ from_table (point % 2 ^ 32) → (1 ≤ cols) ⊎ (55296 ≤ point → point < 57344 → ⊥)
+      → Measured (a ∷ b ∷ c ∷ rest) 3 cols
+unfolding Measured
+three_is a b c r word cols rest sa sb sc is masked long table some =
     let point = bit_or (bit_or ((bit_and word 15 * 2 ^ 12) % 2 ^ 64) (bit_and (word / 2 ^ 2) 4032)) (bit_and (word / 2 ^ 16) 63) in
     let ranges = three_masked a b c r sa sb sc (ap (λ n. bit_and n 12632304) (sym is) ∙ masked) in
     let (a_low , a_high , nb , nc) = ranges in
@@ -295,14 +348,15 @@ three_run a b c r word cols rest sa sb sc is masked long table some =
     let from : cols ≡ from_table point = table ∙ ap from_table same in
     let columns_are : width point ≡ cols = width_table point (omega (long)) (omega (small)) ∙ sym from in
     let scalar : IsScalar point = not_surrogate point cols small from some in
-    transport (λ i. IsRun (bytes i) (columns_are i)) (one_run point scalar (omega (columns_are, some)))
+    inr (point , scalar , starts (a ∷ b ∷ c ∷ rest) (a ∷ b ∷ c ∷ []) point 3 bytes refl refl , sym columns_are)
 
-pub four_run : (a b c d r word cols : ℕ) (rest : List ℕ) → a < 256 → b < 256 → c < 256 → d < 256 → word < 2 ^ 64
+pub four_is : (a b c d r word cols : ℕ) (rest : List ℕ) → a < 256 → b < 256 → c < 256 → d < 256 → word < 2 ^ 64
     → word ≡ a + 256 * (b + 256 * (c + 256 * (d + 256 * r))) → bit_and word 3233857784 ≡ 2155905264
     → let point = bit_or (bit_or (bit_or ((bit_and word 7 * 2 ^ 18) % 2 ^ 64) (bit_and ((word * 2 ^ 4) % 2 ^ 64) 258048))
           (bit_and (word / 2 ^ 10) 4032)) (bit_and (word / 2 ^ 24) 63) in
-      126976 ≤ point → point < 131072 → cols ≡ from_table (point % 2 ^ 32) → 1 ≤ cols → IsRun (take 4 (a ∷ b ∷ c ∷ d ∷ rest)) cols
-four_run a b c d r word cols rest sa sb sc sd less is masked long small table some =
+      126976 ≤ point → point < 131072 → cols ≡ from_table (point % 2 ^ 32) → Measured (a ∷ b ∷ c ∷ d ∷ rest) 4 cols
+unfolding Measured
+four_is a b c d r word cols rest sa sb sc sd less is masked long small table =
     let point = bit_or (bit_or (bit_or ((bit_and word 7 * 2 ^ 18) % 2 ^ 64) (bit_and ((word * 2 ^ 4) % 2 ^ 64) 258048))
           (bit_and (word / 2 ^ 10) 4032)) (bit_and (word / 2 ^ 24) 63) in
     let ranges = four_masked a b c d r sa sb sc sd (ap (λ n. bit_and n 3233857784) (sym is) ∙ masked) in
@@ -313,8 +367,7 @@ four_run a b c d r word cols rest sa sb sc sd less is masked long small table so
     let bytes : encode point ≡ a ∷ b ∷ c ∷ d ∷ [] = of_four a b c d point a_low a_most nb.0 nb.1 nc.0 nc.1 nd.0 nd.1 (omega (long)) point_is in
     let from : cols ≡ from_table point = table ∙ ap from_table same in
     let columns_are : width point ≡ cols = width_table point (omega (long)) small ∙ sym from in
-    transport (λ i. IsRun (bytes i) (columns_are i))
-      (one_run point (inr (omega (long) , omega (small))) (omega (columns_are, some)))
+    inr (point , inr (omega (long) , omega (small)) , starts (a ∷ b ∷ c ∷ d ∷ rest) (a ∷ b ∷ c ∷ d ∷ []) point 4 bytes refl refl , sym columns_are)
 
 pub part_of : (count most : ℕ) (text : List ℕ) → count ≤ length (take most text) → take count (take most text) ≡ take count text
 part_of count most text in_it =
@@ -324,11 +377,13 @@ part_of count most text in_it =
 pub ascii_fits : (text : List ℕ) (len : ℕ) → len ≤ length text → Printable (take len text) → IsRun (take len text) len
 ascii_fits text len in_it are = transport (λ i. IsRun (take len text) (length-take_of_le len text in_it i)) (printable_run (take len text) are)
 
-pub fits_first : (bytes rest : List ℕ) (room left ascii : ℕ) → ascii ≤ length bytes → ascii ≤ room → Printable (take ascii bytes)
-    → rest ≡ drop ascii bytes → left ≡ room - ascii → Fitted bytes rest room left
-fits_first bytes rest room left ascii in_it enough are is left_is =
+pub fits_first : (marks : Bool) (bytes rest : List ℕ) (room left ascii : ℕ) → ascii ≤ length bytes → ascii ≤ room → Printable (take ascii bytes)
+    → rest ≡ drop ascii bytes → left ≡ room - ascii → Fitted marks bytes rest room left
+fits_first marks bytes rest room left ascii in_it enough are is left_is =
     let long : length rest ≡ length bytes - ascii = ap length is ∙ length-drop ascii bytes in
     let same : ascii ≡ length bytes - length rest = omega (long, in_it) in
     let sum : ascii ≡ room - left = omega (left_is, enough) in
+    let run = ascii_fits bytes ascii in_it are in
     (omega (long) , omega (left_is) , is ∙ ap (λ n. drop n bytes) same
-    , transport (λ i. IsRun (take (same i) bytes) (sum i)) (ascii_fits bytes ascii in_it are))
+    , transport (λ i. RowText (take (same i) bytes) (sum i)) (run_text (take ascii bytes) ascii run)
+    , λ none. transport (λ i. IsRun (take (same i) bytes) (sum i)) run)

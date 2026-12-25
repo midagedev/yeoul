@@ -140,6 +140,7 @@ from Rattle.yeoul.crate.given use
     utf8-append-given,
     utf8-ascii_run-given,
     utf8-fit_any-given,
+    utf8-marks_behind-given,
     utf8-last_of_any-given,
     utf8-without_spaces-given,
     width-contains-given,
@@ -185,9 +186,16 @@ utf8-last_of_any = record {
   loop-start-measure = λ now. now.start;
 }
 
+abbrev pub utf8-marks_behind {𝓁} : utf8-marks_behind-given {𝓁, _}
+utf8-marks_behind = record {
+  loop-rest = λ now. now.count ≤ 30;
+  loop-rest-measure = λ now. 30 - now.count;
+}
+
 abbrev pub utf8-fit_any {𝓁} : utf8-fit_any-given {𝓁, _}
 utf8-fit_any = record {
-  loop-rest = λ now. Fitted now.bytes.now now.rest.now now.room now.left;
+  loop-rest = λ now. Fitted now.args.marks now.bytes.now now.rest.now now.room now.left × (now.stacked ≤ now.most)
+      × ((now.stacked ≡ now.most → ⊥) → 1 ≤ now.room - now.left) × (now.args.marks ≡ false → now.most ≡ 0);
   loop-rest-measure = λ now. length now.rest;
 }
 

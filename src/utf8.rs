@@ -78,74 +78,121 @@ pub(crate) fn is_common(bytes: &[u8]) -> bool {
     )
 }
 
-/// The longest run of characters that take a column each, or two, and fit into `room` columns. Returns its length in
-/// bytes and in columns. They are the same only if all of it is ASCII.
+/// The most marks that a character keeps. The Unicode Standard Annex #15 has this number in its Stream-Safe Text Format, as
+/// more than any language needs.
+pub(crate) const MAX_MARKS: usize = 30;
+
+/// The longest run of characters that take a column each, or two, and fit into `room` columns. With `marks`, each of them
+/// can have marks behind it. Returns its length in bytes and in columns. They are the same only if all of it is ASCII.
 #[inline(always)]
-pub(crate) fn fit(bytes: &[u8], room: usize) -> (usize, usize) {
+pub(crate) fn fit(bytes: &[u8], room: usize, marks: bool) -> (usize, usize) {
     let run = ascii_run(&bytes[..bytes.len().min(room)]);
     if run < bytes.len() && bytes[run] >= 0x80 {
-        fit_any(bytes, room, run)
+        fit_any(bytes, room, run, marks)
     } else {
         (run, run)
     }
 }
 
 /// The same after a run of ASCII that fits.
-fn fit_any(bytes: &[u8], room: usize, ascii: usize) -> (usize, usize) {
+fn fit_any(bytes: &[u8], room: usize, ascii: usize, marks: bool) -> (usize, usize) {
+    let most = if marks { MAX_MARKS } else { 0 };
     let mut rest = &bytes[ascii..];
     let mut left = room - ascii;
+    // The marks of the last character. As long as there is none, it's as if it had them all.
+    let mut stacked = if ascii == 0 { most } else { 0 };
     loop {
         if let [a, b, c, d, e, f, g, h, ..] = rest {
             // Most of what isn't ASCII has three bytes.
             let word = u64::from_le_bytes([*a, *b, *c, *d, *e, *f, *g, *h]);
             if word & 0xc0_c0f0 == 0x80_80e0 {
                 let point = (word & 0x0f) << 12 | (word >> 2) & 0xfc0 | (word >> 16) & 0x3f;
-                // For a surrogate the table has 0.
                 let width = table_width(point as u32);
-                if point < 0x800 || width == 0 || width > left {
+                if point < 0x800 || width > left {
                     break;
                 }
-                left -= width;
-                rest = &rest[3..];
-                continue;
-            }
-            if word & 0xc0c0_c0f8 == 0x8080_80f0 {
-                // Most emoji. The others go the way for every character.
-                let point = (word & 0x07) << 18
-                    | (word << 4) & 0x3_f000
-                    | (word >> 10) & 0xfc0
-                    | (word >> 24) & 0x3f;
-                if matches!(point, 0x1f000..0x20000) {
-                    let width = table_width(point as u32);
-                    if width == 0 || width > left {
-                        break;
-                    }
+                if width > 0 {
                     left -= width;
-                    rest = &rest[4..];
+                    rest = &rest[3..];
+                    stacked = 0;
                     continue;
                 }
             }
-            if word & 0x80 == 0 {
-                let run = ascii_run(&rest[..rest.len().min(left)]);
-                if run == 0 {
-                    break;
-                }
-                left -= run;
-                rest = &rest[run..];
-                continue;
-            }
         }
-        let Some((ch, size)) = decode(rest) else {
-            break;
-        };
-        let width = char_width(ch);
-        if width == 0 || width > left {
+        if let [0..0x80, ..] = rest {
+            let run = ascii_run(&rest[..rest.len().min(left)]);
+            if run == 0 {
+                break;
+            }
+            left -= run;
+            rest = &rest[run..];
+            stacked = 0;
+        }
+        let (size, width) = measure(rest);
+        if width > left {
             break;
         }
         left -= width;
+        if width == 0 {
+            if size == 0 || stacked == most {
+                break;
+            }
+            stacked += 1;
+        } else {
+            stacked = 0;
+        }
         rest = &rest[size..];
     }
     (bytes.len() - rest.len(), room - left)
+}
+
+/// The length and the columns of the character that `bytes` start with. Neither if there is none, or a control.
+#[inline(always)]
+fn measure(bytes: &[u8]) -> (usize, usize) {
+    if let [a, b, c, d, e, f, g, h, ..] = bytes {
+        // Most of what isn't ASCII has three bytes.
+        let word = u64::from_le_bytes([*a, *b, *c, *d, *e, *f, *g, *h]);
+        if word & 0xc0_c0f0 == 0x80_80e0 {
+            let point = (word & 0x0f) << 12 | (word >> 2) & 0xfc0 | (word >> 16) & 0x3f;
+            let width = table_width(point as u32);
+            // The table has 0 for surrogates too, which are no characters.
+            if point < 0x800 || width == 0 && matches!(point, 0xd800..0xe000) {
+                return (0, 0);
+            }
+            return (3, width);
+        }
+        if word & 0xc0c0_c0f8 == 0x8080_80f0 {
+            // Most emoji. The others go the way for every character.
+            let point = (word & 0x07) << 18
+                | (word << 4) & 0x3_f000
+                | (word >> 10) & 0xfc0
+                | (word >> 24) & 0x3f;
+            if matches!(point, 0x1f000..0x20000) {
+                return (4, table_width(point as u32));
+            }
+        }
+    }
+    let Some((ch, size)) = decode(bytes) else {
+        return (0, 0);
+    };
+    if matches!(ch, '\u{7f}'..'\u{a0}') {
+        return (0, 0);
+    }
+    (size, char_width(ch))
+}
+
+/// How many marks the last character of text from [`fit`] has.
+pub(crate) fn marks_behind(text: &[u8]) -> usize {
+    let mut rest = text;
+    let mut count = 0;
+    while let Some(ch) = last(rest)
+        && char_width(ch) == 0
+        && count < MAX_MARKS
+    {
+        rest = &rest[..rest.len().saturating_sub(ch.len_utf8())];
+        count += 1;
+    }
+    count
 }
 
 /// The last character of text that [`fit`] or [`decode`] has checked.
@@ -213,6 +260,11 @@ mod tests {
     use super::*;
     use crate::cluster::apart;
 
+    /// How long the run without marks is, and its columns.
+    fn both(bytes: &[u8], room: usize) -> (usize, usize) {
+        fit(bytes, room, false)
+    }
+
     /// What the standard library says of the first character.
     fn expected(bytes: &[u8]) -> Option<(char, usize)> {
         let valid = match str::from_utf8(bytes) {
@@ -241,8 +293,8 @@ mod tests {
                             _ => (0, 0),
                         };
                         // The rest may fit too.
-                        assert_eq!(fit(&bytes[..fits.0.max(1)], 2), fits, "{bytes:x?}");
-                        assert_eq!(fit(bytes, 1).0 > 0, fits.1 == 1, "{bytes:x?}");
+                        assert_eq!(both(&bytes[..fits.0.max(1)], 2), fits, "{bytes:x?}");
+                        assert_eq!(both(bytes, 1).0 > 0, fits.1 == 1, "{bytes:x?}");
                     }
                 }
             }
@@ -262,8 +314,8 @@ mod tests {
             assert_eq!(last(&text), Some(ch));
             let width = char_width(ch);
             let fits = if width == 0 { 0 } else { text.len() };
-            assert_eq!(fit(&text, 2), (fits, width), "{ch:?}");
-            assert_eq!(fit(&text, 1).0 > 0, width == 1, "{ch:?}");
+            assert_eq!(both(&text, 2), (fits, width), "{ch:?}");
+            assert_eq!(both(&text, 1).0 > 0, width == 1, "{ch:?}");
         }
     }
 
@@ -294,10 +346,53 @@ mod tests {
             (19, (23, 19)),
             (99, (23, 19)),
         ] {
-            assert_eq!(fit(text, room), expected, "{room}");
+            assert_eq!(both(text, room), expected, "{room}");
         }
-        assert_eq!(fit("가\u{301}".as_bytes(), 9), (3, 2));
+        assert_eq!(both("가\u{301}".as_bytes(), 9), (3, 2));
         assert_eq!(last("a한".as_bytes()), Some('한'));
         assert_eq!(last(b""), None);
+    }
+    /// Every text of a few of these, against what goes one character at a time.
+    #[test]
+    fn marks_go_with_their_character() {
+        const PIECES: [&str; 9] = [
+            "a",
+            "\u{e9}",
+            "\u{301}",
+            "\u{94d}",
+            "\u{fe0f}",
+            "한",
+            "\u{1f600}",
+            "\u{85}",
+            "        ",
+        ];
+        for number in 0..PIECES.len().pow(5) {
+            let mut text = String::new();
+            let mut left = number;
+            for _ in 0..5 {
+                text.push_str(PIECES[left % PIECES.len()]);
+                left /= PIECES.len();
+            }
+            for room in [0, 1, 2, 3, 5, 40] {
+                let (mut len, mut cols, mut stacked) = (0, 0, 0);
+                for ch in text.chars() {
+                    let width = char_width(ch);
+                    if ch == '\u{85}' || width == 0 && len == 0 || cols + width > room {
+                        break;
+                    }
+                    stacked = if width == 0 { stacked + 1 } else { 0 };
+                    len += ch.len_utf8();
+                    cols += width;
+                }
+                let bytes = text.as_bytes();
+                assert_eq!(fit(bytes, room, true), (len, cols), "{text:?} in {room}");
+                assert_eq!(marks_behind(&bytes[..len]), stacked, "{text:?} in {room}");
+            }
+        }
+        // No more of them than a cell keeps.
+        let many = "e".to_string() + &"\u{301}".repeat(MAX_MARKS + 1);
+        assert_eq!(fit(many.as_bytes(), 9, true), (1 + 2 * MAX_MARKS, 1));
+        // Half of a surrogate pair is no mark.
+        assert_eq!(fit(b"a\xed\xa0\x80bcdef", 9, true), (1, 1));
     }
 }

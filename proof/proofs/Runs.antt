@@ -278,6 +278,16 @@ text_and_run text more m n (a , scalars , led , is , sum) (b , scalars' , are , 
     (a ++ b , scalars_more a b scalars scalars' , led_more a b led (bases_led b are) , (λ i. is i ++ is' i) ∙ sym (encode_more a b)
     , columns_join a b ∙ (λ i. sum i + sum' i))
 
+pub text_and_text : (text more : List ℕ) (m n : ℕ) → RowText text m → RowText more n → RowText (text ++ more) (m + n)
+unfolding RowText
+text_and_text text more m n (a , scalars , led , is , sum) (b , scalars' , led' , is' , sum') =
+    (a ++ b , scalars_more a b scalars scalars' , led_more a b led led' , (λ i. is i ++ is' i) ∙ sym (encode_more a b)
+    , columns_join a b ∙ (λ i. sum i + sum' i))
+
+pub run_text : (text : List ℕ) (cols : ℕ) → IsRun text cols → RowText text cols
+unfolding RowText IsRun
+run_text text cols (a , scalars , are , is , sum) = (a , scalars , bases_led a are , is , sum)
+
 pub text_and_mark : (text : List ℕ) (c m : ℕ) → RowText text m → 1 ≤ m → IsScalar c → width c ≡ 0 → RowText (text ++ encode c) m
 unfolding RowText columns
 text_and_mark text c m ([] , scalars , led , is , sum) some scalar none = absurd (omega (sum, some))

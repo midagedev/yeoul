@@ -69,7 +69,7 @@ from std.Option use
 
 from Rattle.core.specs.Text.Utf8 use encode
 pub from Rattle.core.specs.Numbers.Bits use little_endian
-from Rattle.core.specs.Text.Utf8 use AreScalars, encode_all
+from Rattle.core.specs.Text.Utf8 use AreScalars, IsScalar, encode_all
 from Rattle.core.specs.Text.Utf8 use IsUtf8 as IsText
 
 -- An iterator gives only so many items.
@@ -601,7 +601,12 @@ abbrev pub Goes : (bytes rest : List ℕ) → Type 0
 Goes bytes rest = (length rest ≤ length bytes) × (rest ≡ drop (length bytes - length rest) bytes)
     × Printable (take (length bytes - length rest) bytes)
 
--- What is left of the bytes after characters that take all of `room` but `left`.
-abbrev pub Fitted : (bytes rest : List ℕ) (room left : ℕ) → Type 0
-Fitted bytes rest room left = (length rest ≤ length bytes) × (left ≤ room)
-    × (rest ≡ drop (length bytes - length rest) bytes) × IsRun (take (length bytes - length rest) bytes) (room - left)
+-- The first character of a text with its bytes and its columns, or neither.
+unfoldable pub Measured : (text : List ℕ) (size cols : ℕ) → Type 0
+Measured text size cols = ((size ≡ 0) × (cols ≡ 0)) ⊎ ((c : ℕ) × IsScalar c × Starts text c size × (cols ≡ width c))
+
+-- What is left of the bytes after characters that take all of `room` but `left`. Without `marks` none of them is a mark.
+abbrev pub Fitted : (marks : Bool) (bytes rest : List ℕ) (room left : ℕ) → Type 0
+Fitted marks bytes rest room left = (length rest ≤ length bytes) × (left ≤ room)
+    × (rest ≡ drop (length bytes - length rest) bytes) × RowText (take (length bytes - length rest) bytes) (room - left)
+    × (marks ≡ false → IsRun (take (length bytes - length rest) bytes) (room - left))

@@ -7,7 +7,7 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
 from Rattle.core.specs.Text.Utf8 use IsScalar, encode
 from Rattle.yeoul.crate.proofs.Cells use none_after, space_more, text_and_spaces
-from Rattle.yeoul.crate.proofs.Runs use no_text, one_run, text_and_mark, text_and_run
+from Rattle.yeoul.crate.proofs.Runs use no_text, one_run, text_and_mark, text_and_run, text_and_text
 from Rattle.yeoul.specs use IsRun, RowText, width
 from native.Nat use min-eq_left
 from native.List use drop, length, lengths, replicate, drop_left, take, take-add, take-take, take_left
@@ -85,6 +85,6 @@ row-impl-Line-put_text-invariant_of-self known =
       | inr way ↦ way.self-text-is ∙ way.append.ensures.value ∙ ap (λ it. line.text ++ it) way.checked_subslice.ensures.picks
       ] in
     let row : RowText known.after-if-len-le16.self-text known.end.result =
-      transport (λ i. RowText (sym all i) (sym known.end.is i)) (text_and_run _ _ _ _ before known.fit-len.ensures.run) in
+      transport (λ i. RowText (sym all i) (sym known.end.is i)) (text_and_text _ _ _ _ before known.fit-len.ensures.text) in
     let same : (line.cols ≡ known.args.self.old.cols) × (line.spread ≡ false) × (line.marks ≡ []) = grind in
     grind (auto, row, same)

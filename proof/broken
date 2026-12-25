@@ -114,7 +114,7 @@ term@@[b'\r', b'\n', more @ ..] => Some((text, more)),@@[b'\r', b'\n', ..] => So
 row@@        self.cut(start);@@
 row@@        self.cut(col + count);@@
 row@@            self.cut(end);@@
-row@@            self.cut(col + 1);@@
+row@@            self.cut(col + 1);@@            self.cut(col);
 row@@self.chars[col] = shown(ch);@@self.chars[col] = ch;
 row@@byte.max(b' ') as char@@byte as char
 row@@        fill_cells(&mut self.chars, shown(ch));@@        fill_cells(&mut self.chars, ch);
@@ -158,7 +158,10 @@ row@@self.marks.push((base, ch));@@self.marks.push((col, ch));
 row@@line.text.push(b' ');@@line.text.push(b'x');
 packed@@if char_width(mark) == 0 => end += len,@@if char_width(ch) == 0 => end += len,
 # These let in text that isn't whole characters, or count other columns than it takes.
-utf8@@word & 0xc0_c0f0 == 0x80_80e0@@word & 0xc0_80f0 == 0x80_80e0
+utf8@@word & 0xc0c0_c0f8 == 0x8080_80f0@@word & 0xc0c0_80f8 == 0x8080_80f0
+utf8@@return (3, width);@@return (4, width);
+utf8@@if ascii == 0 { most } else { 0 }@@if ascii == 0 { 0 } else { 0 }
+utf8@@if marks { MAX_MARKS } else { 0 }@@if marks { MAX_MARKS } else { 1 }
 utf8@@(word << 4) & 0x3_f000@@(word << 3) & 0x3_f000
 utf8@@word.wrapping_sub(SPACES)@@word.wrapping_sub(ONES)
 row@@for _ in self.used..col {@@for _ in self.used + 1..col {
@@ -168,10 +171,9 @@ row@@&& char_width(mark) == 0 {@@&& char_width('\u{300}') == 0 {
 row@@            self.marks.clear();@@
 row@@width += more;@@width += more / 2;
 row@@            line.used = styled;@@            line.used = cols;
-# These leave a wide character without its second half, or don't say that a row has one of mode 2027.
-row@@if !plain {@@if plain {
+# These leave a wide character without its second half.
 row@@chars[whole - start] = ' ';@@chars[whole - start] = 'x';
-row@@            self.cut(cols);@@
+row@@            self.cut(cols);@@            self.cut(cols + 1);
 row@@self.cut(end - count);@@
 reflow@@len + usize::from(row.is_continuation(len))@@len
 

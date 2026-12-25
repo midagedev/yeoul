@@ -4,15 +4,11 @@ use crate::cell::{Attrs, Style};
 use crate::link::LinkId;
 use crate::packed::{self, Packed, Run};
 use crate::read::{Cells, Runs, Styles};
-use crate::utf8;
+use crate::utf8::{self, MAX_MARKS};
 use crate::width::char_width;
 
 /// In place of a character: the second half of the wide one before it.
 pub(crate) const CONTINUATION: char = '\0';
-
-/// The most marks that a cell keeps. The Unicode Standard Annex #15 has this number in its Stream-Safe Text Format, as
-/// more than any language needs.
-const MAX_MARKS: usize = 30;
 
 /// One row of a grid, on the screen or in the scrollback.
 ///
@@ -685,7 +681,7 @@ impl Line {
         text: &[u8],
         style: Style,
     ) -> (usize, usize) {
-        let (len, cols) = utf8::fit(text, limit - col);
+        let (len, cols) = utf8::fit(text, limit - col, !self.spread);
         if len == 0 {
             return (0, col);
         }
@@ -706,8 +702,18 @@ impl Line {
             }
             self.used = end;
             self.end_run(style);
+            if len != cols {
+                self.stacked = utf8::marks_behind(&text[..len]);
+            }
             return (len, end);
         }
+        // Marks have a list of their own there.
+        let (len, cols) = if len == cols {
+            (len, cols)
+        } else {
+            utf8::fit(text, limit - col, false)
+        };
+        let end = col + cols;
         let text = &text[..len];
         self.spread();
         self.open(col, end);
