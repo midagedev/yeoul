@@ -19,6 +19,12 @@ fn without(&self, rows: &Range<u64>, cols: &Range<usize>, out: &mut Vec<Place>)
     requires down { (rows.now.start ≤ rows.now.end) × (self.now.row < rows.now.end) × (rows.now.start < specs.end self.now.row self.now.rows) }
     requires across { (cols.now.start ≤ cols.now.end) × (self.now.col < cols.now.end) × (cols.now.start < self.now.col + self.now.cols) }
 
+fn shows(places: &[Place], key: u64) -> bool
+    ensures {
+        (result ≡ true → (place : _) × specs.Has places.now place × (place.key ≡ key))
+            × ((place : _) → specs.Has places.now place → place.key ≡ key → result ≡ true)
+    }
+
 pub(crate) struct Pictures
     ghost few: { length stored ≤ 1024 },
     ghost fewer: { length places ≤ 1024 },
@@ -40,6 +46,13 @@ pub(crate) fn place(&mut self, place: Place)
 
 fn set_places(&mut self, mut places: Vec<Place>)
     ensures newest { self.new.places ≡ drop (length places - 1024) places }
+    ensures gone {
+        1024 < length places → (it : _) (was : _) → specs.Has (take (length places - 1024) places) was → was.key ≡ it.key
+            → specs.Has self.new.stored it → (shows : _) × specs.Has self.new.places shows × (shows.key ≡ it.key)
+    }
+    ensures shown {
+        (it : _) (shows : _) → specs.Has self.old.stored it → specs.Has self.new.places shows → shows.key ≡ it.key → specs.Has self.new.stored it
+    }
 
 pub(crate) fn identify(data: &[u8]) -> Option<(ImageFormat, u32, u32)>
     ensures {

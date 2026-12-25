@@ -2,13 +2,17 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Image {𝓁} ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌+◌, ◌-◌, ◌≤◌
 from Rattle.alloc.specs.Vec use Retains
 from Rattle.core.specs.Lemmas.Auto use auto
 from RattleOwnership.References use RefValue
-from native.List use length
+from Rattle.yeoul.specs use Has
+from native.List use drop, get_elem?, length, lengths, take
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
 from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
+from std.List use List, [], ◌++◌, ◌∷◌
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
 -- What `retain` leaves is not longer.
@@ -23,3 +27,118 @@ image-impl-Pictures-remove-invariant_of-self generics known = grind (auto, retai
 
 pub image-impl-Pictures-remove_unseen-invariant_of-self : needs.image-impl-Pictures-remove_unseen-invariant_of-self-goal
 image-impl-Pictures-remove_unseen-invariant_of-self generics known = grind (auto, retains_few)
+
+-- ---- which pictures stay
+
+has_first : {A : Type 0} (x : A) (rest : List A) (it : A) → it ≡ x → Has (x ∷ rest) it
+has_first x rest it same = (0 , grind_qf (same))
+
+has_more : {A : Type 0} (x : A) (rest : List A) (it : A) → Has rest it → Has (x ∷ rest) it
+has_more x rest it (i , is) = (suc i , is)
+
+has_split : {A : Type 0} (x : A) (rest : List A) (it : A) → Has (x ∷ rest) it → (it ≡ x) ⊎ Has rest it
+has_split x rest it (zero , is) = inl (grind_qf (is))
+has_split x rest it (suc i , is) = inr (i , is)
+
+has_none : {A : Type 0} (it : A) → Has [] it → ⊥
+has_none it (i , is) = grind_qf (is)
+
+-- Without the one at `at`, the others are still there.
+pub has_others : {A : Type 0} (at : ℕ) (list : List A) (x it : A) → get_elem? list at ≡ some x → (it ≡ x → ⊥) → Has list it
+    → Has (take at list ++ drop (suc at) list) it
+has_others at [] x it here other (i , is) = absurd (grind_qf (here))
+has_others zero (y ∷ rest) x it here other (zero , is) = absurd (other (grind_qf (here, is)))
+has_others zero (y ∷ rest) x it here other (suc i , is) = (i , is)
+has_others (suc at) (y ∷ rest) x it here other (zero , is) = (0 , is)
+has_others (suc at) (y ∷ rest) x it here other (suc i , is) =
+    let (j , found) = has_others at rest x it here other (i , is) in
+    (suc j , found)
+
+-- What is before `at` stays as it was.
+pub before_same : {A : Type 0} (at i : ℕ) (list : List A) → i < at → get_elem? (take at list ++ drop (suc at) list) i ≡ get_elem? list i
+before_same zero i [] less = absurd (omega less)
+before_same zero i (y ∷ rest) less = absurd (omega less)
+before_same (suc at) i [] less = grind_qf
+before_same (suc at) zero (y ∷ rest) less = refl
+before_same (suc at) (suc i) (y ∷ rest) less = before_same at i rest (omega less)
+
+found_within : {A : Type 0} (i : ℕ) (list : List A) (it : A) → get_elem? list i ≡ some it → i < length list
+found_within i [] it is = absurd (grind_qf (is))
+found_within zero (y ∷ rest) it is = omega
+found_within (suc i) (y ∷ rest) it is = omega (found_within i rest it is)
+
+pub image-shows-loop-rest-preserved : needs.image-shows-loop-rest-preserved-goal
+image-shows-loop-rest-preserved known =
+    let x = known.element-rest.value in
+    let more = known.middle-more.result.now in
+    let is : known.loop-rest.rest.now ≡ x ∷ more = grind (auto, known.element-rest.starts) in
+    ( (λ place has key.
+        let way : (place ≡ x) ⊎ Has more place = has_split x more place (transport (λ i. Has (is i) place) (known.loop-rest.invariant.0 place has key)) in
+        elim way [
+          | inl here ↦ absurd (known.if-key-key.is (ap (λ it. it.key) (sym here) ∙ key))
+          | inr there ↦ there
+          ])
+    , (λ place has. known.loop-rest.invariant.1 place (transport (λ i. Has (sym is i) place) (has_more x more place has))))
+
+pub image-shows-returns : needs.image-shows-returns-goal
+image-shows-returns known =
+    let is : known.loop-rest.rest.now ≡ [] = grind (auto) in
+    ( (λ never. absurd (grind (never)))
+    , (λ place has key. absurd (has_none place (transport (λ i. Has (is i) place) (known.loop-rest.invariant.0 place has key)))))
+
+pub image-impl-Pictures-set_places-loop-self-preserved : needs.image-impl-Pictures-set_places-loop-self-preserved-goal
+image-impl-Pictures-set_places-loop-self-preserved known =
+    let old = known.loop-self.self-stored in
+    let at = known.loop-self.at in
+    let x = known.in-Some.field-0.now in
+    let here : get_elem? old at ≡ some x = grind (auto) in
+    let inside : at < length old = grind (auto) in
+    elim known.after-if-shows.branch [
+      | inl way ↦
+        let suc_at : at + 1 ≡ suc at = omega in
+        let is : known.after-if-shows.self-stored ≡ take at old ++ drop (suc at) old =
+          way.self-stored-is ∙ way.remove.ensures.rest ∙ (λ i. take at old ++ drop (suc_at i) old) in
+        let less : length known.after-if-shows.self-stored ≤ length known.args.self.old.stored = grind (auto, lengths, is) in
+        let within : known.after-if-shows.at ≤ length known.after-if-shows.self-stored = grind (auto, lengths, is) in
+        let stay : (it shows : _) → Has known.args.self.old.stored it → Has known.split_off-left.result shows → shows.key ≡ it.key → Has known.after-if-shows.self-stored it =
+          λ it shows has seen same.
+            let other : it ≡ x → ⊥ = λ now.
+              let yes = way.shows-then-shows.ensures.value.1 shows (grind (auto, seen)) (same ∙ ap (λ it. it.key) now) in
+              grind (yes, way.if-not-shows.is) in
+            transport (λ i. Has (sym is i) it) (has_others at old x it here other (known.loop-self.invariant.2 it shows has seen same)) in
+        let before : (i : ℕ) (it was : _) → i < known.after-if-shows.at → get_elem? known.after-if-shows.self-stored i ≡ some it → Has known.borrow-split_off.new was → was.key ≡ it.key
+            → (shows : _) × Has known.split_off-left.result shows × (shows.key ≡ it.key) =
+          λ i it was small found gone same.
+            let less : i < at = grind (small, way.at-is) in
+            let same_it : get_elem? old i ≡ some it = grind (before_same at i old less, found, is) in
+            known.loop-self.invariant.3 i it was less same_it gone same in
+        (less , within , stay , before)
+      | inr way ↦
+        let before : (i : ℕ) (it was : _) → i < known.after-if-shows.at → get_elem? known.after-if-shows.self-stored i ≡ some it → Has known.borrow-split_off.new was → was.key ≡ it.key
+            → (shows : _) × Has known.split_off-left.result shows × (shows.key ≡ it.key) =
+          λ i it was small found gone same.
+            let old_it : get_elem? old i ≡ some it = grind (found, way.self-stored-is) in
+            let place : (i < at) ⊎ (i ≡ at) = omega (small, way.at-is, way.at.is) in
+            elim place [
+              | inl less ↦ known.loop-self.invariant.3 i it was less old_it gone same
+              | inr last ↦
+                let now : it ≡ x = grind (old_it, here, last) in
+                let key : was.key ≡ x.key = same ∙ ap (λ it. it.key) now in
+                elim way.not-then-shows.branch [
+                  | inl none ↦ absurd (grind (known.shows.ensures.value.1 was (grind (auto, gone)) key, none.if-shows.is))
+                  | inr some_left ↦
+                    let (shows , seen , same) = some_left.shows-then-shows.ensures.value.0 some_left.if-not-shows.is in
+                    (shows , grind (auto, seen) , same ∙ ap (λ it. it.key) (sym now))
+                  ]
+              ] in
+        (grind (auto) , grind (auto) , grind (auto) , before)
+      ]
+
+pub image-impl-Pictures-set_places-returns-clause-gone : needs.image-impl-Pictures-set_places-returns-clause-gone-goal
+image-impl-Pictures-set_places-returns-clause-gone known many it was gone same (i , is) =
+    let front : take (length known.args.places - 1024) known.args.places ≡ known.borrow-split_off.new = grind (auto) in
+    let found : get_elem? known.loop-self.self-stored i ≡ some it = grind (known.end-self, is) in
+    let all : length known.loop-self.self-stored ≤ known.loop-self.at = grind (auto) in
+    let less : i < known.loop-self.at = omega (found_within i known.loop-self.self-stored it found, all) in
+    let (shows , seen , key) = known.loop-self.invariant.3 i it was less found (transport (λ i. Has (front i) was) gone) same in
+    (shows , transport (λ i. Has (sym known.end-self i).places shows) seen , key)

@@ -195,6 +195,18 @@ impl Place {
     }
 }
 
+/// Whether one of `places` is of the picture with this key.
+fn shows(places: &[Place], key: u64) -> bool {
+    let mut rest = places;
+    while let [place, more @ ..] = rest {
+        if place.key == key {
+            return true;
+        }
+        rest = more;
+    }
+    false
+}
+
 /// The pictures of one screen.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Pictures {
@@ -263,7 +275,7 @@ impl Pictures {
 
     /// Drops the oldest picture that nothing shows, or else the oldest one, but not `kept`. False if there is none.
     pub(crate) fn forget_one(&mut self, kept: Option<u64>) -> bool {
-        let unseen = |it: &Stored| !self.places.iter().any(|place| place.key == it.key);
+        let unseen = |it: &Stored| !shows(&self.places, it.key);
         let mut stored = self.stored.iter();
         let at = match stored.position(|it| Some(it.key) != kept && unseen(it)) {
             Some(at) => at,
@@ -320,10 +332,14 @@ impl Pictures {
             return;
         }
         let left = places.split_off(places.len() - MAX_PLACES);
-        self.stored.retain(|it| {
-            !places.iter().any(|place| place.key == it.key)
-                || left.iter().any(|place| place.key == it.key)
-        });
+        let mut at = 0;
+        while let Some(it) = self.stored.get(at) {
+            if shows(&places, it.key) && !shows(&left, it.key) {
+                self.stored.remove(at);
+            } else {
+                at += 1;
+            }
+        }
         self.places = left;
     }
 
@@ -343,9 +359,7 @@ impl Pictures {
         if !keys.is_empty() {
             let places = &self.places;
             self.stored.retain(|it| {
-                !keys.contains(&it.key)
-                    || !free && it.id != 0
-                    || places.iter().any(|place| place.key == it.key)
+                !keys.contains(&it.key) || !free && it.id != 0 || shows(places, it.key)
             });
         }
     }
@@ -353,8 +367,7 @@ impl Pictures {
     /// Drops the pictures that nothing shows and that `gone` says.
     pub(crate) fn remove_unseen(&mut self, gone: impl Fn(&Stored) -> bool) {
         let places = &self.places;
-        self.stored
-            .retain(|it| !gone(it) || places.iter().any(|place| place.key == it.key));
+        self.stored.retain(|it| !gone(it) || shows(places, it.key));
     }
 
     /// Drops what is only in rows before `first`, which are gone for good.

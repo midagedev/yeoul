@@ -219,3 +219,7 @@ row@@self.marks[first - 1].0 == col@@self.marks[first - 1].0 <= col
 image@@places.split_off(places.len() - MAX_PLACES)@@places.split_off(places.len() - MAX_PLACES + 1)
 image@@self.places = left;@@self.places = places;
 image@@if place.placement != 0 && self@@if place.placement != 1 && self
+# These lose a picture that is shown, or keep one that lost its last place.
+image@@&& !shows(&left, it.key) {@@&& shows(&left, it.key) {
+image@@if shows(&places, it.key) && @@if shows(&left, it.key) && 
+image@@if place.key == key {@@if place.key >= key {

@@ -6,6 +6,7 @@ from Rattle.yeoul.specs use
     Blank,
     Extends,
     Fills,
+    Has,
     HasCells,
     IsRun,
     MarksIn,
@@ -97,6 +98,8 @@ from Rattle.yeoul.crate.given use
     grid-impl-Grid-set_rows-given,
     grid-impl-Grid-trim_history-given,
     image-impl-Pictures-push_down-given,
+    image-impl-Pictures-set_places-given,
+    image-shows-given,
     image-impl-Pictures-scroll-given,
     image-jpeg_size-given,
     inflate-dynamic-given,
@@ -177,6 +180,8 @@ from RattleGenerated.Prelude use
     true,
     ⊤,
     ◌≡◌
+from native.List use get_elem?
+from std.Option use some
 from native.List use
     get_or,
     replicate,
@@ -689,6 +694,23 @@ sixel-decode = record {
 }
 
 -- `self.old.places` is what the places are once the loop has given back all that it borrows.
+-- `places` are those that go, and `left` those that stay.
+abbrev pub image-impl-Pictures-set_places {𝓁} : image-impl-Pictures-set_places-given {𝓁, _}
+image-impl-Pictures-set_places = record {
+  loop-self = λ now. (length now.self.old.stored ≤ length now.args.self.old.stored) × (now.at ≤ length now.self.old.stored)
+      × ((it shows : _) → Has now.args.self.old.stored it → Has now.left shows → shows.key ≡ it.key → Has now.self.old.stored it)
+      × ((i : ℕ) (it was : _) → i < now.at → get_elem? now.self.old.stored i ≡ some it → Has now.places was → was.key ≡ it.key
+        → (shows : _) × Has now.left shows × (shows.key ≡ it.key));
+  loop-self-measure = λ now. length now.self.stored - now.at;
+}
+
+abbrev pub image-shows {𝓁} : image-shows-given {𝓁, _}
+image-shows = record {
+  loop-rest = λ now. ((place : _) → Has now.places.now place → place.key ≡ now.key → Has now.rest.now place)
+      × ((place : _) → Has now.rest.now place → Has now.places.now place);
+  loop-rest-measure = λ now. length now.rest;
+}
+
 abbrev pub image-impl-Pictures-push_down {𝓁} : image-impl-Pictures-push_down-given {𝓁, _}
 image-impl-Pictures-push_down = record {
   loop-place = λ now. length now.place-iterator.rest.new ≡ length now.place-iterator.rest.old → length now.self.old.places ≤ 1024;

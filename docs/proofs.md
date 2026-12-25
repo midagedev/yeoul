@@ -29,7 +29,7 @@ one here.
 | `link` | |
 | `base64` | `decode`: the output has at most 3 bytes for 4 of the input. |
 | `inflate` | `inflate`: the output has at most `most` bytes. Each block and symbol takes bits off the input, so reading ends. The table for short codes is filled in without an overflow; that it gives the same symbols as the long way is only tested. A `Code` has only symbols that its lengths have. |
-| `image` | `identify`: it is a file, and both sides are from 1 to 10,000. `Place::without`: every piece that is left is in the place that was cut. `Pictures`: each of its places has at most 1000 rows and columns, whatever cuts and moves it, and a screen never keeps more than 1024 pictures nor shows them in more than 1024 places. `place` puts the new place behind those that are there, and if that's too many, the oldest go and the others stay as they are. |
+| `image` | `identify`: it is a file, and both sides are from 1 to 10,000. `Place::without`: every piece that is left is in the place that was cut. `Pictures`: each of its places has at most 1000 rows and columns, whatever cuts and moves it, and a screen never keeps more than 1024 pictures nor shows them in more than 1024 places. `place` puts the new place behind those that are there, and if that's too many, the oldest go and the others stay as they are. A picture whose last place goes that way goes with it, and one that still has a place stays. |
 | `term/graphics` | `load`: the pixels of a picture that kitty's protocol sends are exactly `width * height * 3` or `* 4` bytes, and at most `most`. `source`: a part is inside its picture and not empty. `Extent::cells`: from 1 to 1000. |
 | `sixel` | `decode`: a picture has exactly `width * height * 4` bytes, at most `most`, and no side is longer than 10,000. |
 
@@ -77,7 +77,8 @@ By how bad a mistake would be, what a proof costs, and what tests miss:
 1. A row with cells of mode 2027 comes back from the scrollback with the same cells. For all others it's proved that the row that
    comes back has the text and the runs that were kept, and that spreading it out gives each cell the character and the style that
    these say, if the runs are in order. That they always are isn't proved.
-2. A picture goes with its last place, and not before.
+2. A picture goes with its last place, and not before, also where places are removed or covered. So far that's proved only for
+   those that go because there are too many.
 
 ## Running it
 
