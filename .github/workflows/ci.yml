@@ -10,11 +10,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    # On a Mac they run in swift.yml.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +22,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          key: ubuntu-latest-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
       - run: cargo test --locked --workspace --no-fail-fast
   lint:
     runs-on: ubuntu-latest

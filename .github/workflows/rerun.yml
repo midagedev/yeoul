@@ -1,0 +1,26 @@
+# GitHub sometimes finds no Mac for a job, and cancels it after 15 minutes. This starts such jobs again, up to three times.
+name: rerun
+on:
+  workflow_run:
+    workflows: [swift, go, prove, libraries]
+    types: [completed]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  rerun:
+    if: contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      COMMIT: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - run: |
+          # One that a newer commit took the place of is cancelled too.
+          [ "$(gh api "repos/$GH_REPO/commits/$BRANCH" --jq .sha)" = "$COMMIT" ] || { echo 'there is a newer commit'; exit 0; }
+          gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | [(.runner_name // "") == "", .name] | @tsv' | tee jobs
+          if [ -s jobs ] && ! grep -q '^false' jobs; then gh run rerun "$RUN" --failed; else echo 'a job really failed'; fi

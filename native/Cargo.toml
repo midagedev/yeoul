@@ -3,7 +3,7 @@
 
 [package]
 name = "yeoul-native"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2024"
 description = "The yeoul terminal engine for apps in other languages: a C interface."
 publish = false

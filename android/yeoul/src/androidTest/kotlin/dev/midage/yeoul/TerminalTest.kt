@@ -263,4 +263,28 @@ class TerminalTest {
         assertTrue(terminal.info().offset > 3)
         terminal.close()
     }
+
+    @Test
+    fun aFingerSelects() = onMain {
+        val (view, terminal) = view()
+        terminal.write("\r\n\r\nhello world and more")
+        assertTrue(view.find("world"))
+        // As if by a long press, which takes time.
+        TerminalView::class.java.getDeclaredField("finger").apply { isAccessible = true }.setBoolean(view, true)
+        picture(view)
+        val (width, height) = view.width.toFloat() / terminal.info().cols to view.height.toFloat() / terminal.info().rows
+        fun drag(from: Int, to: Int) {
+            val start = SystemClock.uptimeMillis()
+            for ((action, col) in listOf(MotionEvent.ACTION_DOWN to from, MotionEvent.ACTION_MOVE to to, MotionEvent.ACTION_UP to to)) {
+                MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, (col + 0.4f) * width, 3.3f * height, 0).also { view.dispatchTouchEvent(it) }.recycle()
+            }
+        }
+        // The knobs are below the row: the one at the end, and then the one at the start.
+        drag(11, 14)
+        assertEquals("world and", view.selectedText)
+        drag(6, 0)
+        assertEquals("hello world and", view.selectedText)
+        save(picture(view), "knobs")
+        terminal.close()
+    }
 }

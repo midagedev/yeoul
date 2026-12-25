@@ -148,7 +148,14 @@ external int picture(_T terminal, int number, Pointer<NativeText> out);
 final class NativePty extends Opaque {}
 
 @Native<Pointer<NativePty> Function(Pointer<Pointer<Utf8>>, Pointer<Pointer<Utf8>>, Pointer<Utf8>, Uint32, Uint32, Pointer<Int32>)>(symbol: 'yeoul_pty_new')
-external Pointer<NativePty> ptyNew(Pointer<Pointer<Utf8>> arguments, Pointer<Pointer<Utf8>> environment, Pointer<Utf8> folder, int cols, int rows, Pointer<Int32> error);
+external Pointer<NativePty> ptyNew(
+  Pointer<Pointer<Utf8>> arguments,
+  Pointer<Pointer<Utf8>> environment,
+  Pointer<Utf8> folder,
+  int cols,
+  int rows,
+  Pointer<Int32> error,
+);
 // Not a leaf: it waits, and nothing could be collected then.
 @Native<Size Function(Pointer<NativePty>, Pointer<Uint8>, Size)>(symbol: 'yeoul_pty_read')
 external int ptyRead(Pointer<NativePty> pty, Pointer<Uint8> bytes, int length);

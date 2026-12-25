@@ -20,6 +20,7 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
 	"gioui.org/io/transfer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -46,6 +47,8 @@ type Terminal struct {
 	composed    key.Range
 	selected    key.Range
 	told        told
+	label       string
+	read        uint64
 	drop        bool // The next text is of a key that was sent already.
 }
 
@@ -93,6 +96,7 @@ func (t *Terminal) Layout(gtx layout.Context) layout.Dimensions {
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	event.Op(gtx.Ops, t)
+	semantic.LabelOp(t.text()).Add(gtx.Ops)
 	key.InputHintOp{Tag: t, Hint: key.HintAny}.Add(gtx.Ops)
 	if !t.view.Terminal().Info().Mouse {
 		pointer.CursorText.Add(gtx.Ops)
@@ -121,6 +125,19 @@ func (t *Terminal) Layout(gtx layout.Context) layout.Dimensions {
 		place.Pop()
 	}
 	return layout.Dimensions{Size: size}
+}
+
+// text is what a screen reader reads: the rows on the screen, asked for again only when one of them changed.
+func (t *Terminal) text() string {
+	drawn := uint64(len(t.rows))
+	for at := range t.view.Rows() {
+		_, version := t.view.Row(at)
+		drawn = drawn*1099511628211 + version
+	}
+	if drawn != t.read || t.label == "" {
+		t.read, t.label = drawn, "terminal\n"+strings.TrimRight(t.view.Terminal().Text(), "\n ")
+	}
+	return t.label
 }
 
 const everything = key.ModCtrl | key.ModCommand | key.ModShift | key.ModAlt | key.ModSuper

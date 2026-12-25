@@ -26,9 +26,13 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.OverScroller
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+/** The radius of what an end of a selection is held by. */
+private const val KNOB = 6f
 
 /**
  * Shows a [Terminal], and gives it what is typed. As many columns and rows as fit are in it.
@@ -173,6 +177,24 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
             }
             canvas.translate(0f, painter.height.toFloat())
         }
+        canvas.translate(0f, (-info.rows * painter.height).toFloat())
+        paint.color = painter.opaque(painter.palette[258])
+        paint.style = Paint.Style.FILL
+        for (knob in knobs()) knob?.let { (x, y) -> canvas.drawCircle(x, y, KNOB * density, paint) }
+    }
+
+    private val density get() = resources.displayMetrics.density
+
+    /** Where the knobs are, below the ends of what a finger selected. Null for one that isn't in view. */
+    private fun knobs(): List<Pair<Float, Float>?> {
+        val (from, to) = selection ?: return emptyList()
+        val info = info ?: return emptyList()
+        if (!finger) return emptyList()
+        fun knob(row: Long, col: Int): Pair<Float, Float>? {
+            val at = row - info.top
+            return if (at < 0 || at >= info.rows) null else painter.x(col) to (at + 1) * painter.height + KNOB * density
+        }
+        return listOf(knob(from.row, from.col), knob(to.row, to.col + 1))
     }
 
     private fun cursor(canvas: Canvas, terminal: Terminal, info: Terminal.Info) {
@@ -347,6 +369,9 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
 
     private var selection: Pair<Place, Place>? = null
     private var anchor: Pair<Place, Place>? = null
+    private var finger = false
+    /** How far a finger on a knob is below the row that it means. */
+    private var lift = 0f
     private var held = -1
     private var reported = -1 to -1
     private var rest = 0f
@@ -409,8 +434,10 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
 
         override fun onLongPress(event: MotionEvent) {
             val word = word(place(event.x, event.y))
+            finger = true
             anchor = word
             select(word)
+            parent?.requestDisallowInterceptTouchEvent(true)
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         }
     })
@@ -437,6 +464,7 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return onMouse(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && pull(event)) return true
         val anchor = anchor
         if (anchor != null) {
             when (event.actionMasked) {
@@ -446,13 +474,31 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
                     offer()
                 }
             }
+            if (lift > 0) {
+                if (this.anchor == null) lift = 0f
+                return true
+            }
         }
         gestures.onTouchEvent(event)
         return true
     }
 
+    /** Takes hold of the knob under a finger, if one is there. */
+    private fun pull(event: MotionEvent): Boolean {
+        val (from, to) = selection ?: return false
+        val far = knobs().map { if (it == null) Float.MAX_VALUE else hypot(it.first + paddingLeft - event.x, it.second + paddingTop - event.y) }
+        val which = far.indices.minByOrNull { far[it] } ?: return false
+        if (far[which] > 24 * density) return false
+        val other = if (which == 0) to else from
+        anchor = other to other
+        lift = painter.height / 2f + KNOB * density
+        actions?.finish()
+        parent?.requestDisallowInterceptTouchEvent(true)
+        return true
+    }
+
     private fun extend(anchor: Pair<Place, Place>, event: MotionEvent) {
-        val at = place(event.x, event.y)
+        val at = place(event.x, event.y - lift)
         select(minOf(anchor.first, at) to maxOf(anchor.second, at))
     }
 
@@ -471,6 +517,7 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
                     report(0, held, event)
                 } else {
                     select(null)
+                    finger = false
                     anchor = place(event.x, event.y).let { it to it }
                 }
             }
@@ -556,6 +603,7 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
 
     /** The bar with what can be done with the selection. */
     private fun offer() {
+        actions?.finish()
         actions = startActionMode(object : ActionMode.Callback2() {
             override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
                 menu.add(0, android.R.id.copy, 0, android.R.string.copy)

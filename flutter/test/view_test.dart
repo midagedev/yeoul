@@ -338,6 +338,52 @@ void main() {
     expect(take(), '\x1b[<0;4;3M\x1b[<0;4;3m');
   });
 
+  testWidgets('selecting with a finger', (tester) async {
+    final state = await show(tester);
+    terminal.writeText('\r\n\r\n\r\nhello world and more');
+    await tester.pump();
+    final info = terminal.info();
+    final box = tester.getRect(find.byType(TerminalView));
+    Offset at(int row, int col) => box.topLeft + Offset((col + 0.5) * (480 / info.cols), (row + 0.5) * (240 / info.rows));
+    var finger = await tester.startGesture(at(3, 7));
+    await tester.pump(const Duration(seconds: 1));
+    expect(state.selectedText, 'world');
+    await finger.up();
+    await tester.pump();
+    expect(find.text('Copy'), findsOneWidget);
+    // The knob at the end, which is below its row, and then the one at the start.
+    finger = await tester.startGesture(at(4, 11));
+    await tester.pump();
+    expect(find.text('Copy'), findsNothing);
+    await finger.moveTo(at(4, 14));
+    await finger.up();
+    await tester.pump();
+    expect(state.selectedText, 'world and');
+    finger = await tester.startGesture(at(4, 6));
+    await finger.moveTo(at(4, 0));
+    await finger.up();
+    await tester.pump();
+    expect(state.selectedText, 'hello world and');
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    await tester.tap(find.text('Copy'));
+    await tester.pump();
+    expect([copied, state.selectedText], ['hello world and', '']);
+    expect(find.text('Copy'), findsNothing);
+    // One that moves scrolls, however long it takes.
+    terminal.writeText('\r\nmore' * 60);
+    await tester.pump();
+    finger = await tester.startGesture(at(1, 1));
+    await finger.moveBy(const Offset(0, 90));
+    await tester.pump(const Duration(seconds: 1));
+    await finger.up();
+    expect(state.selectedText, '');
+    expect(terminal.info().offset, greaterThan(1));
+  });
+
   test('differences', () {
     expect(difference('ab', 'ab'), '');
     expect(difference('ab한', 'ab하나'), '\x7f하나');

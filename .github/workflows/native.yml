@@ -1,4 +1,4 @@
-# The engine for apps in other languages: the C interface, keys as the browser's view sends them, and the Swift package.
+# The engine for apps in other languages: the C interface, and keys as the browser's view sends them. The Swift package is in swift.yml.
 name: native
 on:
   push:
@@ -29,24 +29,3 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci && node tools/compare-keys.mjs && node tools/compare-boxes.mjs
         working-directory: web
-  swift:
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup show active-toolchain || rustup toolchain install
-      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim
-      - run: cargo test --locked --release --manifest-path native/Cargo.toml
-      - run: bash native/tests/smoke.sh
-      - run: bash native/tools/xcframework.sh
-      - run: swift test
-      - run: |
-          phone=$(xcrun simctl list devices available | grep iPhone | tail -1 | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}')
-          xcodebuild test -quiet -scheme yeoul-Package -destination "id=$phone" -derivedDataPath "$RUNNER_TEMP/ios"
-      # What a release has.
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main'
-        with:
-          name: CYeoul.xcframework
-          path: native/out/CYeoul.xcframework.zip
-          if-no-files-found: error

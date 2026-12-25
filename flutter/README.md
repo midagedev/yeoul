@@ -38,6 +38,7 @@ The engine comes built from the release on GitHub with the first build, and its 
 
 - Korean and other input methods: what is composed is shown at the cursor and sent once. A click or a paste in the middle of a syllable
   loses nothing.
+- With a finger, a long press selects a word, knobs at both ends change it, and a menu copies and pastes.
 - Selecting by cell, word and line, and in a block with Alt; copy and paste; the scrollback; the mouse for programs that ask; hyperlinks.
 - Pictures, by kitty's protocol, sixel and iTerm2's. Searching the scrollback: `TerminalViewState.find`.
 - The keyboard protocol of kitty and modifyOtherKeys. True colour, all underlines, wide characters, emoji.
@@ -45,7 +46,7 @@ The engine comes built from the release on GitHub with the first build, and its 
 
 ## What doesn't yet
 
-- A shell on Windows, and handles for selecting with a finger: a double tap takes a word.
+- A shell on Windows, and the text of the screen for screen readers: they are told that a terminal is there.
 - On iOS the keys of the Korean keyboard were pressed in the simulator (26.2 and 18.6), not on a device; two spaces become a full stop there.
   Elsewhere input methods were tested with calls as the platforms make them.
 - Tested on macOS, Linux, Windows and in the iOS simulator. On Windows no input method was tried. For Android it is only built.

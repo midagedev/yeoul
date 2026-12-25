@@ -53,9 +53,7 @@ class RowPainter {
   static final Pointer<Pointer<native.NativeBoxPart>> _parts = malloc();
 
   ui.Paragraph _layout(String text, int attributes, ui.Color color, double spacing) {
-    final builder = ui.ParagraphBuilder(
-      ui.ParagraphStyle(textDirection: ui.TextDirection.ltr, maxLines: 1),
-    )
+    final builder = ui.ParagraphBuilder(ui.ParagraphStyle(textDirection: ui.TextDirection.ltr, maxLines: 1))
       ..pushStyle(
         style
             .merge(

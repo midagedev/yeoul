@@ -3,6 +3,7 @@ package gio
 import (
 	"image"
 	"runtime"
+	"strings"
 	"testing"
 
 	"gioui.org/f32"
@@ -51,6 +52,21 @@ func TestItFits(t *testing.T) {
 	width, height := s.widget.View().CellSize()
 	if info := s.terminal.Info(); info.Cols != 400/width || info.Rows != 200/height {
 		t.Fatal(info.Cols, info.Rows)
+	}
+}
+
+func TestScreenReadersGetTheText(t *testing.T) {
+	s := show(t)
+	for _, line := range []string{"여울 reads", "more"} {
+		s.terminal.Write([]byte(line + "\r\n"))
+		s.frame()
+		found := false
+		for _, node := range s.router.AppendSemantics(nil) {
+			found = found || strings.HasPrefix(node.Desc.Label, "terminal\n") && strings.Contains(node.Desc.Label, line)
+		}
+		if !found {
+			t.Fatalf("%q isn't in what a screen reader gets", line)
+		}
 	}
 }
 

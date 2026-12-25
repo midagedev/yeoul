@@ -87,6 +87,7 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
     if (old.terminal != _terminal) {
       old.terminal.removeListener(_schedule);
       _selection = null;
+      _menuAt = null;
       _pictures.clear();
       _start();
       _tellSize();
@@ -116,6 +117,7 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
 
   @override
   void dispose() {
+    _press?.cancel();
     _taken?.cancel();
     _terminal.removeListener(_schedule);
     _node.removeListener(_focusChanged);
@@ -144,7 +146,13 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
 
   RowPainter _newPainter() => RowPainter(
     TextStyle(
-      fontFamily: widget.fontFamily ?? (_mac ? 'Menlo' : defaultTargetPlatform == TargetPlatform.windows ? 'Consolas' : 'monospace'),
+      fontFamily:
+          widget.fontFamily ??
+          (_mac
+              ? 'Menlo'
+              : defaultTargetPlatform == TargetPlatform.windows
+              ? 'Consolas'
+              : 'monospace'),
       fontFamilyFallback: const ['Menlo', 'Consolas', 'DejaVu Sans Mono', 'Noto Sans Mono CJK KR', 'Apple SD Gothic Neo', 'Malgun Gothic', 'monospace'],
       fontSize: widget.fontSize,
       height: widget.lineHeight,
@@ -209,35 +217,53 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
     focusNode: _node,
     autofocus: widget.autofocus,
     onKeyEvent: _onKey,
-    child: MouseRegion(
-      cursor: SystemMouseCursors.text,
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: _down,
-        onPointerMove: _move,
-        onPointerHover: _hover,
-        onPointerUp: _up,
-        onPointerCancel: (_) => _drag = null,
-        onPointerSignal: (event) {
-          if (event is! PointerScrollEvent) return;
-          // One of all that are under the pointer.
-          GestureBinding.instance.pointerSignalResolver.register(event, (_) => _wheelBy(event.scrollDelta.dy, event.localPosition));
+    child: Stack(
+      alignment: Alignment.topLeft,
+      fit: StackFit.passthrough,
+      children: [
+        _surface(),
+        if (_menuAt case final top?)
+          Positioned(
+            top: top,
+            left: 0,
+            right: 0,
+            child: Center(heightFactor: 1, child: _menu()),
+          ),
+      ],
+    ),
+  );
+
+  Widget _surface() => MouseRegion(
+    cursor: SystemMouseCursors.text,
+    child: Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: _down,
+      onPointerMove: _move,
+      onPointerHover: _hover,
+      onPointerUp: _up,
+      onPointerCancel: (_) {
+        _press?.cancel();
+        _drag = null;
+      },
+      onPointerSignal: (event) {
+        if (event is! PointerScrollEvent) return;
+        // One of all that are under the pointer.
+        GestureBinding.instance.pointerSignalResolver.register(event, (_) => _wheelBy(event.scrollDelta.dy, event.localPosition));
+      },
+      onPointerPanZoomUpdate: (event) => _wheelBy(-event.panDelta.dy, event.localPosition),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final size = box.constrain(const Size(640, 400));
+          _fit(size);
+          return Semantics(
+            textField: true,
+            multiline: true,
+            label: 'terminal',
+            child: RepaintBoundary(
+              child: CustomPaint(size: size, painter: _ViewPainter(this, _repaint)),
+            ),
+          );
         },
-        onPointerPanZoomUpdate: (event) => _wheelBy(-event.panDelta.dy, event.localPosition),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final size = box.constrain(const Size(640, 400));
-            _fit(size);
-            return Semantics(
-              textField: true,
-              multiline: true,
-              label: 'terminal',
-              child: RepaintBoundary(
-                child: CustomPaint(size: size, painter: _ViewPainter(this, _repaint)),
-              ),
-            );
-          },
-        ),
       ),
     ),
   );
@@ -276,6 +302,10 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
         }
       }
       canvas.restore();
+    }
+    final knob = Paint()..color = opaque(painter.palette[258]);
+    for (final at in _knobs()) {
+      if (at != null) canvas.drawCircle(at, 6, knob);
     }
   }
 
@@ -350,6 +380,12 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
     }
   }
 
+  void _pasteClipboard() {
+    Clipboard.getData(Clipboard.kTextPlain).then((data) {
+      if (mounted && data?.text != null) paste(data!.text!);
+    });
+  }
+
   /// Keys for the terminal itself.
   bool _own(KeyEvent event, int held) {
     final key = event.physicalKey;
@@ -364,9 +400,7 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
       return true;
     }
     if (key == PhysicalKeyboardKey.keyV) {
-      Clipboard.getData(Clipboard.kTextPlain).then((data) {
-        if (mounted && data?.text != null) paste(data!.text!);
-      });
+      _pasteClipboard();
       return true;
     }
     if (key == PhysicalKeyboardKey.keyA && _mac) {
@@ -559,6 +593,15 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
   _Place? _reported;
   double _wheel = 0;
   int _clicks = 0;
+
+  // A finger: a long press selects, and knobs at both ends change it.
+  bool _finger = false;
+  Timer? _press;
+  Offset _pressedAt = Offset.zero;
+  double? _menuAt;
+
+  /// How far a finger on a knob is below the row that it means.
+  Offset _lift = Offset.zero;
   Duration _clickedAt = Duration.zero;
   Offset _clickedPlace = Offset.zero;
 
@@ -578,6 +621,86 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
     return _info.mouse && event.kind != PointerDeviceKind.touch && modifiers & keys.shift == 0 && !(_mac && modifiers & keys.alt != 0);
   }
 
+  /// Where the knobs are, below the ends of the selection. Null for one that isn't in view.
+  List<Offset?> _knobs() {
+    final selection = _selection;
+    if (!_finger || selection == null) return const [null, null];
+    final cell = _fonts().cell;
+    Offset? knob(int row, int col) {
+      final at = row - _info.top;
+      return at < 0 || at >= _info.rows ? null : Offset(col * cell.width, (at + 1) * cell.height + 6);
+    }
+
+    return [knob(selection.from.row, selection.from.col), knob(selection.to.row, selection.to.col + 1)];
+  }
+
+  /// Takes hold of the knob under a finger, if one is there.
+  bool _pull(Offset at) {
+    final knobs = _knobs();
+    final far = [for (final knob in knobs) knob == null ? double.infinity : (knob - at).distance];
+    final which = far[0] < far[1] ? 0 : 1;
+    if (far[which] > 24) return false;
+    final other = which == 0 ? _selection!.to : _selection!.from;
+    _drag = (from: other, to: other, clicks: 1);
+    _lift = Offset(0, _fonts().cell.height / 2 + 6);
+    _offer(false);
+    return true;
+  }
+
+  void _offer(bool show) {
+    final selection = _selection;
+    double? top;
+    if (show && selection != null) {
+      final height = _fonts().cell.height;
+      final above = (selection.from.row - _info.top) * height - 48;
+      final below = (selection.to.row - _info.top + 1) * height + 18;
+      top = above >= 0 ? above : math.max(0, math.min(below, _info.rows * height - 44));
+    }
+    if (top != _menuAt && mounted) setState(() => _menuAt = top);
+  }
+
+  Widget _menu() {
+    final words = Localizations.of<WidgetsLocalizations>(context, WidgetsLocalizations) ?? const DefaultWidgetsLocalizations();
+    final color = opaque(widget.theme.foreground);
+    Widget item(String label, VoidCallback act) => Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: act,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Text(
+            label,
+            style: TextStyle(color: color, fontSize: 14, height: 1.2, decoration: TextDecoration.none),
+          ),
+        ),
+      ),
+    );
+    return Directionality(
+      textDirection: words.textDirection,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(color.withValues(alpha: 0.18), opaque(widget.theme.background)),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            item(words.copyButtonLabel, () {
+              Clipboard.setData(ClipboardData(text: selectedText));
+              _select(null);
+            }),
+            item(words.pasteButtonLabel, _pasteClipboard),
+            item(words.selectAllButtonLabel, () {
+              selectAll();
+              _offer(true);
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _report(MouseEvent kind, int button, PointerEvent event) {
     final cell = _cell(event.localPosition);
     if (kind == MouseEvent.move && cell == _reported) return;
@@ -587,6 +710,12 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
 
   void _down(PointerDownEvent event) {
     _settle();
+    final finger = event.kind == PointerDeviceKind.touch;
+    _press?.cancel();
+    _lift = Offset.zero;
+    if (finger && _pull(event.localPosition)) return;
+    _finger = finger;
+    _offer(false);
     if (_node.hasFocus) {
       _open();
     } else {
@@ -614,8 +743,17 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
       return;
     }
     // A finger scrolls, unless it was there twice.
-    if (event.kind == PointerDeviceKind.touch && _clicks == 1) {
+    if (finger && _clicks == 1) {
       _select(null);
+      _pressedAt = event.localPosition;
+      _press = Timer(kLongPressTimeout, () {
+        if (!mounted) return;
+        HapticFeedback.selectionClick();
+        // The keyboard may have come, and have moved the rows.
+        final (from, to) = _around(_place(_pressedAt), 2);
+        _drag = (from: from, to: to, clicks: 1);
+        _select((from: from, to: to, anchorFrom: from, anchorTo: to, block: false));
+      });
       return;
     }
     final (from, to) = _around(place, _clicks);
@@ -625,15 +763,17 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
 
   void _move(PointerMoveEvent event) {
     if (_button case final button?) return _report(MouseEvent.move, button, event);
+    if ((event.localPosition - _pressedAt).distance > kTouchSlop) _press?.cancel();
     final drag = _drag;
     if (drag == null) {
       if (event.kind == PointerDeviceKind.touch) _wheelBy(-event.localDelta.dy, event.localPosition);
       return;
     }
     // While something is selected, the view follows a pointer above or below it.
-    final y = event.localPosition.dy;
+    final at = event.localPosition - _lift;
+    final y = at.dy;
     if (y < 0 || y > _info.rows * _fonts().cell.height) _terminal.scrollTo(_info.offset + (y < 0 ? 1 : -1));
-    final (from, to) = _around(_place(event.localPosition), drag.clicks);
+    final (from, to) = _around(_place(at), drag.clicks);
     _select((
       from: _before(from, drag.from) ? from : drag.from,
       to: _before(drag.to, to) ? to : drag.to,
@@ -650,6 +790,8 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
   void _up(PointerUpEvent event) {
     if (_button case final button?) _report(MouseEvent.up, button, event);
     _button = null;
+    _press?.cancel();
+    if (_drag != null && _finger) _offer(true);
     _drag = null;
   }
 
@@ -658,6 +800,7 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
     final rows = _wheel.truncate();
     if (rows == 0) return;
     _wheel -= rows;
+    _offer(false);
     final cell = _cell(at);
     final data = _terminal.wheel(rows, cell.row, cell.col, modifiers: keys.modifiersNow());
     if (data != null) _send(data);
@@ -691,6 +834,7 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
   void _select(({_Place from, _Place to, _Place anchorFrom, _Place anchorTo, bool block})? selection) {
     if (_selection == selection) return;
     _selection = selection;
+    if (selection == null) _offer(false);
     _repaint.value++;
   }
 

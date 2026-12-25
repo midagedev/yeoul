@@ -67,4 +67,4 @@ To work on it: `go/tools/lib.sh` makes the library for this machine from the Rus
 
 - Fyne doesn't tell what an input method is composing: Korean shows when a syllable is done. In Gio it shows from the first letter.
 - Programs on a pseudoterminal on Windows. Bubble Tea programs in the same process work there, and so does SSH.
-- Text for screen readers.
+- Text for screen readers in Fyne, which has no way to tell it. In Gio they get it where Gio passes it on, which is on Android.
