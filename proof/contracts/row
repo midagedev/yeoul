@@ -53,6 +53,10 @@ fn spread_out(&mut self)
     ensures text {
         specs.spelled 0 self.new.chars self.new.marks ≡ specs.joined self.old.text (specs.filled (self.old.cols - self.old.used) 32)
     }
+    ensures styles {
+        length (specs.painted 0 self.old.runs self.old.cols) ≡ self.old.cols
+            → specs.all_parts self.new.styles ≡ specs.painted 0 self.old.runs self.old.cols
+    }
 
 fn takes_text(&self, col: usize) -> bool
     ensures { result ≡ true → (self.now.spread ≡ false) × (self.now.used ≤ col) }

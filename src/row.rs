@@ -342,6 +342,7 @@ impl Line {
         self.spread = true;
         self.chars.clear();
         pad_cells(&mut self.chars, self.cols);
+        self.styles.clear();
         self.styles.resize(self.cols, Style::default());
         let mut col = 0;
         let mut base = 0;

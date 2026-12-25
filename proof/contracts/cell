@@ -6,3 +6,6 @@ pub(crate) fn is(self, other: Style) -> bool
 
 pub(crate) fn parts(self) -> [u32; 4]
     ensures { result ≡ specs.parts self }
+
+pub(crate) fn from_parts(parts: [u32; 4]) -> Style
+    ensures { specs.parts result ≡ parts }

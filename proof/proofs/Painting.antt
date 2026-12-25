@@ -6,6 +6,7 @@ from Prim.Native.Nat use bit_or, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌�
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.yeoul.crate.proofs.Ends use extends_joined, extends_length, extends_more, extends_self
 from Rattle.yeoul.crate.proofs.Kept use elem_drop, join_none
+from Rattle.yeoul.crate.proofs.Brush use joined_map, mapped
 from Rattle.yeoul.specs use Extends, Painted, SameStyle, painted, parts, since
 from Rattle.yeoul.types use cell-Style as Style, packed-Run as Run
 from native.Bits use bit_or-eq-zero_iff
@@ -27,15 +28,6 @@ all_one (suc n) (x ∷ list) a is long =
     let first : x ≡ a = grind (is 0 omega) in
     let others : take n list ≡ replicate n a = all_one n list a (λ at less. is (suc at) (grind (less))) (grind (long)) in
     rw (first, others) refl
-
-joined_map : {A B : Type 0} (f : A → B) (one other : List A) → map f (one ++ other) ≡ map f one ++ map f other
-joined_map f [] other = refl
-joined_map f (x ∷ one) other = ap (λ it. f x ∷ it) (joined_map f one other)
-
-mapped : {A B : Type 0} (f : A → B) (n : ℕ) (a : A) → map f (replicate n a) ≡ replicate n (f a)
-unfolding replicate
-mapped f zero a = refl
-mapped f (suc n) a = ap (λ it. f a ∷ it) (mapped f n a)
 
 -- The styles up to `end` are those up to `start` and then one style.
 taken : (start end : ℕ) (style : Style) (styles : List Style) → start ≤ end → end ≤ length styles → SameStyle start end style styles

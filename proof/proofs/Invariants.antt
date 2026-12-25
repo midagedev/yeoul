@@ -54,6 +54,9 @@ from Rattle.yeoul.specs use
     own_chars,
     own_marks,
     own_styles,
+    all_parts,
+    painted,
+    plain,
     marks_at,
     marks_over,
     rows,
@@ -293,12 +296,18 @@ row-impl-Line-spread_out = record {
       × (now.col ≤ now.self.old.cols) × (now.self.old.clusters ≡ now.args.self.old.clusters)
       × Halves false 0 now.self.old.chars × Solid (drop now.col now.self.old.chars) × Seconds now.self.old.chars × Stacked now.self.old.marks
       × ((characters : List ℕ) → Fills characters now.args.self.old.text now.self.old.cols
-        → Midway characters now.ch-iterator now.col now.base now.self.old.cols now.self.old.chars now.self.old.marks);
+        → Midway characters now.ch-iterator now.col now.base now.self.old.cols now.self.old.chars now.self.old.marks)
+      × (now.self.old.styles ≡ plain now.self.old.cols);
   loop-run = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true) × (now.self.old.used ≡ now.args.self.old.used)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
       × (now.start ≤ now.self.old.cols) × (now.self.old.clusters ≡ now.args.self.old.clusters)
       × Halves false 0 now.self.old.chars × Seconds now.self.old.chars × Stacked now.self.old.marks
-      × ((characters : List ℕ) → Fills characters now.args.self.old.text now.self.old.cols → HasCells now.self.old characters);
+      × ((characters : List ℕ) → Fills characters now.args.self.old.text now.self.old.cols → HasCells now.self.old characters)
+      × (length (painted 0 now.args.self.old.runs now.self.old.cols) ≡ now.self.old.cols
+        → (length (painted now.start now.run-iterator now.self.old.cols) ≡ now.self.old.cols - now.start)
+          × (drop now.start now.self.old.styles ≡ plain (now.self.old.cols - now.start))
+          × (all_parts (take now.start now.self.old.styles) ++ painted now.start now.run-iterator now.self.old.cols
+            ≡ painted 0 now.args.self.old.runs now.self.old.cols));
 }
 
 abbrev pub row-impl-Line-pad {𝓁} : row-impl-Line-pad-given {𝓁, _}

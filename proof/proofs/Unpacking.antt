@@ -24,6 +24,11 @@ from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
 from Rattle.yeoul.crate.proofs.Stacks use stacks
 from Rattle.yeoul.crate.proofs.Seconds use seconds_none, seconds_padded, text_one, text_two
 from Rattle.yeoul.crate.proofs.Orders use led_ordered, orders
+from Rattle.yeoul.crate.proofs.Brush use all_done, filled_behind, filled_up_to, painted_ends, painted_run, plain_drop
+from Rattle.yeoul.specs use all_parts, painted, parts, plain
+from Prim.Native.Nat use bit_or, ◌%◌, ◌*◌, ◌/◌, ◌^◌
+from native.List use get_elem?
+from native.Bits use mul-two-pow-bit_or
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
 -- ---- spread_out
@@ -297,3 +302,78 @@ row-impl-Line-from_packed-invariant_of-line known =
         transport (λ i. RowText (sym texts i) (sym way.line-used-is i)) done
       ] in
     grind (auto, row, orders)
+
+-- ---- the styles of a row that is spread out
+
+pub row-impl-Line-spread_out-loop-run-preserved : needs.row-impl-Line-spread_out-loop-run-preserved-goal
+row-impl-Line-spread_out-loop-run-preserved known =
+    let cols = known.args.self.old.cols in
+    let start = known.loop-run.start in
+    let end = known.max-end.result in
+    let run = known.in-Some-next.field-0.now in
+    let rest = known.borrow-next-2.new in
+    let old = known.loop-run.self-styles in
+    let new = known.borrow-deref_mut-2.new in
+    let style = known.style.result in
+    let same : parts style ≡ run.style = known.style.ensures.value in
+    let less : start ≤ end = grind (auto) in
+    let within : end ≤ cols = grind (auto) in
+    let long : length old ≡ cols = grind (auto) in
+    let is : known.loop-run.run-iterator ≡ run ∷ rest = grind (auto) in
+    let filled : new ≡ (take start (take end old) ++ replicate (end - start) style) ++ drop end old = grind (auto, lengths, equal_copies) in
+    let styles : length (painted 0 known.args.self.old.runs cols) ≡ cols
+        → (length (painted end rest cols) ≡ cols - end) × (drop end new ≡ plain (cols - end))
+          × (all_parts (take end new) ++ painted end rest cols ≡ painted 0 known.args.self.old.runs cols) =
+      λ all.
+        let (count , behind , done) = known.loop-run.invariant.11 all in
+        let ends = painted_ends start run rest cols (omega (less, within)) (transport (λ i. length (painted start (is i) cols) ≡ cols - start) count) in
+        let here : end ≡ run.end = grind (auto, ends) in
+        let was : all_parts (take start old) ++ (replicate (run.end - start) run.style ++ painted run.end rest cols) ≡ painted 0 known.args.self.old.runs cols =
+          (λ i. all_parts (take start old) ++ sym (painted_run start run rest cols) i)
+            ∙ transport (λ i. all_parts (take start old) ++ painted start (is i) cols ≡ painted 0 known.args.self.old.runs cols) done in
+        let now : all_parts (take end new) ≡ all_parts (take start old) ++ replicate (run.end - start) run.style =
+          filled_up_to old new start end style less (omega (within, long)) filled ∙ (λ i. all_parts (take start old) ++ replicate (here i - start) (same i)) in
+        ( transport (λ i. length (painted (sym here i) rest cols) ≡ cols - sym here i) ends.2
+        , filled_behind old new start end style less (omega (within, long)) filled ∙ plain_drop cols start end old less within behind
+        , (λ i. now i ++ painted (here i) rest cols) ∙ join_all (all_parts (take start old)) (replicate (run.end - start) run.style) (painted run.end rest cols) ∙ was) in
+    grind (auto, lengths, styles)
+
+pub row-impl-Line-spread_out-returns-clause-styles : needs.row-impl-Line-spread_out-returns-clause-styles-goal
+row-impl-Line-spread_out-returns-clause-styles known all =
+    let cols = known.args.self.old.cols in
+    let start = known.loop-run.start in
+    let none : known.loop-run.run-iterator ≡ [] = grind (auto) in
+    let (_ , behind , done) = known.loop-run.invariant.11 all in
+    grind (known.end-self, all_done cols start known.loop-run.self-styles _ behind
+      (transport (λ i. all_parts (take start known.loop-run.self-styles) ++ painted start (none i) cols ≡ painted 0 known.args.self.old.runs cols) done))
+
+-- A half of a style from two parts of it.
+halves_of : (low high : ℕ) → low < 4294967296 → high < 4294967296
+    → bit_or ((high * 2 ^ 32) % 2 ^ 64) low ≡ high * 4294967296 + low
+halves_of low high small less =
+    let one : (high * 2 ^ 32) % 2 ^ 64 ≡ high * 2 ^ 32 = omega (less) in
+    (λ i. bit_or (one i) low) ∙ mul-two-pow-bit_or 32 high low (omega (small))
+
+four_of : (list : List ℕ) (a b c d : ℕ) → length list ≡ 4 → get_elem? list 0 ≡ some a → get_elem? list 1 ≡ some b → get_elem? list 2 ≡ some c
+    → get_elem? list 3 ≡ some d → list ≡ a ∷ b ∷ c ∷ d ∷ []
+four_of (a' ∷ b' ∷ c' ∷ d' ∷ []) a b c d long one two three four = grind (one, two, three, four)
+four_of [] a b c d long one two three four = absurd (omega long)
+four_of (_ ∷ []) a b c d long one two three four = absurd (omega long)
+four_of (_ ∷ _ ∷ []) a b c d long one two three four = absurd (omega long)
+four_of (_ ∷ _ ∷ _ ∷ []) a b c d long one two three four = absurd (omega long)
+four_of (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) a b c d long one two three four = absurd (omega long)
+
+back : (low high both : ℕ) → low < 4294967296 → high < 4294967296 → both ≡ high * 4294967296 + low
+    → (both % 4294967296 ≡ low) × (both / 4294967296 ≡ high)
+back low high both small less is = (omega (small, less, is) , omega (small, less, is))
+
+pub cell-impl-Style-from_parts-returns : needs.cell-impl-Style-from_parts-returns-goal
+cell-impl-Style-from_parts-returns known =
+    let a = known.from-2.result in
+    let b = known.from.result in
+    let c = known.from-4.result in
+    let d = known.from-3.result in
+    let list : known.args.parts ≡ a ∷ b ∷ c ∷ d ∷ [] = four_of known.args.parts a b c d (grind (auto)) (grind (auto)) (grind (auto)) (grind (auto)) (grind (auto)) in
+    let one = back a b _ (grind (auto)) (grind (auto)) (halves_of a b (grind (auto)) (grind (auto))) in
+    let two = back c d _ (grind (auto)) (grind (auto)) (halves_of c d (grind (auto)) (grind (auto))) in
+    grind (list, one, two)

@@ -15,6 +15,12 @@ pub(crate) struct History
 pub(crate) fn new(end: usize, style: Style) -> Run
     ensures { (end < 4294967296 → result.end ≡ end) × (result.style ≡ specs.parts style) }
 
+pub(crate) fn end(&self) -> usize
+    ensures { result ≡ self.now.end }
+
+pub(crate) fn style(&self) -> Style
+    ensures { specs.parts result ≡ self.now.style }
+
 pub(crate) fn is_plain(&self) -> bool
     ensures { result ≡ true → self.now.style ≡ 0 ∷ 0 ∷ 0 ∷ 0 ∷ [] }
 

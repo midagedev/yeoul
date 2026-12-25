@@ -1,0 +1,93 @@
+-- Runs give each cell its style.
+mod Brush where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
+from Rattle.yeoul.specs use painted, parts, plain
+from Rattle.yeoul.types use cell-Style as Style, packed-Run as Run
+from native.List use drop, drop-drop, drop_left, length, length-drop, lengths, replicate, take, take-append-drop, take-take, take_left
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub joined_map : {A B : Type 0} (f : A → B) (one other : List A) → map f (one ++ other) ≡ map f one ++ map f other
+joined_map f [] other = refl
+joined_map f (x ∷ one) other = ap (λ it. f x ∷ it) (joined_map f one other)
+
+pub mapped : {A B : Type 0} (f : A → B) (n : ℕ) (a : A) → map f (replicate n a) ≡ replicate n (f a)
+unfolding replicate
+mapped f zero a = refl
+mapped f (suc n) a = ap (λ it. f a ∷ it) (mapped f n a)
+
+length_copies : {A : Type 0} (n : ℕ) (a : A) → length (replicate n a) ≡ n
+length_copies n a = grind (lengths)
+
+-- Runs give at least as many columns as there are.
+painted_most : (at : ℕ) (runs : List Run) (cols : ℕ) → cols ≤ at + length (painted at runs cols)
+unfolding painted
+painted_most at [] cols = grind (lengths)
+painted_most at (run ∷ runs) cols =
+    let next = painted_most run.end runs cols in
+    grind (lengths, next)
+
+-- If they give just those, each ends behind the one before it, and within the columns.
+pub painted_ends : (at : ℕ) (run : Run) (runs : List Run) (cols : ℕ) → at ≤ cols → length (painted at (run ∷ runs) cols) ≡ cols - at
+    → (at ≤ run.end) × (run.end ≤ cols) × (length (painted run.end runs cols) ≡ cols - run.end)
+unfolding painted
+painted_ends at run runs cols less all =
+    let next = painted_most run.end runs cols in
+    let sum : (run.end - at) + length (painted run.end runs cols) ≡ cols - at = grind (lengths, all) in
+    (omega (next, sum, less) , omega (next, sum, less) , omega (next, sum, less))
+
+pub painted_run : (at : ℕ) (run : Run) (runs : List Run) (cols : ℕ)
+    → painted at (run ∷ runs) cols ≡ replicate (run.end - at) run.style ++ painted run.end runs cols
+unfolding painted
+painted_run at run runs cols = refl
+
+pub painted_none : (at cols : ℕ) → painted at [] cols ≡ map parts (plain (cols - at))
+unfolding painted
+painted_none at cols = sym (mapped parts (cols - at) (record { colors = 0; rest = 0; }))
+
+-- Cells from `start` to `end` are filled with one style: what is up to `end` then, and what is behind it.
+pub filled_up_to : (old new : List Style) (start end : ℕ) (style : Style) → start ≤ end → end ≤ length old
+    → new ≡ (take start (take end old) ++ replicate (end - start) style) ++ drop end old
+    → map parts (take end new) ≡ map parts (take start old) ++ replicate (end - start) (parts style)
+filled_up_to old new start end style less within is =
+    let front : List Style = take start (take end old) ++ replicate (end - start) style in
+    let long : length front ≡ end = grind (lengths, less, within) in
+    let cut : take end new ≡ front = ap (take end) is ∙ ap (λ n. take n (front ++ drop end old)) (sym long) ∙ take_left front (drop end old) in
+    let same : take start (take end old) ≡ take start old = grind (take-take, less) in
+    ap (map parts) cut ∙ joined_map parts (take start (take end old)) (replicate (end - start) style)
+      ∙ (λ i. map parts (same i) ++ mapped parts (end - start) style i)
+
+pub filled_behind : (old new : List Style) (start end : ℕ) (style : Style) → start ≤ end → end ≤ length old
+    → new ≡ (take start (take end old) ++ replicate (end - start) style) ++ drop end old → drop end new ≡ drop end old
+filled_behind old new start end style less within is =
+    let front : List Style = take start (take end old) ++ replicate (end - start) style in
+    let long : length front ≡ end = grind (lengths, less, within) in
+    ap (drop end) is ∙ ap (λ n. drop n (front ++ drop end old)) (sym long) ∙ drop_left front (drop end old)
+
+drop_copies : {A : Type 0} (k n : ℕ) (a : A) → drop k (replicate n a) ≡ replicate (n - k) a
+unfolding replicate
+drop_copies zero n a =
+    let left : n ≡ n - 0 = omega in
+    ap (λ m. replicate m a) left
+drop_copies (suc k) zero a =
+    let left : 0 ≡ 0 - suc k = omega in
+    ap (λ m. replicate m a) left
+drop_copies (suc k) (suc n) a =
+    let left : n - k ≡ suc n - suc k = omega in
+    drop_copies k n a ∙ ap (λ m. replicate m a) left
+
+pub plain_drop : (cols start end : ℕ) (styles : List Style) → start ≤ end → end ≤ cols → drop start styles ≡ plain (cols - start) → drop end styles ≡ plain (cols - end)
+plain_drop cols start end styles less within is =
+    let sum : start + (end - start) ≡ end = omega (less) in
+    let left : (cols - start) - (end - start) ≡ cols - end = omega (less, within) in
+    let both : drop (end - start) (drop start styles) ≡ drop end styles = grind (drop-drop, sum) in
+    sym both ∙ ap (drop (end - start)) is ∙ drop_copies (end - start) (cols - start) (record { colors = 0; rest = 0; }) ∙ ap plain left
+
+-- All of the styles, once the runs are done.
+pub all_done : (cols start : ℕ) (styles : List Style) (all : List (List ℕ)) → drop start styles ≡ plain (cols - start)
+    → map parts (take start styles) ++ painted start [] cols ≡ all → map parts styles ≡ all
+all_done cols start styles all rest is =
+    ap (map parts) (sym (take-append-drop start styles)) ∙ joined_map parts (take start styles) (drop start styles)
+      ∙ (λ i. map parts (take start styles) ++ map parts (rest i)) ∙ (λ i. map parts (take start styles) ++ sym (painted_none start cols) i) ∙ is
