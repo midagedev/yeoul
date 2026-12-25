@@ -1,0 +1,10 @@
+# For `xcodegen`: run.sh writes where the package is into it.
+name: Keyboard
+options: {bundleIdPrefix: dev.yeoul, deploymentTarget: {iOS: "17.0"}}
+settings: {GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0", INFOPLIST_KEY_UILaunchScreen_Generation: YES}
+packages: {yeoul: {path: PACKAGE}}
+targets:
+  Terminal: {type: application, platform: iOS, sources: [App], dependencies: [{package: yeoul, product: Yeoul}]}
+  Keyboard: {type: bundle.ui-testing, platform: iOS, sources: [Tests], dependencies: [{target: Terminal}]}
+schemes:
+  Keyboard: {build: {targets: {Terminal: all, Keyboard: all}}, test: {targets: [Keyboard]}}

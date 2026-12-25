@@ -1,7 +1,11 @@
-#if os(macOS)
-import AppKit
 import CoreText
 import CYeoul
+import Foundation
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
 
 /// Draws rows. A cell is where the grid says it is, whatever the advance of the font that has the character.
 final class RowPainter {
@@ -29,10 +33,9 @@ final class RowPainter {
     private var batchFont = 0
     private var batchColor: UInt32 = 0
 
-    init(font: NSFont, scale: CGFloat, lineHeight: CGFloat, theme: Theme) {
+    init(font base: CTFont, scale: CGFloat, lineHeight: CGFloat, theme: Theme) {
         self.theme = theme
         self.scale = scale
-        let base = font as CTFont
         let size = CTFontGetSize(base)
         light = UInt32(max(1, (size * scale / 14).rounded()))
         fonts = (0..<4).map { style in
@@ -283,4 +286,3 @@ final class RowPainter {
         return Int(out.live_cursor_col)
     }
 }
-#endif

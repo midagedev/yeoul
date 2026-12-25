@@ -40,7 +40,6 @@ jobs:
       - run: bash native/tests/smoke.sh
       - run: bash native/tools/xcframework.sh
       - run: swift test
-      # The part without a view is for iOS too.
       - run: |
           phone=$(xcrun simctl list devices available | grep iPhone | tail -1 | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}')
           xcodebuild test -quiet -scheme yeoul-Package -destination "id=$phone" -derivedDataPath "$RUNNER_TEMP/ios"

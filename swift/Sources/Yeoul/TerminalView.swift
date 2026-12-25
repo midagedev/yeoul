@@ -41,7 +41,7 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
         terminal.setTheme(theme)
         self.font = font
         self.theme = theme
-        painter = RowPainter(font: font, scale: 2, lineHeight: 1, theme: theme)
+        painter = RowPainter(font: font as CTFont, scale: 2, lineHeight: 1, theme: theme)
         terminal.look(insist: true)
         frameInfo = terminal.info()
         super.init(frame: frame)
@@ -101,7 +101,7 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
     public override var isOpaque: Bool { true }
 
     private func remake() {
-        painter = RowPainter(font: font, scale: window?.backingScaleFactor ?? 2, lineHeight: lineHeight, theme: theme)
+        painter = RowPainter(font: font as CTFont, scale: window?.backingScaleFactor ?? 2, lineHeight: lineHeight, theme: theme)
         let scale = window?.backingScaleFactor ?? 2
         yeoul_set_pictures(terminal.handle, Pictures.limit, UInt32((cellSize.width * scale).rounded()), UInt32((cellSize.height * scale).rounded()))
         fit()
@@ -339,16 +339,6 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
 
     // MARK: The mouse
 
-    /// A cell by the number of its row, so that it stays when output comes.
-    private struct Place: Comparable {
-        var row: UInt64
-        var col: Int
-        static func < (a: Place, b: Place) -> Bool { (a.row, a.col) < (b.row, b.col) }
-    }
-    private struct Selection {
-        var from, to: Place
-        var block = false
-    }
     private var selection: Selection?
     private var anchor: (from: Place, to: Place, lines: Bool, words: Bool)?
     private var held: Int?
@@ -397,7 +387,7 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
         unmarkText()
         if down(0, event) { return }
         let at = place(event)
-        let line = Int(Int64(at.row) - Int64(terminal.info().screen))
+        let line = terminal.line(of: at)
         if event.modifierFlags.contains(.command), let link = terminal.link(line: line, col: at.col) {
             onLink?(link)
             return
@@ -407,7 +397,7 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
             return mouseDragged(with: event)
         }
         let (lines, words) = (event.clickCount >= 3, event.clickCount == 2)
-        let around = around(at, lines: lines, words: words)
+        let around = terminal.around(at, lines: lines, words: words)
         anchor = (around.from, around.to, lines, words)
         select(lines || words ? Selection(from: around.from, to: around.to) : nil)
     }
@@ -416,7 +406,7 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
         if let held { return report(.move, held, event) }
         guard let anchor else { return }
         if follow(event) { look(insist: true) }
-        let now = around(place(event), lines: anchor.lines, words: anchor.words)
+        let now = terminal.around(place(event), lines: anchor.lines, words: anchor.words)
         select(Selection(from: min(anchor.from, now.from), to: max(anchor.to, now.to), block: event.modifierFlags.contains(.option)))
     }
 
@@ -475,47 +465,19 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
 
     private func selected(in row: Int) -> Range<Int> {
         guard let selection else { return 0..<0 }
-        let row = frameInfo.top + UInt64(row)
-        guard row >= selection.from.row, row <= selection.to.row else { return 0..<0 }
-        if selection.block {
-            let cols = [selection.from.col, selection.to.col]
-            return cols.min()!..<cols.max()! + 1
-        }
-        let from = row == selection.from.row ? selection.from.col : 0
-        let to = row == selection.to.row ? selection.to.col + 1 : frameInfo.cols
-        return from..<max(from, to)
-    }
-
-    private func around(_ at: Place, lines: Bool, words: Bool) -> (from: Place, to: Place) {
-        let screen = Int64(terminal.info().screen)
-        let line = Int(Int64(at.row) - screen)
-        guard lines || words, let range = lines ? terminal.line(line) : terminal.word(line: line, col: at.col) else { return (at, at) }
-        let place = { (at: (line: Int, col: Int)) in Place(row: UInt64(screen + Int64(at.line)), col: at.col) }
-        return (place(range.from), place(range.to))
+        return selection.columns(in: frameInfo.top + UInt64(row), of: frameInfo.cols)
     }
 
     /// Selects the next place of a text and moves the view there: an older one if `backwards`, and on from the other end after the last one.
     /// While more is typed the place stays, if it still is one. False if there is none.
     @discardableResult public func find(_ text: String, backwards: Bool = true, matchCase: Bool = false) -> Bool {
-        let screen = Int64(terminal.info().screen)
-        let line = { (row: UInt64) in Int(Int64(row) - screen) }
-        let now = selection.map { Terminal.Range(from: (line($0.from.row), $0.from.col), to: (line($0.to.row), $0.to.col)) }
-        guard let found = terminal.find(text, backwards: backwards, matchCase: matchCase, now: now) else { return false }
-        terminal.reveal(line: found.from.line)
-        let place = { (at: (line: Int, col: Int)) in Place(row: UInt64(screen + Int64(at.line)), col: at.col) }
-        select(Selection(from: place(found.from), to: place(found.to)))
+        guard let found = terminal.next(text, backwards: backwards, matchCase: matchCase, after: selection) else { return false }
+        select(found)
         look(insist: true)
         return true
     }
 
-    public var selectedText: String {
-        guard let selection else { return "" }
-        let screen = Int64(terminal.info().screen)
-        let line = { (row: UInt64) in Int(Int64(row) - screen) }
-        let cols = [selection.from.col, selection.to.col]
-        let (left, right) = selection.block ? (cols.min()!, cols.max()!) : (selection.from.col, selection.to.col)
-        return terminal.text(from: (line(selection.from.row), left), to: (line(selection.to.row), right), block: selection.block)
-    }
+    public var selectedText: String { selection.map(terminal.text(of:)) ?? "" }
 
     @objc public func copy(_ sender: Any?) {
         let text = selectedText
@@ -536,8 +498,7 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
     }
 
     public override func selectAll(_ sender: Any?) {
-        let info = terminal.info()
-        select(Selection(from: Place(row: info.screen - UInt64(info.history), col: 0), to: Place(row: info.screen + UInt64(info.rows - 1), col: info.cols - 1)))
+        select(terminal.everything)
     }
 
     public func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {

@@ -11,7 +11,8 @@ system's. “Tests” play events or calls that were recorded or written down. T
 | Web: Chromium and WebKit on Linux | pressed, ibus-hangul and mozc: `input-methods.yml` | by hand | one differs, see below |
 | Web: WKWebView on macOS, Korean | typed by a person | once, before 0.2.4 | right |
 | Swift: macOS | `swift test` | each push that touches it | passes |
-| Swift: iOS | tests of the engine in the simulator | each push that touches it | pass; there is no view for iOS |
+| Swift: iOS | tests of the engine and the view, in the simulator | each push that touches it | pass |
+| Swift: iOS 26.2 and 18.6 | pressed, in the simulator, with a finger's long press, copying and pasting: `swift/Tools/ios` | by hand | passes |
 | Flutter: Linux, macOS | `flutter test` | Linux on each push that touches it, macOS by hand | passes |
 | Flutter: iOS 26.2 and 18.6 | pressed, in the simulator: `flutter/tool/ios` | by hand | passes since 0.1.2 |
 | Flutter: Windows | `flutter test`, and an app is built | each push that touches it | passes |
@@ -44,6 +45,10 @@ the code from before, and failed. The first is only seen in a picture or by the 
 
 The third one nearly got away: the tool printed 한, as a DEL that is printed can't be seen. It writes `\x7f` now.
 
+It happened again on 2026-12-26 with the Swift view for iOS. Its tests played a Backspace and then a syllable, and passed. The keyboard selects what it wants to
+change first (`selectedTextRange`), and the view ignored that: 가나 became 가가가가. And after Control the keyboard still composed ㅊ with the
+syllable before it, to 갗, so that no Ctrl+C was sent. The tests make the recorded calls now, and the tool presses both.
+
 The story with pictures: [English](https://yeoul.midagedev.com/korean-ios.html), [한국어](https://yeoul.midagedev.com/hangul-ios.html).
 
 ## Doing it again
@@ -52,7 +57,8 @@ The story with pictures: [English](https://yeoul.midagedev.com/korean-ios.html),
 cd web && npm ci && tools/build-wasm.sh out/yeoul.wasm && node tools/build.mjs
 node tools/ios/run.mjs 26.2              # Safari. ONLY=Backspace EVENTS=1 for one case with its events, PICTURES=DIR for the screens
 bash ../flutter/tool/ios/run.sh 26.2    # Flutter
+bash ../swift/Tools/ios/run.sh 26.2      # Swift, after `bash native/tools/xcframework.sh`
 gh workflow run input-methods.yml        # Linux
 ```
 
-The first two want Xcode with that runtime and `xcodegen`. Each makes a simulator and deletes it, in one to three minutes.
+Those for iOS want Xcode with that runtime and `xcodegen`. Each makes a simulator and deletes it, in one to three minutes.

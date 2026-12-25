@@ -40,7 +40,7 @@ It is version 0.1, and its interface will still change.
 | For | |
 |---|---|
 | Electron, Tauri, Wails, web pages, React, Svelte | [`npm install yeoul`](web/package/README.md) |
-| macOS apps in Swift, with a view for AppKit and SwiftUI | [`swift/`](swift/README.md), a Swift package |
+| macOS and iOS apps in Swift, with a view for SwiftUI, AppKit and UIKit | [`swift/`](swift/README.md), a Swift package |
 | Flutter, for desktops and phones | [`flutter pub add yeoul`](flutter/README.md) |
 | Android, a view in Kotlin | [`io.github.midagedev:yeoul-android`](android/README.md) |
 | Go, widgets for Fyne and Gio | `go get github.com/midagedev/yeoul/go/fyne` or `.../go/gio`, [more](go/README.md) |
@@ -135,7 +135,7 @@ cd web && npm ci && node tools/build.mjs && node tools/serve.mjs
 
 The tests run in Chromium, Firefox and WebKit. Real input methods were tried in a macOS web view (Korean) and on Linux with
 ibus (hangul and mozc, in Chromium and WebKit). On Linux, WebKit types a syllable twice if you click while it is being
-composed, as it does in any text field. The Korean keyboard of iOS 26.2 and 18.6 was tried in Safari, in the simulator and not
+composed, as it does in any text field. The Korean keyboard of iOS 26.2 and 18.6 was tried in Safari and in the Swift and Flutter views, in the simulator and not
 on an iPhone (`web/tools/ios`). Input methods in Firefox and on Windows, and Japanese on a Mac, haven't been tried.
 [docs/checks.md](docs/checks.md) has what was checked on each platform, how, and what that found. It lacks blinking text and the keypad's application mode.
 
