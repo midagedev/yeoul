@@ -266,7 +266,7 @@ export class TerminalView {
     this.#info = this.#engine.info()
     this.#input = new TextInput(field, {
       send: (data) => this.#type(data),
-      draft: (text, sent) => this.#compose(text, sent),
+      draft: (text, sent) => this.compose(text, sent),
       key: (event) => this.#key(event),
     })
     this.#listen()
@@ -835,7 +835,11 @@ export class TerminalView {
     if (text) this.#type(encodePaste(text, this.#info.modes.bracketedPaste))
   }
 
-  #compose(text: string, sent: string): void {
+  /**
+   * For a page that brings its own field: shows at the cursor what is being composed there, and none of it once `text` is empty.
+   * `sent` is what of it the program was just given, which stays there until the program has drawn it. Nothing is sent by this.
+   */
+  compose(text: string, sent = ''): void {
     if (sent) {
       this.#echo += sent
       clearTimeout(this.#echoTimer)

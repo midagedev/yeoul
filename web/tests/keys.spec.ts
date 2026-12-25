@@ -340,3 +340,35 @@ test('a view that isn\'t interactive draws, and leaves keys, pointer and focus t
   })
   expect(after).toEqual({ offset: 0, moved: 5, log: [], typed: 'a', focused: false, selected: false })
 })
+
+test('a page with a field of its own shows at the cursor what is being composed there', async ({ page }) => {
+  await page.goto('/?silent')
+  await page.waitForFunction(() => window.demo)
+  const seen = await page.evaluate(async () => {
+    const { view } = window.demo
+    const host = document.createElement('div')
+    host.style.cssText = 'position:fixed;inset:0;z-index:9'
+    document.body.append(host)
+    const View = view.constructor as new (...args: unknown[]) => typeof view
+    const log: string[] = []
+    const quiet = new View(view.module, { cols: 40, rows: 10, interactive: false }, { data: (text: string) => log.push(text) })
+    host.append(quiet.element)
+    const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const picture = async () => (await drawn(), quiet.screen.toDataURL())
+    // Also where the program hides the cursor.
+    quiet.write('\x1b[?25l> ')
+    const before = await picture()
+    quiet.compose('하')
+    const composed = await picture()
+    quiet.compose('', '하')
+    const waits = await picture()
+    quiet.write('하')
+    const echoed = await picture()
+    quiet.compose('ㄴ')
+    quiet.compose('')
+    const over = await picture()
+    quiet.dispose()
+    return { shows: composed !== before, stays: waits !== before, once: over === echoed, log }
+  })
+  expect(seen).toEqual({ shows: true, stays: true, once: true, log: [] })
+})
