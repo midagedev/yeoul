@@ -38,6 +38,8 @@ jobs:
       - run: rustup component add rustfmt clippy
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # That proof/broken fits the code. Whether each is refused is for the prover, which needs a Mac.
+      - run: perl proof/breaks.pl src proof/broken "$(mktemp -d)"
       - run: bash scripts/scan.sh
       - run: bash scripts/scan.sh --history
   web:

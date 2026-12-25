@@ -34,6 +34,13 @@ pub(crate) fn forget_one(&mut self, kept: Option<u64>) -> bool
             × (kept ≡ None → 1 ≤ length self.old.stored → result ≡ true)
     }
 
+pub(crate) fn place(&mut self, place: Place)
+    ensures newest { (others : List _) × (self.new.places ≡ drop (length others + 1 - 1024) (others ++ (place ∷ []))) }
+    ensures all { place.placement ≡ 0 → self.new.places ≡ drop (length self.old.places + 1 - 1024) (self.old.places ++ (place ∷ [])) }
+
+fn set_places(&mut self, mut places: Vec<Place>)
+    ensures newest { self.new.places ≡ drop (length places - 1024) places }
+
 pub(crate) fn identify(data: &[u8]) -> Option<(ImageFormat, u32, u32)>
     ensures {
         elim result [ None ↦ ⊤ | Some it ↦ specs.IsFile it.0 × (1 ≤ it.1) × (it.1 ≤ 10000) × (1 ≤ it.2) × (it.2 ≤ 10000) ]

@@ -12,13 +12,17 @@ open my $h, '<', $broken or die "$broken: $!\n";
 while (my $line = <$h>) {
     chomp $line;
     next if $line eq '' || $line =~ /^#/;
-    my ($module, $from) = split /@@/, $line;
+    my @parts = split /@@/, $line, -1;
+    @parts == 3 or die "$broken: this isn't MODULE\@\@FROM\@\@TO: $line\n";
+    my ($module, $from, $to) = @parts;
+    $from ne '' && $from ne $to or die "$broken: this changes nothing: $line\n";
     my $code = $code{$module} //= do {
         my ($file) = grep { -f } "$src/$module.rs", "$src/term/$module.rs" or die "$broken: no module '$module'\n";
         local $/; open my $f, '<', $file or die "$file: $!\n"; <$f>
     };
     my $at = index $code, $from;
     $at >= 0 or die "$broken: '$from' is not in $module\n";
+    index($code, $from, $at + 1) < 0 or die "$broken: '$from' is in $module more than once\n";
     my $before = substr $code, 0, $at;
     my $function = '*';
     $function = $2 if $before =~ /.*^( *)(?:pub(?:\(\w+\))? )?(?:const )?fn (\w+)(?!.*^\1\})/ms;

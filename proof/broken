@@ -139,7 +139,7 @@ utf8@@while let [more @ .., b' '] = text {@@while let [more @ .., _] = text {
 utf8@@out.extend_from_slice(&text[..text.len() / 16 * 16]);@@out.extend_from_slice(&text[..text.len() / 16 * 8]);
 # These give another character than the bytes spell, or a control.
 utf8@@(point, 0x800, 3)@@(point, 0x20, 3)
-utf8@ point = u32::from(a & 0x0f) << 12@ point = u32::from(a & 0x0f) << 13
+utf8@@ point = u32::from(a & 0x0f) << 12@@ point = u32::from(a & 0x0f) << 13
 utf8@@[a @ 0x20..=0x7e, ..] => (u32::from(a), 0x20, 1),@@[a @ 0x00..=0x7e, ..] => (u32::from(a), 0x00, 1),
 # These keep other text of a row than its cells show.
 row@@utf8::push(out, *ch);@@utf8::push(out, ' ');
@@ -216,3 +216,6 @@ cell@@u64::from(bg) << 32 | u64::from(fg)@@u64::from(fg) << 32 | u64::from(bg)
 row@@self.marks.insert(end, (col, mark));@@self.marks.insert(first, (col, mark));
 row@@self.marks[end - 1].0 > col@@self.marks[end - 1].0 >= col
 row@@self.marks[first - 1].0 == col@@self.marks[first - 1].0 <= col
+image@@places.split_off(places.len() - MAX_PLACES)@@places.split_off(places.len() - MAX_PLACES + 1)
+image@@self.places = left;@@self.places = places;
+image@@if place.placement != 0 && self@@if place.placement != 1 && self
