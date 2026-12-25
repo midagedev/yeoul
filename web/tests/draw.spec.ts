@@ -358,6 +358,12 @@ test('pictures go on into the rows beyond the screen', async ({ page }) => {
   const errors = await open(page)
   const got = await page.evaluate(async () => {
     const { view } = window.demo
+    // A busy machine decodes a picture late, and then the rows beyond the screen have to be drawn again.
+    const decode = window.createImageBitmap.bind(window) as (...all: unknown[]) => Promise<ImageBitmap>
+    window.createImageBitmap = (async (...all: unknown[]) => {
+      await rest(400)
+      return decode(...all)
+    }) as typeof window.createImageBitmap
     const rest = (time: number) => new Promise((done) => setTimeout(done, time))
     view.setPictures({ bytes: 1 << 24, cell: [10, 20] })
     view.resize(20, 10)
@@ -385,13 +391,14 @@ test('pictures go on into the rows beyond the screen', async ({ page }) => {
       const box = view.screen.getBoundingClientRect()
       return !!view.pictureAt(box.left + 4, box.top + (row + 0.5) * height)
     }
-    const all = []
+    const all: unknown[] = []
     // The first row in view is 28 at the end.
     for (const by of [-24, 4, 8, 2, 2, 8]) {
       view.scrollBy(by)
       // The view draws in the next frame, which a busy machine may give later than any time that one would wait.
       await new Promise((done) => requestAnimationFrame(done))
       await rest(80)
+      for (let tries = 0; !all.length && tries < 100 && !rows().join('').includes('#'); tries++) await rest(50)
       all.push([view.info.offset, ...rows(), press(-1), press(9) || press(11)])
     }
     return all
