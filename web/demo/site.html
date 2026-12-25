@@ -51,8 +51,8 @@ terminal.onData((text) =&gt; program.write(text))
 program.onOutput((bytes) =&gt; terminal.write(bytes))</code></pre>
 <p><a href="https://github.com/midagedev/yeoul/blob/main/web/package/README.md">Read more about the web view</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/web.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Web view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-swift" aria-labelledby="t-swift" class="panel" hidden>
-<div><p>macOS apps in SwiftUI and AppKit. The view draws with Core Text: no web view.</p>
-<div class="line"><code id="i-swift">.package(url: &quot;https://github.com/midagedev/yeoul&quot;, from: &quot;0.2.2&quot;)</code><button data-copy="i-swift">Copy</button></div>
+<div><p>macOS and iOS apps in SwiftUI, AppKit and UIKit. The view draws with Core Text: no web view.</p>
+<div class="line"><code id="i-swift">.package(url: &quot;https://github.com/midagedev/yeoul&quot;, from: &quot;0.3.0&quot;)</code><button data-copy="i-swift">Copy</button></div>
 <pre><code>import Yeoul
 
 TerminalSurface { view in
@@ -71,7 +71,7 @@ TerminalView(terminal, autofocus: true)</code></pre>
 <p><a href="https://github.com/midagedev/yeoul/blob/main/flutter/README.md">Read more about Flutter</a></p></div><img src="https://raw.githubusercontent.com/midagedev/yeoul/media/flutter.webp" alt="A black hole, underlines, Korean, Japanese and emoji in the Flutter view" loading="lazy" width="1280" height="768"></div>
 <div role="tabpanel" id="p-android" aria-labelledby="t-android" class="panel" hidden>
 <div><p>A view in Kotlin for SSH clients and the like, from Android 7 on.</p>
-<div class="line"><code id="i-android">implementation(&quot;io.github.midagedev:yeoul-android:0.1.1&quot;)</code><button data-copy="i-android">Copy</button></div>
+<div class="line"><code id="i-android">implementation(&quot;io.github.midagedev:yeoul-android:0.2.0&quot;)</code><button data-copy="i-android">Copy</button></div>
 <pre><code>val terminal = Terminal()
 terminal.onData = { bytes -&gt; session.write(bytes) }
 terminalView.terminal = terminal
@@ -121,7 +121,7 @@ assert_eq!(term.row(0).unwrap().text(), &quot;hello&quot;);</code></pre>
 <div><h3>What can I use in place of xterm.js?</h3><p>yeoul, if people type Korean in it on a Mac, if one page has many terminals, or if a lot of output comes. Stay with xterm.js if you need its addons, its buffer and parser, or something that many apps have run for years. <a href="xterm-alternative.html">yeoul and xterm.js compared, and how to move</a></p></div>
 <div><h3>How do I add a terminal to a Tauri or Electron app?</h3><p>Install the npm package yeoul, make the terminal with createTerminal, and join it to the shell’s process with connect, which also holds back output that comes too fast. Step by step: <a href="tauri-terminal.html">a terminal in Tauri</a>, <a href="electron-terminal.html">a terminal in Electron</a>. Both have a whole app to copy.</p></div>
 <div><h3>Why does Korean input break in web terminals on a Mac?</h3><p>WebKit tells of no composition for macOS’s own Korean input method. It puts in the first letter and then replaces it while the syllable grows. A terminal that waits for the end of a composition loses the vowels. <a href="korean.html">The reason in detail, and the fix</a></p></div>
-<div><h3>Is there a terminal widget for SwiftUI, Flutter or Android?</h3><p>Yes, one for each, with the same engine: the Swift package has a view for SwiftUI and AppKit on macOS, the Flutter package a widget for desktops and phones, and the Android library a view in Kotlin. None of them uses a web view. <a href="swiftui-terminal.html">A terminal view for SwiftUI</a></p></div>
+<div><h3>Is there a terminal widget for SwiftUI, Flutter or Android?</h3><p>Yes, one for each, with the same engine: the Swift package has a view for macOS and iOS, the Flutter package a widget for desktops and phones, and the Android library a view in Kotlin. None of them uses a web view. <a href="swiftui-terminal.html">A terminal view for SwiftUI</a></p></div>
 <div><h3>How does it differ from libghostty?</h3><p>Both are engines without a window of their own. yeoul also brings the views, for five platforms. Its rows of typical text take less memory. Ghostty’s library does things that yeoul doesn’t, such as animated pictures. <a href="https://github.com/midagedev/yeoul#how-it-compares">The measurements</a></p></div>
 <div><h3>Is it ready to use?</h3><p>It runs in the author’s own apps. It is new and below version 1.0, so its interface will still change, and few others use it so far. Input methods on Windows and an iPhone itself haven’t been tried. It is free, under the MIT licence.</p></div>
 </div></div></section>

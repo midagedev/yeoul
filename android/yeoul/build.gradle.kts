@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "io.github.midagedev"
-version = "0.1.1"
+version = "0.2.0"
 
 /** What Android calls a processor, and what Rust does. */
 val targets = mapOf("arm64-v8a" to "aarch64-linux-android", "armeabi-v7a" to "armv7-linux-androideabi", "x86_64" to "x86_64-linux-android")

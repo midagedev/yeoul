@@ -24,7 +24,7 @@ AndroidView(factory = { TerminalView(it).apply { this.terminal = terminal } }, m
 ## Getting it
 
 ```kotlin
-dependencies { implementation("io.github.midagedev:yeoul-android:0.1.1") }
+dependencies { implementation("io.github.midagedev:yeoul-android:0.2.0") }
 ```
 
 It is on Maven Central, with the engine for all three processors in 0.9 MB. To build it takes the NDK, Gradle 9.5 and

@@ -1,6 +1,6 @@
 {
   "name": "yeoul",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "description": "Terminal emulator component for Electron, Tauri, Wails and web pages: a fast Rust/WebAssembly engine, Korean and other input methods also in WKWebView, many terminals without WebGL limits. React and Svelte wrappers. An alternative to xterm.js.",
   "keywords": [
     "terminal",

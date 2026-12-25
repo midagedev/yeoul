@@ -10,8 +10,8 @@ let engine: Target =
     ? .binaryTarget(name: "CYeoul", path: built)
     : .binaryTarget(
         name: "CYeoul",
-        url: "https://github.com/midagedev/yeoul/releases/download/0.2.2/CYeoul.xcframework.zip",
-        checksum: "241cb1c9e3d6604c385471163c0973bf16f474f309f7dbd03cf3a3f1de031247"
+        url: "https://github.com/midagedev/yeoul/releases/download/0.3.0/CYeoul.xcframework.zip",
+        checksum: "1cbb06c7386af8c0c176caf4e2722e367afc9252d1fb8ef3b9ef2ef254feb22b"
     )
 
 let package = Package(

@@ -34,7 +34,7 @@ yeoul = "0.1"
 | 쓰는 곳 | |
 |---|---|
 | Electron, Tauri, Wails, 웹 페이지, React, Svelte | [`npm install yeoul`](web/package/README.md) |
-| Swift로 만드는 macOS 앱 (AppKit, SwiftUI 화면 포함) | [`swift/`](swift/README.md), Swift 패키지 |
+| Swift로 만드는 macOS, iOS 앱 (SwiftUI, AppKit, UIKit 화면 포함) | [`swift/`](swift/README.md), Swift 패키지 |
 | Flutter (데스크톱, 모바일) | [`flutter pub add yeoul`](flutter/README.md) |
 | Android (Kotlin 화면) | [`io.github.midagedev:yeoul-android`](android/README.md) |
 | Go (Fyne, Gio 위젯) | `go get github.com/midagedev/yeoul/go/fyne` 또는 `.../go/gio`, [안내](go/README.md) |

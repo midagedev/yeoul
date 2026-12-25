@@ -25,8 +25,6 @@ from the program, and send what `view.onData` gives. `Terminal` is the engine al
 
 ## On iOS
 
-The view for iOS, pictures and `find` come with the version after 0.2.2; until then, take the branch `main` and build the engine as below.
-
 An app starts no programs there, so there is no `LocalProcess`: the program is behind SSH or a socket.
 
 ```swift
@@ -48,7 +46,7 @@ An app in the App Sandbox can't start a shell that sees the user's files, as wit
 In Xcode with File > Add Package Dependencies and `https://github.com/midagedev/yeoul`, or in `Package.swift`:
 
 ```swift
-dependencies: [.package(url: "https://github.com/midagedev/yeoul", from: "0.2.2")],
+dependencies: [.package(url: "https://github.com/midagedev/yeoul", from: "0.3.0")],
 targets: [.executableTarget(name: "App", dependencies: [.product(name: "Yeoul", package: "yeoul")])]
 ```
 
