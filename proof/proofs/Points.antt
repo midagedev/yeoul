@@ -2,10 +2,10 @@
 mod Points where
 
 from Prim.Native.Nat use bit_and, bit_or, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.specs.Text.Utf8 use IsScalar, encode
-from Rattle.core.specs.Lemmas.Text.Utf8 use encode_length
-from Rattle.yeoul.crate.proofs.Runs use each, each_is, one_run, printable_run, run_more, run_text, text_and_mark, text_and_run
-from Rattle.yeoul.specs use Fitted, IsRun, Measured, Printable, RowText, Starts, from_table, width
+from Rattle.core.specs.Text.Utf8 use IsScalar, encode, encode_all
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_ascii, encode_length
+from Rattle.yeoul.crate.proofs.Runs use printable_width, each, each_is, one_run, printable_run, run_more, run_text, text_and_mark, text_and_run
+from Rattle.yeoul.specs use columns, Fitted, IsRun, Measured, Printable, RowText, Starts, from_table, width
 from Rattle.yeoul.types use width-WIDTHS
 from native.Bits use bit_and-div-two-pow, bit_and-le_right, bit_and-mod-two-pow, bit_and-two-pow-sub-one, bit_and-zero, mul-two-pow-bit_or, two-pow-pos
 from native.Bool use eqb, leb
@@ -239,9 +239,80 @@ table_surrogate point least less =
         ∙ sym (in_take (drop 1728 width-WIDTHS) 64 at omega) ∙ ap (λ it. get_or it at 0) surrogates ∙ of_none 64 at in
     grind (none, zero-div (2 ^ (point % 32 * 2)))
 
+-- None of the 32 parts of a number is 2 or 3.
+abbrev none_two : (count n : ℕ) → Bool
+none_two zero _ = true
+none_two (suc count) n = leb (n % 4) 1 && none_two count (n / 4)
+
+none_two_is : (count n at : ℕ) → none_two count n ≡ true → at < count → n / 2 ^ (at * 2) % 4 ≤ 1
+none_two_is zero n at fine small = absurd omega
+none_two_is (suc count) n zero fine small = grind (div-one n)
+none_two_is (suc count) n (suc at) fine small =
+    let more : suc at * 2 ≡ 2 + at * 2 = omega in
+    let same : n / 2 ^ (suc at * 2) ≡ n / 4 / 2 ^ (at * 2) =
+      ap (λ e. n / 2 ^ e) more ∙ ap (λ m. n / m) (pow-add 2 2 (at * 2)) ∙ sym (div-div-eq-div-mul n 4 (2 ^ (at * 2))) in
+    let rest : none_two count (n / 4) ≡ true = grind in
+    omega (none_two_is count (n / 4) at rest omega, same)
+
+first_fine : all_are (none_two 32) (take 64 width-WIDTHS) ≡ true
+unfolding width-WIDTHS
+first_fine = refl
+
+-- No character of two bytes takes two columns.
+table_first : (point : ℕ) → point < 2048 → from_table point ≤ 1
+unfolding from_table
+table_first point less =
+    let same : get_or (take 64 width-WIDTHS) (point / 32) 0 ≡ get_or width-WIDTHS (point / 32) 0 = in_take width-WIDTHS 64 (point / 32) omega in
+    let fine = got_one (none_two 32) (take 64 width-WIDTHS) (point / 32) refl first_fine in
+    none_two_is 32 (get_or width-WIDTHS (point / 32) 0) (point % 32) (transport (λ i. none_two 32 (same i) ≡ true) fine) omega
+
 pub width_most : (c : ℕ) → width c ≤ 2
 unfolding width
 width_most c = grind (table_most c)
+
+-- So the bytes of what isn't ASCII are more than its columns.
+base_long : (c : ℕ) → ((32 ≤ c) × (c ≤ 126)) ⊎ (width c + 1 ≤ length (encode c))
+unfolding width
+base_long c = go omega
+  where
+    go : (c < 128) ⊎ (((128 ≤ c) × (c < 2048)) ⊎ (2048 ≤ c)) → ((32 ≤ c) × (c ≤ 126)) ⊎ (width c + 1 ≤ length (encode c))
+    go (inl one) = grind (one)
+    go (inr (inl (low , high))) = grind (table_first c high)
+    go (inr (inr more)) = grind (width_most c)
+
+ascii_base : (c : ℕ) (rest : List ℕ) → 32 ≤ c → c ≤ 126 → Printable rest → Printable (encode c ++ rest)
+unfolding Printable
+ascii_base c rest least most are = grind (least, most, are)
+
+bases_long : (list : List ℕ) → columns list ≤ length (encode_all list)
+unfolding columns
+bases_long [] = omega
+bases_long (c ∷ rest) = go (base_long c) (bases_long rest)
+  where
+    long : length (encode c ++ encode_all rest) ≡ length (encode c) + length (encode_all rest)
+    long = length-append (encode c) (encode_all rest)
+    go : ((32 ≤ c) × (c ≤ 126)) ⊎ (width c + 1 ≤ length (encode c)) → columns rest ≤ length (encode_all rest)
+        → width c + columns rest ≤ length (encode c ++ encode_all rest)
+    go (inl (low , high)) after = omega (long, ap length (encode_ascii {c = c} omega), after, printable_width c low high)
+    go (inr more) after = omega (long, more, after)
+
+bases_printable : (list : List ℕ) → length (encode_all list) ≤ columns list → Printable (encode_all list)
+unfolding columns Printable
+bases_printable [] short = tt
+bases_printable (c ∷ rest) short = go (base_long c) (bases_printable rest)
+  where
+    long : length (encode c ++ encode_all rest) ≡ length (encode c) + length (encode_all rest)
+    long = length-append (encode c) (encode_all rest)
+    go : ((32 ≤ c) × (c ≤ 126)) ⊎ (width c + 1 ≤ length (encode c)) → (length (encode_all rest) ≤ columns rest → Printable (encode_all rest))
+        → Printable (encode c ++ encode_all rest)
+    go (inl (low , high)) after = ascii_base c (encode_all rest) low high (after (omega (long, short, (encode_length c).0, printable_width c low high)))
+    go (inr more) after = absurd (omega (long, short, more, bases_long rest))
+
+-- Text with as many bytes as columns is ASCII.
+pub run_ascii : (text : List ℕ) (cols : ℕ) → RowText text cols → length text ≡ cols → Printable text
+unfolding RowText
+run_ascii text cols (list , _ , _ , is , sum) long =
+    transport (λ i. Printable (sym is i)) (bases_printable list (omega (ap length is, sum, long)))
 
 pub width_table : (c : ℕ) → 768 ≤ c → c < 131072 → width c ≡ from_table c
 unfolding width

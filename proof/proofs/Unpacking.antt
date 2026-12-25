@@ -21,6 +21,7 @@ from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+from Rattle.yeoul.crate.proofs.Stacks use stacks
 from Rattle.yeoul.crate.proofs.Seconds use seconds_none, seconds_padded, text_one, text_two
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
@@ -37,7 +38,7 @@ row-impl-Line-spread_out-loop-ch-init known =
         (known.chars.ensures.same ∙ known.checked.ensures.value (grind (known.deref.ensures.value, is_text characters _ _ fills)) ∙ grind known.deref.ensures.value)
         (grind (auto, lengths)) empty in
     
-    grind (halves, second, mid)
+    grind (halves, stacks, second, mid)
 
 pub row-impl-Line-spread_out-loop-ch-preserved : needs.row-impl-Line-spread_out-loop-ch-preserved-goal
 row-impl-Line-spread_out-loop-ch-preserved known =
@@ -46,8 +47,8 @@ row-impl-Line-spread_out-loop-ch-preserved known =
     let mid : (characters : List ℕ) → Fills characters known.args.self.old.text known.args.self.old.cols
         → Midway characters known.borrow-next.new known.loop-ch.col known.loop-ch.base known.args.self.old.cols known.loop-ch.self-chars known.borrow-push.new =
       λ characters fills. mid_mark characters _ _ _ _ _ known.in-Some.field-0 _ known.loop-ch.self-marks _
-        (known.loop-ch.invariant.10 characters fills) first (grind (known.char_width-width.ensures.is, known.if-width-eq0.is)) known.push.ensures.value in
-    grind (halves, second, mid)
+        (known.loop-ch.invariant.11 characters fills) first (grind (known.char_width-width.ensures.is, known.if-width-eq0.is)) known.push.ensures.value in
+    grind (halves, stacks, second, mid)
 
 pub row-impl-Line-spread_out-loop-ch-preserved-2 : needs.row-impl-Line-spread_out-loop-ch-preserved-2-goal
 row-impl-Line-spread_out-loop-ch-preserved-2 known =
@@ -57,7 +58,7 @@ row-impl-Line-spread_out-loop-ch-preserved-2 known =
     let mid : (characters : List ℕ) → Fills characters known.args.self.old.text known.args.self.old.cols
         → Midway characters known.borrow-next.new known.col.result known.loop-ch.col known.args.self.old.cols known.if-width-eq2.self-chars known.loop-ch.self-marks =
       λ characters fills.
-        let before = known.loop-ch.invariant.10 characters fills in
+        let before = known.loop-ch.invariant.11 characters fills in
         let most = width_most known.in-Some.field-0 in
         elim known.if-width-eq2.branch [
         | inl way ↦ mid_two characters _ _ _ _ _ _ known.in-Some.field-0 _ _ _ before first (sym wide ∙ way.if-width-eq2.is) (grind (known.col.is, way)) (grind (auto, way))
@@ -70,7 +71,7 @@ row-impl-Line-spread_out-loop-run-init known =
     let done : (characters : List ℕ) → Fills characters known.args.self.old.text known.args.self.old.cols
         → (known.loop-ch.self-chars ≡ cells characters ++ replicate (known.args.self.old.cols - columns characters) 32) × (known.loop-ch.self-marks ≡ marks_of 0 0 characters) =
       λ characters fills.
-        let before = known.loop-ch.invariant.10 characters fills in
+        let before = known.loop-ch.invariant.11 characters fills in
         elim known.after-loop-ch.branch [
         | inl way ↦
           let first = taken _ _ _ _ known.next.ensures.value.lower way.in-Some.is in
@@ -86,7 +87,7 @@ row-impl-Line-spread_out-returns-clause-text known =
     let row : RowText known.args.self.old.text known.args.self.old.used = grind in
     let (characters , scalars , led , is , sum) = row in
     let fits : columns characters ≤ known.args.self.old.cols = grind (sum) in
-    let done = known.loop-run.invariant.9 characters (scalars , is , fits) in
+    let done = known.loop-run.invariant.10 characters (scalars , is , fits) in
     let shown = shown_text (known.args.self.old.cols - columns characters) characters led in
     grind (done, shown, is, sum, known.end-self)
 

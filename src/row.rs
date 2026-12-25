@@ -535,9 +535,15 @@ impl Line {
     }
 
     fn drop_marks(&mut self, start: usize, end: usize) {
-        if !self.marks.is_empty() {
-            self.marks.retain(|&(col, _)| col < start || col >= end);
+        let mut kept = 0;
+        for at in 0..self.marks.len() {
+            let (col, mark) = self.marks[at];
+            if col < start || col >= end {
+                self.marks[kept] = (col, mark);
+                kept += 1;
+            }
         }
+        self.marks.truncate(kept);
     }
 
     /// If the edge before `col` runs through a wide character, blanks both halves.
@@ -813,11 +819,11 @@ impl Line {
         self.styles[col..end].copy_from_slice(&part.styles);
         if !part.marks.is_empty() {
             let after = self.marks.partition_point(|&(at, _)| at < col);
-            let rest = self.marks.split_off(after);
+            let mut rest = self.marks.split_off(after);
             for &(at, mark) in &part.marks {
                 self.marks.push((col.saturating_add(at), mark));
             }
-            self.marks.extend(rest);
+            self.marks.append(&mut rest);
         }
     }
 
@@ -866,6 +872,10 @@ impl Line {
         }
         if end - first < MAX_MARKS {
             self.marks.insert(end, (col, mark));
+            if char_width(mark) != 0 {
+                // [`char_width`] doesn't tell the columns of this cell.
+                self.clusters = true;
+            }
         }
         self.used = self.used.max(col + 1);
     }

@@ -5,6 +5,7 @@ pub(crate) struct Part
     ghost whole: { length styles ≡ length chars },
     ghost halves: { specs.Halves clusters 0 chars },
     ghost seconds: { clusters ≡ false → specs.Seconds chars },
+    ghost stacked: { clusters ≡ false → specs.Stacked marks },
 
 pub(crate) struct Line
     ghost small: { cols < 2 ^ 31 },
@@ -12,6 +13,7 @@ pub(crate) struct Line
     ghost inside: { used ≤ cols },
     ghost halves: { spread ≡ true → specs.Halves clusters 0 chars },
     ghost seconds: { spread ≡ true → clusters ≡ false → specs.Seconds chars },
+    ghost stacked: { clusters ≡ false → specs.Stacked marks },
     ghost row: { spread ≡ false → (marks ≡ []) × specs.RowText text used },
     ghost bare: { spread ≡ true → text ≡ [] },
 
@@ -25,7 +27,7 @@ pub(crate) fn from_cells(cols: usize, chars: &[char], styles: &[Style], clusters
     requires { (cols < 2 ^ 31) × (length chars.now ≤ cols) × (length styles.now ≡ length chars.now) }
     requires halves { specs.Halves clusters 0 chars.now }
     requires seconds { clusters ≡ false → specs.Seconds chars.now }
-    ensures { (result.cols ≡ cols) × (result.spread ≡ true) }
+    ensures { (result.cols ≡ cols) × (result.spread ≡ true) × (result.clusters ≡ clusters) × (result.marks ≡ []) }
     ensures cells {
         (result.used ≡ length chars.now) × (result.chars ≡ specs.padded cols chars.now)
             × (result.styles ≡ styles.now ++ specs.plain (cols - length styles.now))
@@ -96,6 +98,7 @@ pub(crate) fn content_end(&self) -> usize
 
 fn drop_marks(&mut self, start: usize, end: usize)
     ensures { (self.new.cols ≡ self.old.cols) × (self.new.spread ≡ self.old.spread) × (self.new.used ≡ self.old.used) × (self.new.clusters ≡ self.old.clusters) × (self.new.chars ≡ self.old.chars) }
+    ensures stacked { specs.Stacked self.old.marks → specs.Stacked self.new.marks }
 
 fn cut(&mut self, col: usize)
     requires { self.old.spread ≡ true }
@@ -127,7 +130,7 @@ pub(crate) fn clear(&mut self, style: Style)
     ensures { self.new.cols ≡ self.old.cols }
 
 pub(crate) fn fill(&mut self, ch: char)
-    requires { specs.width ch ≡ 2 → ⊥ }
+    requires { specs.width ch ≡ 1 }
     ensures { self.new.cols ≡ self.old.cols }
 
 pub(crate) fn put(&mut self, col: usize, ch: char, style: Style, width: usize)
@@ -158,7 +161,7 @@ pub(crate) fn put_part(&mut self, col: usize, part: &Part)
     ensures { self.new.cols ≡ self.old.cols }
 
 pub(crate) fn fill_part(&mut self, start: usize, end: usize, ch: char, style: Style)
-    requires { (start ≤ end) × (end ≤ self.old.cols) × (specs.width ch ≡ 2 → ⊥) }
+    requires { (start ≤ end) × (end ≤ self.old.cols) × (specs.width ch ≡ 1) }
     ensures { self.new.cols ≡ self.old.cols }
 
 pub(crate) fn change_attrs(&mut self, start: usize, end: usize, change: impl Fn(&mut Attrs))
@@ -168,7 +171,7 @@ pub(crate) fn change_attrs(&mut self, start: usize, end: usize, change: impl Fn(
 pub(crate) fn mark(&mut self, col: usize, mark: char)
     requires { col < self.old.cols }
     ensures { (self.new.cols ≡ self.old.cols) × (self.old.spread ≡ true → self.new.spread ≡ true) }
-    ensures clusters { self.new.clusters ≡ self.old.clusters }
+    ensures clusters { (self.old.clusters ≡ true → self.new.clusters ≡ true) × (specs.width mark ≡ 0 → self.new.clusters ≡ self.old.clusters) }
 
 pub(crate) fn widen(&mut self, col: usize)
     requires { col + 2 ≤ self.old.cols }
@@ -199,12 +202,12 @@ pub(crate) fn packed(&self) -> Option<Packed<'_>>
 pub(crate) fn mark_all(&mut self, col: usize, marks: &[char])
     requires { col < self.old.cols }
     ensures { self.new.cols ≡ self.old.cols }
-    ensures clusters { self.new.clusters ≡ self.old.clusters }
+    ensures clusters { self.old.clusters ≡ true → self.new.clusters ≡ true }
 
 
 fn shown(ch: char) -> char
     ensures { (1 ≤ result) × ((result ≡ ch) ⊎ (result ≡ 65533)) }
-    ensures width { (specs.width ch ≡ 2 → result ≡ ch) × ((specs.width ch ≡ 2 → ⊥) → specs.width result ≡ 2 → ⊥) }
+    ensures width { 1 ≤ specs.width ch → specs.width result ≡ specs.width ch }
 
 fn fill_cells(cells: &mut [char], ch: char)
     ensures { cells.new ≡ specs.filled (length cells.old) ch }
@@ -218,7 +221,7 @@ fn shift_left(cells: &mut [char], count: usize)
     ensures { cells.new ≡ specs.shifted_left count cells.old }
 
 fn put_ascii(cells: &mut [char], text: &[u8])
-    requires { length text.now ≡ length cells.old }
+    requires { (length text.now ≡ length cells.old) × specs.Printable text.now }
     ensures { specs.Solid cells.new × specs.Seconds cells.new }
 
 fn put_wide(cells: &mut [char], text: &[u8])
@@ -226,7 +229,7 @@ fn put_wide(cells: &mut [char], text: &[u8])
     ensures { (length cells.new ≡ length cells.old) × specs.Halves false 0 cells.new × specs.Seconds cells.new }
 
 fn visible(byte: u8) -> char
-    ensures { (1 ≤ result) × (specs.width result ≡ 2 → ⊥) }
+    ensures { (1 ≤ result) × (32 ≤ byte → byte ≤ 126 → specs.width result ≡ 1) }
 
 fn pad_cells(cells: &mut Vec<char>, cols: usize)
     ensures { cells.new ≡ specs.padded cols cells.old }

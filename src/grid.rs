@@ -546,6 +546,8 @@ impl Grid {
     /// Changes the size and only cuts or adds cells at the right.
     pub(crate) fn resize_plain(&mut self, cols: usize, rows: usize) {
         self.set_rows(rows);
+        // Rows of another width. The alternate screen, which this is for, keeps none.
+        self.clear_history();
         self.cols = cols;
         let mut screen = VecDeque::with_capacity(rows);
         for mut line in std::mem::take(&mut self.screen) {

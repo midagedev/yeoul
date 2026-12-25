@@ -1,0 +1,115 @@
+-- The text that `push_marked` writes without marking a cell.
+mod Written where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_length
+from Rattle.core.specs.Text.Utf8 use AreScalars, IsScalar, encode, encode_all
+from Rattle.yeoul.crate.proofs.Kept use elem_drop, join_all, join_none
+from Rattle.yeoul.crate.proofs.Runs use columns_join, encode_more, scalars_more
+from Rattle.yeoul.specs use Extends, Half, IsLed, Readable, Fills, Written, columns, width
+from native.Bool use eqb
+from native.List use drop, drop-append, drop-drop, drop_of_length-le, get_elem?, length, length-append, length-drop, take
+from std.Bool use false
+from std.List use List, append-nil, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+
+pub written_none : (chars before : List ℕ) → Written chars 0 before before
+unfolding Written columns
+written_none chars before = ([] , tt , tt , sym (append-nil before) , inl omega)
+
+pub written_half : (chars before after : List ℕ) (col : ℕ) → Half col chars → Written chars col before after → Written chars (col + 1) before after
+unfolding Written
+written_half chars before after col half (characters , are , led , is , inl fits) = (characters , are , led , is , inl omega)
+written_half chars before after col half (characters , are , led , is , inr (fits , _)) = (characters , are , led , is , inl fits)
+
+one_scalar : (c : ℕ) → IsScalar c → AreScalars (c ∷ [])
+one_scalar c is = (is , tt)
+
+one_text : (c : ℕ) → encode_all (c ∷ []) ≡ encode c
+one_text c = append-nil (encode c)
+
+led_more : (characters : List ℕ) (c : ℕ) → 1 ≤ width c → IsLed characters → IsLed (characters ++ (c ∷ []))
+led_more [] c some_width led = grind (some_width)
+led_more (first ∷ rest) c some_width led = led
+
+led_still : (characters : List ℕ) (c : ℕ) → 1 ≤ length characters → IsLed characters → IsLed (characters ++ (c ∷ []))
+led_still [] c any led = absurd omega
+led_still (first ∷ rest) c any led = led
+
+text_more : (before after next characters : List ℕ) (c : ℕ) → after ≡ before ++ encode_all characters → next ≡ after ++ encode c
+    → next ≡ before ++ encode_all (characters ++ (c ∷ []))
+text_more before after next characters c is more =
+    more ∙ ap (λ it. it ++ encode c) is ∙ join_all before (encode_all characters) (encode c)
+      ∙ ap (λ it. before ++ (encode_all characters ++ it)) (sym (one_text c)) ∙ ap (λ it. before ++ it) (sym (encode_more characters (c ∷ [])))
+
+one_wide : (characters : List ℕ) (c : ℕ) → columns (characters ++ (c ∷ [])) ≡ columns characters + width c
+unfolding columns
+one_wide characters c = omega (columns_join characters (c ∷ []))
+
+pub written_cell : (chars before after next : List ℕ) (col c more : ℕ) → get_elem? chars col ≡ some c → (c ≡ 0 → ⊥) → IsScalar c → width c ≡ 1 + more
+    → (more ≡ 0) ⊎ ((more ≡ 1) × Half (col + 1) chars) → next ≡ after ++ encode c → Written chars col before after → Written chars (col + 1) before next
+unfolding Written
+written_cell chars before after next col c more at not scalar wide half adds (characters , are , led , is , fits) =
+    let less : columns characters ≤ col = first fits in
+    (characters ++ (c ∷ []) , scalars_more characters (c ∷ []) are (one_scalar c scalar) , led_more characters c omega led
+      , text_more before after next characters c is adds , last half less)
+  where
+    first : (columns characters ≤ col) ⊎ ((columns characters ≤ col + 1) × Half col chars) → columns characters ≤ col
+    first (inl less) = less
+    first (inr (_ , zero_there)) = absurd (not (grind_qf (at, zero_there)))
+    last : (more ≡ 0) ⊎ ((more ≡ 1) × Half (col + 1) chars) → columns characters ≤ col
+        → (columns (characters ++ (c ∷ [])) ≤ col + 1) ⊎ ((columns (characters ++ (c ∷ [])) ≤ col + 1 + 1) × Half (col + 1) chars)
+    last (inl one) less = inl (omega (one_wide characters c, one, less, wide))
+    last (inr (two , there)) less = inr (omega (one_wide characters c, two, less, wide) , there)
+
+pub written_mark : (chars before after next : List ℕ) (col c : ℕ) → width c ≡ 0 → IsScalar c → length before < length after → next ≡ after ++ encode c
+    → Written chars col before after → Written chars col before next
+unfolding Written
+written_mark chars before after next col c none scalar some_text adds (characters , are , led , is , fits) =
+    (characters ++ (c ∷ []) , scalars_more characters (c ∷ []) are (one_scalar c scalar) , led_still characters c (any characters is) led
+      , text_more before after next characters c is adds , last fits)
+  where
+    any : (list : List ℕ) → after ≡ before ++ encode_all list → 1 ≤ length list
+    any [] same = absurd (omega (some_text, ap length (same ∙ append-nil before)))
+    any (_ ∷ _) same = omega
+    last : (columns characters ≤ col) ⊎ ((columns characters ≤ col + 1) × Half col chars)
+        → (columns (characters ++ (c ∷ [])) ≤ col) ⊎ ((columns (characters ++ (c ∷ [])) ≤ col + 1) × Half col chars)
+    last (inl less) = inl (omega (one_wide characters c, less, none))
+    last (inr (less , there)) = inr (omega (one_wide characters c, less, none) , there)
+
+half_inside : (chars : List ℕ) (col : ℕ) → Half col chars → col < length chars
+half_inside [] col there = absurd (grind_qf (there))
+half_inside (_ ∷ rest) zero there = omega
+half_inside (_ ∷ rest) (suc col) there = omega (half_inside rest col there)
+
+pub written_all : (chars before after : List ℕ) (col cols : ℕ) → length chars ≡ cols → col ≤ cols → Written chars col before after
+    → Readable (drop (length before) after) cols
+unfolding Written Readable Fills
+written_all chars before after col cols whole less (characters , are , led , is , fits) =
+    (characters , (are , ap (drop (length before)) is ∙ grind_qf (drop-append (length before) before (encode_all characters), drop_of_length-le before {i = length before} omega)
+      , go fits) , led)
+  where
+    go : (columns characters ≤ col) ⊎ ((columns characters ≤ col + 1) × Half col chars) → columns characters ≤ cols
+    go (inl small) = omega
+    go (inr (small , there)) = omega (half_inside chars col there, small, whole)
+
+-- The cells that are still to come.
+pub cells_next : (chars rest : List ℕ) (c col : ℕ) → Extends (c ∷ rest) (drop col chars) → (get_elem? chars col ≡ some c) × Extends rest (drop (col + 1) chars)
+unfolding Extends
+cells_next chars rest c col is = go (drop col chars) refl is
+  where
+    go : (left : List ℕ) → drop col chars ≡ left → take (length (c ∷ rest)) left ≡ c ∷ rest → (get_elem? chars col ≡ some c) × (take (length rest) (drop (col + 1) chars) ≡ rest)
+    go [] there same = absurd (grind_qf (same))
+    go (x ∷ left) there same = (grind_qf (elem_drop col chars 0, there, same) , grind_qf (drop-drop 1 col chars, there, same))
+
+pub cells_all : (chars : List ℕ) (end : ℕ) → Extends (take end chars) (drop 0 chars)
+unfolding Extends
+cells_all [] zero = refl
+cells_all [] (suc end) = refl
+cells_all (c ∷ rest) zero = refl
+cells_all (c ∷ rest) (suc end) = ap (λ it. c ∷ it) (cells_all rest end)
+
+pub encode_some : (c : ℕ) → 1 ≤ length (encode c)
+encode_some c = (encode_length c).0

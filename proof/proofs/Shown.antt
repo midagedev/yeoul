@@ -1,0 +1,222 @@
+-- The text of cells is characters that fit into the columns of their row again.
+mod Shown where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_ascii, took_last
+from Rattle.core.specs.Text.Utf8 use AreScalars, IsScalar, encode, encode_all
+from RattleChecker.Terms use IsItem
+from Rattle.yeoul.crate.proofs.Kept use join_all
+from Rattle.yeoul.crate.proofs.Points use width_most
+from Rattle.yeoul.crate.proofs.Runs use columns_join, encode_more, printable_run, scalars_more
+from Rattle.yeoul.specs use AreBases, AreReadable, Fills, Halves, IsLed, IsRun, Printable, Readable, RowText, Seconds, Stacked, columns, marks_after, marks_here, Stored, spelled, width
+from native.Bool use eqb
+from native.List use drop, get_elem?, length, replicate, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, append-nil, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+
+-- Characters without columns of their own, and what follows them.
+abbrev Marks : (text : List ℕ) → Type 0
+Marks text = (marks : List ℕ) × AreScalars marks × (text ≡ encode_all marks) × (columns marks ≡ 0)
+
+abbrev pub AreChars : List (ℕ × ℕ) → Type 0
+AreChars [] = Unit {0}
+AreChars ((_ , mark) ∷ rest) = IsScalar mark × AreChars rest
+
+here_next : (col at mark : ℕ) (rest : List (ℕ × ℕ)) (same : Bool) → eqb at col ≡ same → IsScalar mark → width mark ≡ 0 → Marks (marks_here col rest)
+    → Marks (marks_here col ((at , mark) ∷ rest))
+unfolding marks_here columns
+here_next col at mark rest false is scalar none later = ([] , tt , (λ i. cond (is i) (encode mark ++ marks_here col rest) []) , refl)
+here_next col at mark rest true is scalar none (more , are , text , sum) =
+    (mark ∷ more , (scalar , are) , (λ i. cond (is i) (encode mark ++ text i) []) , omega (none, sum))
+
+-- From what is known of each of them.
+pub scalars_each {𝓁} : (list : List ℕ) → ((index c : ℕ) → IsItem {𝓁} ℕ list index c → IsScalar c) → AreScalars list
+scalars_each [] each = tt
+scalars_each (c ∷ rest) each = (each 0 c grind_qf , scalars_each rest (λ index other is. each (suc index) other grind_qf))
+
+pub chars_each {𝓁} : (list : List (ℕ × ℕ)) → ((index : ℕ) (it : ℕ × ℕ) → IsItem {𝓁} (ℕ × ℕ) list index it → IsScalar it.1) → AreChars list
+chars_each [] each = tt
+chars_each ((at , mark) ∷ rest) each = (each 0 (at , mark) grind_qf , chars_each rest (λ index other is. each (suc index) other grind_qf))
+
+here_are : (col : ℕ) (marks : List (ℕ × ℕ)) → AreChars marks → Stacked marks → Marks (marks_here col marks)
+unfolding Stacked marks_here columns
+here_are col [] scalars are = ([] , tt , refl , refl)
+here_are col ((at , mark) ∷ rest) (scalar , scalars) (none , are) =
+    here_next col at mark rest (eqb at col) refl scalar none (here_are col rest scalars are)
+
+abbrev AfterAre : List (ℕ × ℕ) → Type 0
+AfterAre marks = AreChars marks × Stacked marks
+
+after_are : (col : ℕ) (marks : List (ℕ × ℕ)) → AreChars marks → Stacked marks → AfterAre (marks_after col marks)
+unfolding Stacked marks_after
+after_are col [] scalars are = (tt , tt)
+after_are col ((at , mark) ∷ rest) (scalar , scalars) (none , are) =
+    after_next (eqb at col) (after_are col rest scalars are)
+  where
+    after_next : (same : Bool) → AfterAre (marks_after col rest) → AfterAre (cond same (marks_after col rest) ((at , mark) ∷ rest))
+    after_next false later = ((scalar , scalars) , (none , are))
+    after_next true later = later
+
+-- One column less is there if the first cell is only the second half of a character.
+abbrev pub taken_by : List ℕ → ℕ
+taken_by [] = 0
+taken_by (c ∷ _) = cond (eqb c 0) 1 0
+
+abbrev pub starts_drawn : List ℕ → Type 0
+starts_drawn [] = Unit {0}
+starts_drawn (c ∷ _) = 1 ≤ c
+
+taken_fits : (chars : List ℕ) → taken_by chars ≤ length chars
+taken_fits [] = omega
+taken_fits (c ∷ rest) = grind
+
+abbrev Shown : (col : ℕ) (text chars whole : List ℕ) → Type 0
+Shown col text chars whole = (characters : List ℕ) × AreScalars characters × (text ≡ encode_all characters)
+    × (columns characters + taken_by whole ≤ length whole) × (starts_drawn whole → IsLed characters)
+
+rest_taken : (c : ℕ) (rest : List ℕ) (more : ℕ) → width c ≤ 2 → Seconds (c ∷ rest) → more + taken_by rest ≤ length rest → width c + more ≤ 1 + length rest
+unfolding Seconds
+rest_taken c [] more small (first , none , is) less = go omega
+  where
+    go : (width c ≡ 2) ⊎ (width c ≤ 1) → width c + more ≤ 1
+    go (inl wide) = absurd (grind (first wide))
+    go (inr one) = omega (one, less)
+rest_taken c (d ∷ rest) more small (first , none , is) less = go omega
+  where
+    go : (width c ≡ 2) ⊎ (width c ≤ 1) → width c + more ≤ 1 + length (d ∷ rest)
+    go (inl wide) =
+        let zero_is : d ≡ 0 = grind (first wide) in
+        let one : taken_by (d ∷ rest) ≡ 1 = grind (zero_is) in
+        omega (wide, one, less)
+    go (inr one) = omega (one, less)
+
+some_width : (c : ℕ) → (width c ≡ 0 → c ≡ 0) → eqb c 0 ≡ false → 1 ≤ width c
+some_width c drawn other = go omega
+  where
+    go : (width c ≡ 0) ⊎ (1 ≤ width c) → 1 ≤ width c
+    go (inl none) = absurd (grind (drawn none, other))
+    go (inr one) = one
+
+pub shown_of : (end col : ℕ) (chars : List ℕ) (marks : List (ℕ × ℕ)) → AreScalars chars → Seconds chars → AreChars marks → Stacked marks
+    → Shown col (spelled col (take end chars) marks) chars chars
+unfolding spelled columns Seconds
+shown_of zero col chars marks scalars seconds are stacked = ([] , tt , refl , omega (taken_fits chars) , λ _. tt)
+shown_of (suc end) col [] marks scalars seconds are stacked = ([] , tt , refl , omega , λ _. tt)
+shown_of (suc end) col (c ∷ rest) marks (scalar , scalars) (wide , first , seconds) are stacked = go (eqb c 0) refl
+    (shown_of end (col + 1) rest marks scalars seconds are stacked) (here_are col marks are stacked)
+    (let after = after_are col marks are stacked in shown_of end (col + 1) rest (marks_after col marks) scalars seconds after.0 after.1)
+  where
+    go : (half : Bool) → eqb c 0 ≡ half → Shown (col + 1) (spelled (col + 1) (take end rest) marks) rest rest → Marks (marks_here col marks)
+        → Shown (col + 1) (spelled (col + 1) (take end rest) (marks_after col marks)) rest rest
+        → Shown col (spelled col (c ∷ take end rest) marks) (c ∷ rest) (c ∷ rest)
+    go true is (more , are' , text , less , _) _ _ =
+        (more , are'
+        , (λ i. cond (is i) (spelled (col + 1) (take end rest) marks) (encode c ++ marks_here col marks ++ spelled (col + 1) (take end rest) (marks_after col marks))) ∙ text
+        , grind (is, less) , λ one. absurd (grind (is, one)))
+    go false is _ (own , are' , own_text , none) (more , are'' , text , less , _) =
+        let least = some_width c first is in
+        let fits = rest_taken c rest (columns more) (width_most c) (wide , first , seconds) less in
+        (c ∷ (own ++ more) , (scalar , scalars_more own more are' are'')
+        , (λ i. cond (is i) (spelled (col + 1) (take end rest) marks) (encode c ++ marks_here col marks ++ spelled (col + 1) (take end rest) (marks_after col marks)))
+          ∙ (λ i. encode c ++ own_text i ++ text i) ∙ join_all (encode c) (encode_all own) (encode_all more) ∙ (λ i. encode c ++ sym (encode_more own more) i)
+        , grind (is, fits, none, columns_join own more) , λ one. grind (least))
+
+halves_drawn : (chars : List ℕ) → Halves false 0 chars → starts_drawn chars
+unfolding Halves
+halves_drawn [] halves = tt
+halves_drawn (c ∷ rest) (first , more) = go omega
+  where
+    go : (c ≡ 0) ⊎ (1 ≤ c) → 1 ≤ c
+    go (inl none) = absurd (grind (first none))
+    go (inr one) = one
+
+-- The text that a row shows, up to any column.
+pub readable_shown : (end : ℕ) (chars : List ℕ) (marks : List (ℕ × ℕ)) → AreScalars chars → Seconds chars → Halves false 0 chars
+    → AreChars marks → Stacked marks → Readable (spelled 0 (take end chars) marks) (length chars)
+unfolding Readable Fills
+readable_shown end chars marks scalars seconds halves are stacked =
+    let (characters , all , text , less , led) = shown_of end 0 chars marks scalars seconds are stacked in
+    (characters , (all , text , omega (less)) , led (halves_drawn chars halves))
+
+led_less : (less : List ℕ) (c : ℕ) → IsLed (less ++ (c ∷ [])) → IsLed less
+led_less [] c led = tt
+led_less (first ∷ less) c led = led
+
+-- Without spaces at its end.
+cut_spaces : (count : ℕ) (text characters : List ℕ) → AreScalars characters → encode_all characters ≡ text ++ replicate count 32
+    → (less : List ℕ) × AreScalars less × (text ≡ encode_all less) × (columns less ≤ columns characters) × (IsLed characters → IsLed less)
+unfolding replicate
+cut_spaces zero text characters scalars is = (characters , scalars , sym (is ∙ append-nil text) , omega , λ led. led)
+cut_spaces (suc count) text characters scalars is =
+    let (more , are , more_is , fewer , leads) = cut_spaces count (text ++ (32 ∷ [])) characters scalars (is ∙ sym (join_all text (32 ∷ []) (replicate count 32))) in
+    let (less , are' , less_is , all) = took_last more 32 text are (inl omega , sym more_is ∙ (λ i. text ++ sym (encode_ascii {c = 32} omega) i)) in
+    (less , are' , less_is , omega (fewer, ap columns all, columns_join less (32 ∷ [])) , λ led. led_less less 32 (transport (λ i. IsLed (all i)) (leads led)))
+
+pub readable_text : (text kept : List ℕ) (count used cols : ℕ) → RowText text used → text ≡ kept ++ replicate count 32 → used ≤ cols → Readable kept cols
+unfolding Readable Fills RowText
+readable_text text kept count used cols (characters , scalars , led , text_is , sum) is fits =
+    let (less , are , kept_is , fewer , leads) = cut_spaces count kept characters scalars (sym text_is ∙ is) in
+    (less , (are , kept_is , omega (fewer, sum, fits)) , leads led)
+
+led_bases : (characters : List ℕ) → AreBases characters → IsLed characters
+unfolding AreBases
+led_bases [] are = tt
+led_bases (c ∷ rest) (least , _) = grind (least)
+
+-- A text without its spaces at the end, and in a wider row.
+pub readable_cut : (text kept : List ℕ) (count cols : ℕ) → text ≡ kept ++ replicate count 32 → Readable text cols → Readable kept cols
+unfolding Readable Fills
+readable_cut text kept count cols is (characters , (scalars , text_is , fits) , led) =
+    let (less , are , kept_is , fewer , leads) = cut_spaces count kept characters scalars (sym text_is ∙ is) in
+    (less , (are , kept_is , omega (fewer, fits)) , leads led)
+
+pub readable_wider : (text : List ℕ) (cols more : ℕ) → cols ≤ more → Readable text cols → Readable text more
+unfolding Readable Fills
+readable_wider text cols more less (characters , (scalars , is , fits) , led) = (characters , (scalars , is , omega (fits, less)) , led)
+
+-- Printable ASCII.
+pub readable_ascii : (text : List ℕ) (cols : ℕ) → Printable text → length text ≤ cols → Readable text cols
+unfolding Readable Fills IsRun
+readable_ascii text cols are fits =
+    let (characters , scalars , bases , is , sum) = printable_run text are in
+    (characters , (scalars , is , omega) , led_bases characters bases)
+
+pub readable_none : (cols : ℕ) → Readable [] cols
+unfolding Readable Fills columns
+readable_none cols = ([] , (tt , refl , omega) , tt)
+
+-- ---- rows
+
+pub reads_none : (cols : ℕ) → AreReadable cols []
+unfolding AreReadable
+reads_none cols = tt
+
+pub reads_append : (cols : ℕ) (one other : List Stored) → AreReadable cols one → AreReadable cols other → AreReadable cols (one ++ other)
+unfolding AreReadable
+reads_append cols [] other are more = more
+reads_append cols (_ ∷ rest) other (is , are) more = (is , reads_append cols rest other are more)
+
+pub reads_drop : (cols count : ℕ) (rows : List Stored) → AreReadable cols rows → AreReadable cols (drop count rows)
+unfolding AreReadable
+reads_drop cols zero rows are = are
+reads_drop cols (suc count) [] are = are
+reads_drop cols (suc count) (_ ∷ rest) (_ , are) = reads_drop cols count rest are
+
+pub reads_take : (cols count : ℕ) (rows : List Stored) → AreReadable cols rows → AreReadable cols (take count rows)
+unfolding AreReadable
+reads_take cols zero rows are = tt
+reads_take cols (suc count) [] are = are
+reads_take cols (suc count) (_ ∷ rest) (is , are) = (is , reads_take cols count rest are)
+
+pub reads_one : (cols : ℕ) (row : Stored) → (row.4 ≡ false → Readable row.0 cols) → AreReadable cols (row ∷ [])
+unfolding AreReadable
+reads_one cols row is = (is , tt)
+
+pub reads_at : (cols index : ℕ) (rows : List Stored) (row : Stored) → AreReadable cols rows → get_elem? rows index ≡ some row → row.4 ≡ false → Readable row.0 cols
+unfolding AreReadable
+reads_at cols index [] row are at plain = grind_qf
+reads_at cols zero (first ∷ rest) row (is , are) at plain = grind_qf (is)
+reads_at cols (suc index) (first ∷ rest) row (is , are) at plain = reads_at cols index rest row are at plain

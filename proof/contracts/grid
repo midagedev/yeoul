@@ -2,6 +2,7 @@
 pub struct Grid
     without Debug
     ghost tight: { specs.Tight history },
+    ghost readable: { specs.ReadsBack cols history },
 
 impl Clone for Grid
     ghost is_clone = { specs.IsCopy };
@@ -18,6 +19,7 @@ pub(crate) fn follow(&mut self, old: &Grid)
 
 fn trim_pictures(&mut self)
     ensures { specs.Same self }
+    ensures rows { self.new.history ≡ self.old.history }
 
 fn scroll_pictures(&mut self, rows: (usize, usize), cols: Range<usize>, count: usize, up: bool)
     ensures { specs.Same self }
@@ -67,6 +69,7 @@ pub(crate) fn set_max_history(&mut self, max_history: usize)
 
 pub(crate) fn clear_history(&mut self)
     ensures { specs.Same self }
+    ensures empties { specs.kept self.new.history ≡ [] }
 
 pub(crate) fn clear_rows(&mut self, start: usize, end: usize, style: Style)
     requires { specs.Whole self.old × (end ≤ self.old.rows) }
@@ -88,6 +91,7 @@ pub(crate) fn pass_screen(&mut self)
     ensures { specs.Whole self.new × (self.new.cols ≡ self.old.cols) × (self.new.rows ≡ self.old.rows) }
 
 pub(crate) fn pass_line(&mut self, text: &[u8])
+    requires { specs.Readable text.now self.old.cols }
     ensures { specs.Same self }
 
 fn make_history_room(&mut self)
@@ -160,5 +164,5 @@ fn clamp(cursor: &mut Cursor, cols: usize, rows: usize)
     ensures { specs.Inside cols rows cursor.new }
 
 pub(crate) fn fill(&mut self, ch: char)
-    requires { specs.Whole self.old × (specs.width ch ≡ 2 → ⊥) }
+    requires { specs.Whole self.old × (specs.width ch ≡ 1) }
     ensures { specs.Whole self.new × specs.Still self }

@@ -3,6 +3,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub mod Huffman
 pub mod Areas
+pub mod Back
 pub mod Cells
 pub mod Copies
 pub mod Decoding
@@ -24,14 +25,17 @@ pub mod Rows
 pub mod Runs
 pub mod Screens
 pub mod Seconds
+pub mod Shown
 pub mod Sixel
 pub mod Spelling
+pub mod Stacks
 pub mod Texts
 pub mod Unpacking
 pub mod Utf8
 pub mod Wide
 pub mod Widths
 pub mod Wrapping
+pub mod Written
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.yeoul.crate.needs use grid-impl-Clone-for-Grid-clone-returns-goal, grid-impl-Grid-place-returns-goal

@@ -204,10 +204,10 @@ unfoldable pub Halves : (clusters : Bool) (before : ℕ) → List ℕ → Type 0
 Halves clusters before [] = ⊤
 Halves clusters before (c ∷ rest) = (c ≡ 0 → Leads clusters before) × Halves clusters c rest
 
--- Behind each character of two columns there is its second half.
+-- Behind each character of two columns there is its second half, and nothing else is a cell without a column.
 unfoldable pub Seconds : List ℕ → Type 0
 Seconds [] = ⊤
-Seconds (c ∷ rest) = (width c ≡ 2 → get_elem? rest 0 ≡ some 0) × Seconds rest
+Seconds (c ∷ rest) = (width c ≡ 2 → get_elem? rest 0 ≡ some 0) × (width c ≡ 0 → c ≡ 0) × Seconds rest
 
 -- No second half is among them.
 unfoldable pub Solid : List ℕ → Type 0
@@ -610,3 +610,45 @@ abbrev pub Fitted : (marks : Bool) (bytes rest : List ℕ) (room left : ℕ) →
 Fitted marks bytes rest room left = (length rest ≤ length bytes) × (left ≤ room)
     × (rest ≡ drop (length bytes - length rest) bytes) × RowText (take (length bytes - length rest) bytes) (room - left)
     × (marks ≡ false → IsRun (take (length bytes - length rest) bytes) (room - left))
+
+-- rows that can be read again
+
+-- Nothing that takes a column is among the marks.
+unfoldable pub Stacked : List (ℕ × ℕ) → Type 0
+Stacked [] = ⊤
+Stacked ((_ , mark) ∷ rest) = (width mark ≡ 0) × Stacked rest
+
+-- The text is characters that fit into `cols` columns, and the first is no mark. Such a text goes into a row as it is.
+unfoldable pub Readable : (text : List ℕ) (cols : ℕ) → Type 0
+Readable text cols = (characters : List ℕ) × Fills characters text cols × IsLed characters
+
+-- All rows without cells of mode 2027 have such a text.
+unfoldable pub AreReadable : (cols : ℕ) → List Stored → Type 0
+AreReadable cols [] = ⊤
+AreReadable cols ((text , _ , _ , _ , clusters) ∷ rest) = (clusters ≡ false → Readable text cols) × AreReadable cols rest
+
+-- And so have those of a scrollback, for rows of `cols` columns.
+unfoldable pub ReadsBack : (cols : ℕ) → History → Type 0
+ReadsBack cols it = AreReadable cols (kept it)
+
+-- What a row without cells of mode 2027 was in the scrollback, it is again when it comes back.
+abbrev pub ComesBack : Option Line → Option Stored → Type 0
+ComesBack none _ = ⊤
+ComesBack (some line) none = ⊥
+ComesBack (some line) (some row) = row.4 ≡ false → IsOf line (some row)
+
+-- What the last block has after the text of its last row.
+abbrev pub last_text : History → List ℕ
+last_text it = drop (start (λ row. row.text) 0 it.rows (length it.rows)) it.text
+
+-- Blocks with the same rows and texts. Only the styles can differ.
+unfoldable pub SameTexts : (before after : List Block) → Type 0
+SameTexts [] [] = ⊤
+SameTexts (one ∷ before) (other ∷ after) = (other.text ≡ one.text) × (other.rows ≡ one.rows) × SameTexts before after
+SameTexts _ _ = ⊥
+
+-- While the text of a row's cells is written: what was added is characters that fit into the columns before `col`, or into one more
+-- if there is the second half of the last one.
+unfoldable pub Written : (chars : List ℕ) (col : ℕ) (before after : List ℕ) → Type 0
+Written chars col before after = (characters : List ℕ) × AreScalars characters × IsLed characters × (after ≡ before ++ encode_all characters)
+    × ((columns characters ≤ col) ⊎ ((columns characters ≤ col + 1) × Half col chars))

@@ -4,68 +4,96 @@ mod Row {𝓁} ⦃this_target : ThisTarget⦄ where
 
 from Rattle.yeoul.crate.proofs.Ends use all_runs, but_last, extends_joined, extends_more, extends_self
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.yeoul.crate.proofs.Runs use no_text
+from Rattle.yeoul.crate.proofs.Runs use no_text, printable_width
 from Rattle.yeoul.crate.proofs.Halves use
     at_inside, cut_col, cut_col_clear, cut_col_there, drop_front, halves, halves_any, halves_append, halves_first, halves_last,
     halves_left, halves_lent, halves_more, halves_padded, nothing_in, halves_right, halves_solid, halves_take, narrow_put, one_halves, one_rest, part_cut, part_whole,
     solid_more, solid_replicate, solid_short, take_front, two_halves, two_rest, wide_put, widened
+from Rattle.yeoul.crate.proofs.Stacks use stacks
 from Rattle.yeoul.crate.proofs.Seconds use
-    narrow, narrow_space, none_narrow, part_both, part_last, run_first, seconds_append, seconds_cut, seconds_first, seconds_left, seconds_lent, seconds_more, seconds_none, seconds_padded,
-    seconds_padded_cut, seconds_part, seconds_replicate, seconds_right_of, seconds_set, seconds_spaces, seconds_wide, text_one, text_two, unknown_narrow
+    narrow, part_both, part_last, run_first, seconds_append, seconds_cut, seconds_first, seconds_left, seconds_lent, seconds_more, seconds_none, seconds_padded,
+    seconds_padded_cut, seconds_part, seconds_replicate, seconds_right_of, seconds_set, seconds_spaces, seconds_wide, space_is, text_one, text_two, unknown_is
 from native.List use lengths
 from Rattle.core.specs.Text.Utf8 use IsScalar
-from Rattle.yeoul.specs use Clear, IsRun, Seconds, Starts, width
+from Rattle.yeoul.specs use Clear, Halves, IsRun, Printable, RowText, Seconds, Stacked, Starts, width
 from native.List use drop, drop-drop, length
 from std.Bool use false, ◌||◌
 from std.Path use transport, ◌≡◌
 from Prim.Native.Nat use ◌+◌, ◌-◌
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
+from Rattle.yeoul.crate.proofs.Points use run_ascii
+from Prim.Native.Nat use ℕ, suc, zero, ◌≤◌
+from Rattle.core.specs.Traits.Clone use AreClones, Relation
+from native.List use get_elem?
+from std.Option use some
+from std.Path use ap, ◌∙◌
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Path use sym
+from std.Logic use inl, inr
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
+pub printable_at : (index : ℕ) (text : List ℕ) (b : ℕ) → Printable text → get_elem? text index ≡ some b → (32 ≤ b) × (b ≤ 126)
+unfolding Printable
+printable_at index [] b are at = grind_qf
+printable_at zero (c ∷ rest) b (least , most , are) at = grind_qf (least, most)
+printable_at (suc index) (c ∷ rest) b (least , most , are) at = printable_at index rest b are at
+
+pub printable_drop : (count : ℕ) (text : List ℕ) → Printable text → Printable (drop count text)
+unfolding Printable
+printable_drop zero text are = are
+printable_drop (suc count) [] are = are
+printable_drop (suc count) (c ∷ rest) (least , most , are) = printable_drop count rest are
+
+stacked_copy : (R : Relation (ℕ × ℕ)) → ((it copy : ℕ × ℕ) → R it copy → copy.1 ≡ it.1) → (list copies : List (ℕ × ℕ)) → AreClones R list copies
+    → Stacked list → Stacked copies
+unfolding Stacked
+stacked_copy R each [] [] _ are = are
+stacked_copy R each (it ∷ rest) (copy ∷ copies) (first , more) (none , are) =
+    (ap width (each it copy first) ∙ none , stacked_copy R each rest copies more are)
+stacked_copy R each [] (_ ∷ _) never _ = absurd never
+stacked_copy R each (_ ∷ _) [] never _ = absurd never
+
 pub row-put_wide-loop-ch-init : needs.row-put_wide-loop-ch-init-goal
-row-put_wide-loop-ch-init known = grind halves
+row-put_wide-loop-ch-init known = grind (halves, stacks)
 
 pub row-impl-Line-spread_out-invariant_of-self : needs.row-impl-Line-spread_out-invariant_of-self-goal
-row-impl-Line-spread_out-invariant_of-self known = grind halves
+row-impl-Line-spread_out-invariant_of-self known = grind (halves, stacks)
 
 pub row-impl-Line-has_clusters-invariant_of-self : needs.row-impl-Line-has_clusters-invariant_of-self-goal
-row-impl-Line-has_clusters-invariant_of-self known = grind halves
+row-impl-Line-has_clusters-invariant_of-self known = grind (halves, stacks)
 
 pub row-impl-Line-cut-invariant_of-self : needs.row-impl-Line-cut-invariant_of-self-goal
 row-impl-Line-cut-invariant_of-self known =
     let second : known.args.self.old.clusters ≡ false → Seconds known.if-is_continuation.self.chars = grind (auto, seconds_cut) in
-    grind (halves, second)
+    grind (halves, stacks, second)
 
 pub row-impl-Line-erase_unprotected-invariant_of-self-then-add-cols : needs.row-impl-Line-erase_unprotected-invariant_of-self-then-add-cols-goal
 row-impl-Line-erase_unprotected-invariant_of-self-then-add-cols known =
     let clear : Clear known.loop-col.col known.deref_mut.result.old = grind (known.cut-2.ensures.others known.loop-col.col known.cut.ensures.there) in
-    let second : known.borrow-drop_marks.new.clusters ≡ false → Seconds known.borrow-deref_mut.new = grind (auto, narrow_space, seconds_set, clear) in
-    grind (halves, second)
+    let second : known.borrow-drop_marks.new.clusters ≡ false → Seconds known.borrow-deref_mut.new = grind (auto, space_is, seconds_set, clear) in
+    grind (halves, stacks, second)
 
 pub row-impl-Line-erase_unprotected-loop-col-preserved-2 : needs.row-impl-Line-erase_unprotected-loop-col-preserved-2-goal
 row-impl-Line-erase_unprotected-loop-col-preserved-2 known =
     let clear : Clear known.loop-col.col known.deref_mut.result.old = grind (known.cut-2.ensures.others known.loop-col.col known.cut.ensures.there) in
-    let second : known.borrow-drop_marks.new.clusters ≡ false → Seconds known.if-add-cols.self.chars = grind (auto, narrow_space, seconds_set, clear) in
-    grind (halves, second)
+    let second : known.borrow-drop_marks.new.clusters ≡ false → Seconds known.if-add-cols.self.chars = grind (auto, space_is, seconds_set, clear) in
+    grind (halves, stacks, second)
 
 pub row-impl-Line-fill-invariant_of-self : needs.row-impl-Line-fill-invariant_of-self-goal
 row-impl-Line-fill-invariant_of-self known =
     let second : known.args.self.old.clusters ≡ false → Seconds known.borrow-deref_mut.new = grind (auto, seconds_replicate) in
-    grind (halves, second)
+    grind (halves, stacks, second)
 
 pub row-impl-Line-put_text-put_wide-requires : needs.row-impl-Line-put_text-put_wide-requires-goal
 row-impl-Line-put_text-put_wide-requires known =
     let second : Seconds known.borrow-fill_cells.new = grind (auto, seconds_spaces) in
-    grind (halves, second)
-
-pub row-impl-Line-put_part-invariant_of-self : needs.row-impl-Line-put_part-invariant_of-self-goal
-row-impl-Line-put_part-invariant_of-self known =
-    let second : (known.borrow-open.new.clusters || known.args.part.now.clusters) ≡ false → Seconds known.borrow-deref_mut.new = grind (auto, lengths, seconds_lent) in
-    grind (halves, second)
+    grind (halves, stacks, second)
 
 pub row-impl-Line-fill_part-invariant_of-self : needs.row-impl-Line-fill_part-invariant_of-self-goal
 row-impl-Line-fill_part-invariant_of-self known =
     let second : known.args.self.old.clusters ≡ false → Seconds known.borrow-deref_mut.new = grind (auto, lengths, seconds_lent, seconds_replicate) in
-    grind (halves, second)
+    grind (halves, stacks, second)
 
 pub row-shift_right-returns : needs.row-shift_right-returns-goal
 row-shift_right-returns known = grind (auto, lengths, drop_front)
@@ -74,10 +102,21 @@ pub row-shift_left-returns : needs.row-shift_left-returns-goal
 row-shift_left-returns known = grind (auto, lengths, take_front)
 
 pub row-put_ascii-loop-text-preserved : needs.row-put_ascii-loop-text-preserved-goal
-row-put_ascii-loop-text-preserved known = grind (auto, lengths, solid_more, seconds_more)
+row-put_ascii-loop-text-preserved known =
+    let a = printable_at 0 _ _ known.loop-text.invariant.1 known.element-text.is in
+    let b = printable_at 1 _ _ known.loop-text.invariant.1 known.element-text-2.is in
+    let c = printable_at 2 _ _ known.loop-text.invariant.1 known.element-text-3.is in
+    let d = printable_at 3 _ _ known.loop-text.invariant.1 known.element-text-4.is in
+    let e = printable_at 4 _ _ known.loop-text.invariant.1 known.element-text-5.is in
+    let f = printable_at 5 _ _ known.loop-text.invariant.1 known.element-text-6.is in
+    let g = printable_at 6 _ _ known.loop-text.invariant.1 known.element-text-7.is in
+    let h = printable_at 7 _ _ known.loop-text.invariant.1 known.element-text-8.is in
+    grind (auto, lengths, solid_more, seconds_more, printable_drop, a, b, c, d, e, f, g, h)
 
 pub row-put_ascii-loop-text-2-preserved : needs.row-put_ascii-loop-text-2-preserved-goal
-row-put_ascii-loop-text-2-preserved known = grind (auto, lengths, solid_more, seconds_more)
+row-put_ascii-loop-text-2-preserved known =
+    let one = printable_at 0 _ _ known.loop-text-2.invariant.1 known.element-text.is in
+    grind (auto, lengths, solid_more, seconds_more, printable_drop, one)
 
 pub row-put_ascii-returns : needs.row-put_ascii-returns-goal
 row-put_ascii-returns known = grind (auto, solid_short, seconds_none, nothing_in)
@@ -105,39 +144,41 @@ pub row-impl-Line-cut-returns-clause-others : needs.row-impl-Line-cut-returns-cl
 row-impl-Line-cut-returns-clause-others known = grind (auto, cut_col_clear)
 
 pub row-impl-Line-erase-invariant_of-self : needs.row-impl-Line-erase-invariant_of-self-goal
-row-impl-Line-erase-invariant_of-self known = grind (auto, lengths, halves_lent, halves_solid, solid_replicate, no_text, seconds_lent, seconds_spaces)
+row-impl-Line-erase-invariant_of-self known = grind (auto, stacks, lengths, halves_lent, halves_solid, solid_replicate, no_text, seconds_lent, seconds_spaces)
 
 pub row-impl-Line-put-invariant_of-self-2 : needs.row-impl-Line-put-invariant_of-self-2-goal
 row-impl-Line-put-invariant_of-self-2 known =
     let second : known.if-not-plain.self-clusters ≡ false → Seconds known.if-width-eq2.self-chars = grind (auto, lengths, seconds_set, seconds_wide) in
-    grind (auto, lengths, halves_more, narrow_put, wide_put, second)
+    grind (auto, stacks, lengths, halves_more, narrow_put, wide_put, second)
 
 pub row-impl-Line-put_text-invariant_of-self-2 : needs.row-impl-Line-put_text-invariant_of-self-2-goal
-row-impl-Line-put_text-invariant_of-self-2 known = grind (auto, lengths, halves_any, halves_lent, halves_solid, seconds_lent, seconds_spaces)
+row-impl-Line-put_text-invariant_of-self-2 known = grind (auto, stacks, lengths, halves_any, halves_lent, halves_solid, seconds_lent, seconds_spaces)
 
 pub row-impl-Line-insert-invariant_of-self : needs.row-impl-Line-insert-invariant_of-self-goal
 row-impl-Line-insert-invariant_of-self known =
     let second : known.args.self.old.clusters ≡ false → Seconds known.borrow-deref_mut.new = grind (auto, lengths, seconds_lent, seconds_right_of) in
-    grind (auto, lengths, halves_lent, halves_right, second)
+    grind (auto, stacks, lengths, halves_lent, halves_right, second)
 
 pub row-impl-Line-delete-invariant_of-self : needs.row-impl-Line-delete-invariant_of-self-goal
-row-impl-Line-delete-invariant_of-self known = grind (auto, lengths, halves_lent, halves_left, seconds_lent, seconds_left)
+row-impl-Line-delete-invariant_of-self known = grind (auto, stacks, lengths, halves_lent, halves_left, seconds_lent, seconds_left)
 
 pub row-impl-Line-part-invariant_of-result : needs.row-impl-Line-part-invariant_of-result-goal
 row-impl-Line-part-invariant_of-result known =
     let second : known.args.self.old.clusters ≡ false → Seconds known.if-is_continuation.chars = grind (auto, lengths, seconds_part, seconds_first, part_both, part_last) in
-    grind (auto, lengths, halves_last, part_cut, part_whole, second)
+    let half : Halves known.args.self.old.clusters 0 known.if-is_continuation.chars = grind (auto, lengths, halves_last, part_cut, part_whole) in
+    let marks : known.args.self.old.clusters ≡ false → Stacked known.loop-col.marks = grind (auto) in
+    grind (auto, lengths, second, half, marks)
 
 pub row-impl-Line-widen-invariant_of-self : needs.row-impl-Line-widen-invariant_of-self-goal
-row-impl-Line-widen-invariant_of-self known = grind (auto, lengths, widened)
+row-impl-Line-widen-invariant_of-self known = grind (auto, stacks, lengths, widened)
 
 pub row-impl-Line-set_width-invariant_of-self-3 : needs.row-impl-Line-set_width-invariant_of-self-3-goal
 row-impl-Line-set_width-invariant_of-self-3 known =
     let second : known.args.self.old.clusters ≡ false → Seconds known.if-spread-2.self-chars = grind (auto, lengths, seconds_padded_cut, seconds_none, nothing_in) in
-    grind (auto, lengths, halves_padded, nothing_in, seconds_padded_cut)
+    grind (auto, stacks, lengths, halves_padded, nothing_in, seconds_padded_cut)
 
 pub row-impl-Line-from_cells-invariant_of-line : needs.row-impl-Line-from_cells-invariant_of-line-goal
-row-impl-Line-from_cells-invariant_of-line known = grind (auto, lengths, halves_padded, nothing_in, seconds_padded)
+row-impl-Line-from_cells-invariant_of-line known = grind (auto, stacks, lengths, halves_padded, nothing_in, seconds_padded)
 
 pub row-impl-Line-kept_runs-returns : needs.row-impl-Line-kept_runs-returns-goal
 row-impl-Line-kept_runs-returns known = grind (auto, lengths, all_runs, but_last)
@@ -147,7 +188,64 @@ row-impl-Line-cut-returns-clause-seconds known = grind (auto, seconds_cut)
 
 pub row-shown-returns-clause-width : needs.row-shown-returns-clause-width-goal
 unfolding width
-row-shown-returns-clause-width known = grind (auto, unknown_narrow, none_narrow)
+row-shown-returns-clause-width known = grind (auto, unknown_is)
 
 pub row-visible-returns : needs.row-visible-returns-goal
-row-visible-returns known = grind (auto, narrow)
+row-visible-returns known = grind (auto, printable_width known.args.byte)
+
+pub row-Line-impl-Clone-clone-invariant_of-result : needs.row-Line-impl-Clone-clone-invariant_of-result-goal
+row-Line-impl-Clone-clone-invariant_of-result known =
+    let marks = stacked_copy _ (λ _ _ it. grind (it)) _ _ known.clone-8.ensures.value in
+    grind (auto, marks)
+
+pub row-impl-Line-drop_marks-loop-at-preserved : needs.row-impl-Line-drop_marks-loop-at-preserved-goal
+row-impl-Line-drop_marks-loop-at-preserved known = grind (auto, lengths, stacks)
+
+pub row-impl-Line-drop_marks-returns-clause-stacked : needs.row-impl-Line-drop_marks-returns-clause-stacked-goal
+row-impl-Line-drop_marks-returns-clause-stacked known = grind (auto, lengths, stacks)
+
+pub row-impl-Line-drop_marks-invariant_of-self : needs.row-impl-Line-drop_marks-invariant_of-self-goal
+row-impl-Line-drop_marks-invariant_of-self known = grind (auto, lengths, stacks)
+
+pub row-impl-Line-erase_unprotected-invariant_of-self : needs.row-impl-Line-erase_unprotected-invariant_of-self-goal
+row-impl-Line-erase_unprotected-invariant_of-self known = grind (auto, lengths, stacks)
+
+pub row-impl-Line-erase_unprotected-invariant_of-self-2 : needs.row-impl-Line-erase_unprotected-invariant_of-self-2-goal
+row-impl-Line-erase_unprotected-invariant_of-self-2 known = grind (auto, lengths, stacks)
+
+pub row-impl-Line-insert-loop-at-preserved : needs.row-impl-Line-insert-loop-at-preserved-goal
+row-impl-Line-insert-loop-at-preserved known = grind (auto, lengths, stacks)
+
+pub row-impl-Line-delete-loop-at-preserved : needs.row-impl-Line-delete-loop-at-preserved-goal
+row-impl-Line-delete-loop-at-preserved known = grind (auto, lengths, stacks)
+
+pub row-impl-Line-part-loop-col-init : needs.row-impl-Line-part-loop-col-init-goal
+row-impl-Line-part-loop-col-init known = grind (auto, lengths, stacks)
+
+pub row-impl-Line-part-loop-col-preserved : needs.row-impl-Line-part-loop-col-preserved-goal
+row-impl-Line-part-loop-col-preserved known = grind (auto, lengths, stacks)
+
+pub row-impl-Line-put_part-loop-at-init : needs.row-impl-Line-put_part-loop-at-init-goal
+row-impl-Line-put_part-loop-at-init known = grind (auto, lengths, stacks)
+
+pub row-impl-Line-put_part-loop-at-preserved : needs.row-impl-Line-put_part-loop-at-preserved-goal
+row-impl-Line-put_part-loop-at-preserved known = grind (auto, lengths, stacks)
+
+pub row-impl-Line-mark-invariant_of-self-2 : needs.row-impl-Line-mark-invariant_of-self-2-goal
+row-impl-Line-mark-invariant_of-self-2 known =
+    let half : Halves known.if-sub-lt30.self-clusters 0 known.borrow-spread.new.chars = grind (auto, halves_more) in
+    grind (auto, lengths, stacks, half)
+
+pub row-impl-Line-put_text-put_ascii-requires : needs.row-impl-Line-put_text-put_ascii-requires-goal
+row-impl-Line-put_text-put_ascii-requires known =
+    let run : RowText known.checked_subslice-text.result.now known.if-len-cols-2.value-field-1 = elim known.if-len-cols-2.branch [
+      | inl way ↦ grind (auto, way, known.fit-len.ensures.text)
+      | inr way ↦ grind (auto, way, way.fit-len-else-len-cols.ensures.text)
+      ] in
+    let are = run_ascii _ _ run (grind (auto, lengths)) in
+    grind (auto, lengths, are)
+
+pub row-impl-Line-put_part-invariant_of-self : needs.row-impl-Line-put_part-invariant_of-self-goal
+row-impl-Line-put_part-invariant_of-self known =
+    let second : (known.borrow-open.new.clusters || known.args.part.now.clusters) ≡ false → Seconds known.borrow-deref_mut.new = grind (auto, lengths, seconds_lent) in
+    grind (halves, stacks, second)

@@ -1,0 +1,176 @@
+-- The rows of the scrollback stay ones that can be read again.
+mod Back where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Traits.Clone use AreClones, Relation
+from Rattle.yeoul.crate.proofs.Kept use blocks_drop, join_all, kept_more, length_blocks, length_stored
+from Rattle.yeoul.crate.proofs.Shown use readable_none, reads_append, reads_at, reads_drop, reads_none, reads_one, reads_take
+from Rattle.yeoul.specs use AreFull, AreReadable, ComesBack, Fills, IsLed, IsOf, Readable, ReadsBack, SameTexts, Stored, Tight, added, between, in_blocks, kept, last_text, start, stored, without_first, without_last
+from Rattle.yeoul.types use packed-Block as Block, packed-Entry as Entry, packed-History as History, packed-Run as Run, row-Line as Line
+from native.List use drop, drop-append, drop-drop, drop_of_length-le, get_elem?, length, length-append, length-drop, take
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none, some
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
+
+-- Rows with the same texts.
+Alike : (one other : List Stored) → Type 0
+Alike [] [] = Unit {0}
+Alike (one ∷ before) (other ∷ after) = (other.0 ≡ one.0) × (other.4 ≡ one.4) × Alike before after
+Alike _ _ = ⊥
+
+alike_self : (list : List Stored) → Alike list list
+unfolding Alike
+alike_self [] = tt
+alike_self (_ ∷ rest) = (refl , refl , alike_self rest)
+
+alike_join : (a b c d : List Stored) → Alike a b → Alike c d → Alike (a ++ c) (b ++ d)
+unfolding Alike
+alike_join [] [] c d _ more = more
+alike_join (_ ∷ a) (_ ∷ b) c d (one , two , are) more = (one , two , alike_join a b c d are more)
+alike_join [] (_ ∷ _) c d never _ = absurd never
+alike_join (_ ∷ _) [] c d never _ = absurd never
+
+alike_drop : (count : ℕ) (a b : List Stored) → Alike a b → Alike (drop count a) (drop count b)
+unfolding Alike
+alike_drop zero a b are = are
+alike_drop (suc count) [] [] are = are
+alike_drop (suc count) (_ ∷ a) (_ ∷ b) (_ , _ , are) = alike_drop count a b are
+alike_drop (suc count) [] (_ ∷ _) never = absurd never
+alike_drop (suc count) (_ ∷ _) [] never = absurd never
+
+alike_reads : (cols : ℕ) (a b : List Stored) → Alike a b → AreReadable cols a → AreReadable cols b
+unfolding Alike AreReadable
+alike_reads cols [] [] _ are = are
+alike_reads cols (one ∷ a) (other ∷ b) (text , plain , are) (is , more) =
+    ((λ not. transport (λ i. Readable (sym text i) cols) (is (sym plain ∙ not))) , alike_reads cols a b are more)
+alike_reads cols [] (_ ∷ _) never _ = absurd never
+alike_reads cols (_ ∷ _) [] never _ = absurd never
+
+alike_stored : (text : List ℕ) (runs runs' : List Run) (at_text at_runs at_runs' : ℕ) (rows : List Entry)
+    → Alike (stored text runs at_text at_runs rows) (stored text runs' at_text at_runs' rows)
+unfolding Alike stored
+alike_stored text runs runs' at_text at_runs at_runs' [] = tt
+alike_stored text runs runs' at_text at_runs at_runs' (it ∷ rest) = (refl , refl , alike_stored text runs runs' it.text it.runs it.runs rest)
+
+alike_block : (one other : Block) → other.text ≡ one.text → other.rows ≡ one.rows
+    → Alike (stored one.text one.runs 0 0 one.rows) (stored other.text other.runs 0 0 other.rows)
+alike_block one other text rows =
+    transport (λ i. Alike (stored one.text one.runs 0 0 one.rows) (stored (sym text i) other.runs 0 0 (sym rows i)))
+      (alike_stored one.text one.runs other.runs 0 0 0 one.rows)
+
+alike_blocks : (before after : List Block) → SameTexts before after → Alike (in_blocks before) (in_blocks after)
+unfolding SameTexts in_blocks
+alike_blocks [] [] _ = alike_self []
+alike_blocks (one ∷ before) (other ∷ after) (text , rows , same) =
+    alike_join _ _ _ _ (alike_block one other text rows) (alike_blocks before after same)
+alike_blocks [] (_ ∷ _) never = absurd never
+alike_blocks (_ ∷ _) [] never = absurd never
+
+pub same_join : (a b c d : List Block) → SameTexts a b → SameTexts c d → SameTexts (a ++ c) (b ++ d)
+unfolding SameTexts
+same_join [] [] c d _ more = more
+same_join (_ ∷ a) (_ ∷ b) c d (one , two , are) more = (one , two , same_join a b c d are more)
+same_join [] (_ ∷ _) c d never _ = absurd never
+same_join (_ ∷ _) [] c d never _ = absurd never
+
+pub same_none : SameTexts [] []
+unfolding SameTexts
+same_none = tt
+
+pub same_more : (one other : Block) (before after : List Block) → other.text ≡ one.text → other.rows ≡ one.rows → SameTexts before after → SameTexts (one ∷ before) (other ∷ after)
+unfolding SameTexts
+same_more one other before after text rows same = (text , rows , same)
+
+pub same_copy : (R : Relation Block) → ((it copy : Block) → R it copy → (copy.text ≡ it.text) × (copy.rows ≡ it.rows)) → (list copies : List Block)
+    → AreClones R list copies → SameTexts list copies
+unfolding SameTexts
+same_copy R each [] [] _ = tt
+same_copy R each (it ∷ rest) (copy ∷ copies) (first , more) = let (text , rows) = each it copy first in (text , rows , same_copy R each rest copies more)
+same_copy R each [] (_ ∷ _) never = absurd never
+same_copy R each (_ ∷ _) [] never = absurd never
+
+pub reads_nothing : (cols : ℕ) (it : History) → kept it ≡ [] → ReadsBack cols it
+unfolding ReadsBack
+reads_nothing cols it is = transport (λ i. AreReadable cols (sym is i)) (reads_none cols)
+
+pub reads_empty : (cols : ℕ) (it : History) → it.full ≡ [] → it.rows ≡ [] → ReadsBack cols it
+unfolding in_blocks stored
+reads_empty cols it full rows = reads_nothing cols it (grind_qf (full, rows, drop_of_length-le (in_blocks it.full ++ stored it.text it.runs 0 0 it.rows) {i = it.gone}))
+
+-- Other styles change no text.
+pub reads_same : (cols : ℕ) (old new : History) → SameTexts old.full new.full → new.text ≡ old.text → new.rows ≡ old.rows → new.gone ≡ old.gone
+    → ReadsBack cols old → ReadsBack cols new
+unfolding ReadsBack
+reads_same cols old new same text rows gone are =
+    let last = transport (λ i. Alike (stored old.text old.runs 0 0 old.rows) (stored (sym text i) new.runs 0 0 (sym rows i)))
+      (alike_stored old.text old.runs new.runs 0 0 0 old.rows) in
+    let all = alike_drop old.gone _ _ (alike_join _ _ _ _ (alike_blocks old.full new.full same) last) in
+    alike_reads cols _ _ (transport (λ i. Alike (kept old) (drop (sym gone i) (in_blocks new.full ++ stored new.text new.runs 0 0 new.rows))) all) are
+
+-- One row less.
+pub reads_first : (cols : ℕ) (old new : History) → kept new ≡ without_first (kept old) → ReadsBack cols old → ReadsBack cols new
+unfolding ReadsBack
+reads_first cols old new is are = transport (λ i. AreReadable cols (sym is i)) (reads_drop cols 1 (kept old) are)
+
+pub reads_last : (cols : ℕ) (old new : History) → kept new ≡ without_last (kept old) → ReadsBack cols old → ReadsBack cols new
+unfolding ReadsBack
+reads_last cols old new is are = transport (λ i. AreReadable cols (sym is i)) (reads_take cols (length (kept old) - 1) (kept old) are)
+
+-- One row more.
+pub reads_more : (cols : ℕ) (old new : History) (row : Stored) → kept new ≡ kept old ++ (row ∷ []) → (row.4 ≡ false → Readable row.0 cols)
+    → ReadsBack cols old → ReadsBack cols new
+unfolding ReadsBack
+reads_more cols old new row is one are =
+    transport (λ i. AreReadable cols (sym is i)) (reads_append cols (kept old) (row ∷ []) are (reads_one cols row one))
+
+pub reads_kept : (cols : ℕ) (old new : History) → kept new ≡ kept old → ReadsBack cols old → ReadsBack cols new
+unfolding ReadsBack
+reads_kept cols old new is are = transport (λ i. AreReadable cols (sym is i)) are
+
+-- One row more, for which the oldest block goes.
+pub reads_later : (cols : ℕ) (full : List Block) (text : List ℕ) (runs : List Run) (rows : List Entry) (gone : ℕ) (it : Entry)
+    → AreFull full → 1 ≤ length full → gone < 64 → gone ≤ length full * 64 + length rows → it.text ≡ length text → it.runs ≡ length runs
+    → AreReadable cols (drop gone (in_blocks full ++ stored text runs 0 0 rows))
+    → (it.clusters ≡ false → Readable (drop (start (λ row. row.text) 0 rows (length rows)) text) cols)
+    → AreReadable cols (in_blocks (drop 1 full) ++ stored text runs 0 0 (rows ++ (it ∷ [])))
+reads_later cols full text runs rows gone it is any few there all all' are one =
+    let more = transport (λ i. AreReadable cols (sym (kept_more full text runs rows gone it is there all all') i))
+      (reads_append cols (drop gone (in_blocks full ++ stored text runs 0 0 rows)) _ are (reads_one cols _ one)) in
+    let whole = in_blocks full ++ stored text runs 0 0 (rows ++ (it ∷ [])) in
+    let cut : drop (64 - gone) (drop gone whole) ≡ drop 64 whole = grind_qf (drop-drop (64 - gone) gone whole) in
+    transport (λ i. AreReadable cols ((cut ∙ blocks_drop full (stored text runs 0 0 (rows ++ (it ∷ []))) is any) i))
+      (reads_drop cols (64 - gone) (drop gone whole) more)
+
+-- What comes back is the row that was kept.
+pub comes_back : (cols index : ℕ) (rows : List Stored) (row : Stored) (line : Line)
+    → (row.4 ≡ false → (characters : List ℕ) → Fills characters row.0 cols → IsLed characters → IsOf line (some row))
+    → get_elem? rows index ≡ some row → AreReadable cols rows → ComesBack (some line) (get_elem? rows index)
+unfolding Readable
+comes_back cols index rows row line each at are =
+    transport (λ i. ComesBack (some line) (sym at i))
+      (λ plain. let (characters , fills , led) = reads_at cols index rows row are at plain in each plain characters fills led)
+
+-- What the last block has after its last row, once something was added.
+pub last_is : (it : History) (before more : List ℕ) → it.text ≡ before ++ more → start (λ row. row.text) 0 it.rows (length it.rows) ≡ length before
+    → last_text it ≡ more
+last_is it before more is at = ap (λ count. drop count it.text) at ∙ ap (drop (length before)) is ∙ grind_qf (drop-append (length before) before more, drop_of_length-le before {i = length before} omega)
+
+pub last_none : (it : History) → Tight it → last_text it ≡ []
+unfolding Tight
+last_none it (text , _) = drop_of_length-le it.text (omega (text))
+
+-- So that is what was added for the next row, unless it went again.
+pub last_readable : (cols : ℕ) (now it : History) (before more : List ℕ) (there : Bool) → (there ≡ true → now ≡ it) → (there ≡ false → Tight now)
+    → it.text ≡ before ++ more → start (λ row. row.text) 0 it.rows (length it.rows) ≡ length before → Readable more cols → Readable (last_text now) cols
+last_readable cols now it before more true same gone is at can =
+    transport (λ i. Readable (sym (ap last_text (same refl) ∙ last_is it before more is at) i) cols) can
+last_readable cols now it before more false same gone is at can = transport (λ i. Readable (sym (last_none now (gone refl)) i) cols) (readable_none cols)
+
+pub kept_length : (it : History) → AreFull it.full → length (kept it) ≡ length it.full * 64 + length it.rows - it.gone
+kept_length it full = grind_qf (length-drop it.gone (in_blocks it.full ++ stored it.text it.runs 0 0 it.rows), length-append (in_blocks it.full) (stored it.text it.runs 0 0 it.rows),
+    length_blocks it.full full, length_stored it.text it.runs 0 0 it.rows)
+
+pub readable_is : (cols : ℕ) (text other : List ℕ) → other ≡ text → Readable text cols → Readable other cols
+readable_is cols text other is are = transport (λ i. Readable (sym is i) cols) are

@@ -16,6 +16,7 @@ from Rattle.yeoul.specs use
     GetsRows,
     Fitted,
     Goes,
+    Printable,
     GoesOnAs,
     GoOn,
     Good,
@@ -26,6 +27,11 @@ from Rattle.yeoul.specs use
     Painted,
     SameStyle,
     Seconds,
+    ReadsBack,
+    SameTexts,
+    Stacked,
+    Written,
+    width,
     Shaped,
     Solid,
     Started,
@@ -104,6 +110,11 @@ from Rattle.yeoul.crate.given use
     row-impl-Line-mark-given,
     row-impl-Line-push_bytes-given,
     row-impl-Line-put_part-given,
+    row-impl-Line-insert-given,
+    row-impl-Line-drop_marks-given,
+    row-impl-Line-delete-given,
+    row-impl-Line-part-given,
+    reflow-impl-Joined-add-given,
     row-impl-Line-spread_out-given,
     row-put_ascii-given,
     row-put_wide-given,
@@ -240,10 +251,10 @@ row-impl-Line-content_end = record {
 
 abbrev pub row-put_ascii {𝓁} : row-put_ascii-given {𝓁, _}
 row-put_ascii = record {
-  loop-text = λ now. (length now.text.now ≡ length now.cells.old) × (Solid now.cells.new → Solid now.args.cells.new)
+  loop-text = λ now. (length now.text.now ≡ length now.cells.old) × Printable now.text.now × (Solid now.cells.new → Solid now.args.cells.new)
       × (Seconds now.cells.new → Seconds now.args.cells.new);
   loop-text-measure = λ now. length now.text;
-  loop-text-2 = λ now. (length now.text.now ≡ length now.cells.old) × (Solid now.cells.new → Solid now.args.cells.new)
+  loop-text-2 = λ now. (length now.text.now ≡ length now.cells.old) × Printable now.text.now × (Solid now.cells.new → Solid now.args.cells.new)
       × (Seconds now.cells.new → Seconds now.args.cells.new);
   loop-text-2-measure = λ now. length now.text;
 }
@@ -274,13 +285,13 @@ row-impl-Line-spread_out = record {
   loop-ch = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true) × (now.self.old.used ≡ now.args.self.old.used)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
       × (now.col ≤ now.self.old.cols) × (now.self.old.clusters ≡ now.args.self.old.clusters)
-      × Halves false 0 now.self.old.chars × Solid (drop now.col now.self.old.chars) × Seconds now.self.old.chars
+      × Halves false 0 now.self.old.chars × Solid (drop now.col now.self.old.chars) × Seconds now.self.old.chars × Stacked now.self.old.marks
       × ((characters : List ℕ) → Fills characters now.args.self.old.text now.self.old.cols
         → Midway characters now.ch-iterator now.col now.base now.self.old.cols now.self.old.chars now.self.old.marks);
   loop-run = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true) × (now.self.old.used ≡ now.args.self.old.used)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
       × (now.start ≤ now.self.old.cols) × (now.self.old.clusters ≡ now.args.self.old.clusters)
-      × Halves false 0 now.self.old.chars × Seconds now.self.old.chars
+      × Halves false 0 now.self.old.chars × Seconds now.self.old.chars × Stacked now.self.old.marks
       × ((characters : List ℕ) → Fills characters now.args.self.old.text now.self.old.cols → HasCells now.self.old characters);
 }
 
@@ -294,31 +305,61 @@ row-impl-Line-erase_unprotected = record {
   loop-col = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.spread ≡ true)
       × (length now.self.old.chars ≡ now.self.old.cols) × (length now.self.old.styles ≡ now.self.old.cols)
       × (now.self.old.used ≤ now.self.old.cols) × Halves now.self.old.clusters 0 now.self.old.chars × (now.self.old.text ≡ [])
-      × (now.self.old.clusters ≡ false → Seconds now.self.old.chars);
+      × (now.self.old.clusters ≡ false → Seconds now.self.old.chars) × (now.self.old.clusters ≡ false → Stacked now.self.old.marks);
 }
 
 abbrev pub row-impl-Line-put_part {𝓁} : row-impl-Line-put_part-given {𝓁, _}
 row-impl-Line-put_part = record {
-  loop-at = λ now. ⊤;
+  loop-at = λ now. (now.self.old.clusters ≡ false → Stacked now.self.old.marks) × (now.part.now.clusters ≡ false → Stacked now.at-iterator);
+}
+
+abbrev pub row-impl-Line-drop_marks {𝓁} : row-impl-Line-drop_marks-given {𝓁, _}
+row-impl-Line-drop_marks = record {
+  loop-at = λ now. (now.kept ≤ now.at) × (length now.self.old.marks ≡ now.at-end) × (Stacked now.args.self.old.marks → Stacked now.self.old.marks);
+}
+
+abbrev pub row-impl-Line-insert {𝓁} : row-impl-Line-insert-given {𝓁, _}
+row-impl-Line-insert = record {
+  loop-at = λ now. (now.self.old.clusters ≡ false → Stacked now.at-iterator.rest.old)
+      × (now.self.old.clusters ≡ false → Stacked now.at-iterator.rest.new → Stacked now.self.old.marks);
+}
+
+abbrev pub row-impl-Line-delete {𝓁} : row-impl-Line-delete-given {𝓁, _}
+row-impl-Line-delete = record {
+  loop-at = λ now. (now.self.old.clusters ≡ false → Stacked now.at-iterator.rest.old)
+      × (now.self.old.clusters ≡ false → Stacked now.at-iterator.rest.new → Stacked now.self.old.marks);
+}
+
+abbrev pub row-impl-Line-part {𝓁} : row-impl-Line-part-given {𝓁, _}
+row-impl-Line-part = record {
+  loop-col = λ now. now.self.old.clusters ≡ false → Stacked now.marks × Stacked now.col-iterator;
+}
+
+abbrev pub reflow-impl-Joined-add {𝓁} : reflow-impl-Joined-add-given {𝓁, _}
+reflow-impl-Joined-add = record {
+  loop-col = λ now. now.self.old.clusters ≡ false → Stacked now.self.old.marks × Stacked now.col-iterator;
 }
 
 abbrev pub reflow-wrap {𝓁} : reflow-wrap-given {𝓁, _}
 reflow-wrap = record {
   loop-end = λ now. (now.start ≤ length now.line.now.chars) × (now.out.old.cols ≡ now.args.out.old.cols)
-      × (length now.out.old.screen ≤ now.rows) × Clear now.start now.line.now.chars × Tight now.out.old.history
+      × (length now.out.old.screen ≤ now.rows) × Clear now.start now.line.now.chars × (Tight now.out.old.history × ReadsBack now.out.old.cols now.out.old.history)
+      × (now.line.now.clusters ≡ false → Stacked now.marks.now)
       × ((lines : List Line) × GetsRows now.rows lines now.args.out.old now.out.old × GoOn now.args.out.old.cols lines
         × (own_chars lines ≡ take now.start now.line.now.chars) × (own_styles lines ≡ take now.start now.line.now.styles));
   loop-end-measure = λ now. length now.line.chars - now.start;
   loop-marks = λ now. (now.row.cols ≡ now.cols) × (now.row.used ≤ now.row.cols)
       × (now.row.spread ≡ true → (length now.row.chars ≡ now.row.cols) × (length now.row.styles ≡ now.row.cols)
         × Halves now.row.clusters 0 now.row.chars × (now.row.clusters ≡ false → Seconds now.row.chars))
+      × (now.line.now.clusters ≡ false → Stacked now.marks.now) × (now.row.clusters ≡ false → Stacked now.row.marks)
+      × (now.start < now.end → now.row.clusters ≡ now.line.now.clusters)
       × (now.row ≡ record now.row-initial { marks = now.row.marks }) × (now.row.spread ≡ false → now.row.marks ≡ []);
   loop-marks-measure = λ now. length now.marks;
 }
 
 abbrev pub reflow-reflow {𝓁} : reflow-reflow-given {𝓁, _}
 reflow-reflow = record {
-  loop-old = λ now. (length now.moved ≡ length now.args.marks.old) × (now.new.cols ≡ now.cols) × (length now.new.screen ≤ now.rows) × Tight now.new.history × Tight now.old.history;
+  loop-old = λ now. (length now.moved ≡ length now.args.marks.old) × (now.new.cols ≡ now.cols) × (length now.new.screen ≤ now.rows) × (Tight now.new.history × ReadsBack now.new.cols now.new.history) × (Tight now.old.history × ReadsBack now.old.cols now.old.history);
   loop-old-measure = λ now. unwrapped now.old;
   loop-mark = λ now. ⊤;
 }
@@ -337,10 +378,15 @@ packed-first_cell = record {
 
 abbrev pub packed-push_marked {𝓁} : packed-push_marked-given {𝓁, _}
 packed-push_marked = record {
-  loop-col = λ now. Extends now.args.out.old now.out.old;
-  loop-marks = λ now. now.count ≤ length now.marks.now;
+  loop-col = λ now. Extends now.args.out.old now.out.old
+      × (now.found ≡ false → Written now.line.now.chars now.col-iterator.count now.args.out.old now.out.old)
+      × Extends now.col-iterator.source (drop now.col-iterator.count now.line.now.chars)
+      × (now.col-iterator.count + length now.col-iterator.source ≤ now.line.now.cols);
+  loop-marks = λ now. (now.count ≤ length now.marks.now)
+      × (now.marked ≡ false → (now.width ≡ width now.ch) × Stacked (take now.count now.marks.now));
   loop-marks-measure = λ now. length now.marks - now.count;
-  loop-mark = λ now. Extends now.args.out.old now.out.old;
+  loop-mark = λ now. Extends now.args.out.old now.out.old × (length now.args.out.old < length now.out.old)
+      × (now.found ≡ false → Written now.line.now.chars (now.col + 1) now.args.out.old now.out.old × Stacked now.mark-iterator);
 }
 
 abbrev pub packed-impl-History-push_runs {𝓁} : packed-impl-History-push_runs-given {𝓁, _}
@@ -368,7 +414,8 @@ packed-impl-Packed-unpack = record {
 
 abbrev pub packed-change_blocks {𝓁} : ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → (generics : _) → packed-change_blocks-given {𝓁, _} generics
 packed-change_blocks generics = record {
-  loop-block = λ now. now.gone ≤ 64;
+  loop-block = λ now. (now.gone ≤ 64)
+      × (SameTexts now.block-iterator.rest.old now.block-iterator.rest.new → SameTexts now.args.blocks.old now.args.blocks.new);
 }
 
 -- ---- grid
@@ -381,12 +428,12 @@ grid-impl-Grid-new = record {
 abbrev pub grid-impl-Grid-change_links {𝓁} : ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ ⦃queues : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄
     → (generics : _) → grid-impl-Grid-change_links-given {𝓁, _} generics
 grid-impl-Grid-change_links generics = record {
-  loop-row = λ now. Whole now.self.old × (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.rows ≡ now.args.self.old.rows) × (now.row-end ≡ now.args.self.old.rows) × Tight now.self.old.history;
+  loop-row = λ now. Whole now.self.old × (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.rows ≡ now.args.self.old.rows) × (now.row-end ≡ now.args.self.old.rows) × (Tight now.self.old.history × ReadsBack now.self.old.cols now.self.old.history);
 }
 
 abbrev pub grid-impl-Grid-trim_history {𝓁} : grid-impl-Grid-trim_history-given {𝓁, _}
 grid-impl-Grid-trim_history = record {
-  loop-self = λ now. Kept now.args.self.old now.self.old × (now.self.old.screen ≡ now.args.self.old.screen) × Tight now.self.old.history;
+  loop-self = λ now. Kept now.args.self.old now.self.old × (now.self.old.screen ≡ now.args.self.old.screen) × (Tight now.self.old.history × ReadsBack now.self.old.cols now.self.old.history);
   loop-self-measure = λ now. rows now.self.history.full now.self.history.rows now.self.history.gone;
 }
 
@@ -397,7 +444,7 @@ grid-impl-Grid-clear_rows = record {
 
 abbrev pub grid-impl-Grid-scroll_up {𝓁} : grid-impl-Grid-scroll_up-given {𝓁, _}
 grid-impl-Grid-scroll_up = record {
-  loop-self = λ now. Whole now.self.old × Kept now.args.self.old now.self.old × Tight now.self.old.history;
+  loop-self = λ now. Whole now.self.old × Kept now.args.self.old now.self.old × (Tight now.self.old.history × ReadsBack now.self.old.cols now.self.old.history);
 }
 
 abbrev pub grid-impl-Grid-delete_rows {𝓁} : grid-impl-Grid-delete_rows-given {𝓁, _}
@@ -433,9 +480,9 @@ grid-impl-Grid-reflow = record {
 
 abbrev pub grid-impl-Grid-make_room {𝓁} : grid-impl-Grid-make_room-given {𝓁, _}
 grid-impl-Grid-make_room = record {
-  loop-self = λ now. Kept now.args.self.old now.self.old × Wide now.self.old.cols now.self.old.screen × (length now.self.old.screen ≤ now.self.old.rows) × Tight now.self.old.history;
+  loop-self = λ now. Kept now.args.self.old now.self.old × Wide now.self.old.cols now.self.old.screen × (length now.self.old.screen ≤ now.self.old.rows) × (Tight now.self.old.history × ReadsBack now.self.old.cols now.self.old.history);
   loop-self-measure = λ now. rows now.self.history.full now.self.history.rows now.self.history.gone;
-  loop-self-2 = λ now. Kept now.args.self.old now.self.old × Wide now.self.old.cols now.self.old.screen × (length now.self.old.screen ≤ now.self.old.rows) × Tight now.self.old.history;
+  loop-self-2 = λ now. Kept now.args.self.old now.self.old × Wide now.self.old.cols now.self.old.screen × (length now.self.old.screen ≤ now.self.old.rows) × (Tight now.self.old.history × ReadsBack now.self.old.cols now.self.old.history);
   loop-self-2-measure = λ now. now.self.rows - length now.self.screen;
 }
 
@@ -443,14 +490,14 @@ abbrev pub grid-impl-Grid-set_rows {𝓁} : grid-impl-Grid-set_rows-given {𝓁,
 grid-impl-Grid-set_rows = record {
   loop-self = λ now. Wide now.self.old.cols now.self.old.screen × (now.self.old.cols ≡ now.args.self.old.cols)
       × (now.self.old.cursor.row < length now.self.old.screen) × (now.self.old.saved.row < length now.self.old.screen)
-      × (now.self.old.cursor.col ≡ now.args.self.old.cursor.col) × (now.self.old.saved.col ≡ now.args.self.old.saved.col) × Tight now.self.old.history;
+      × (now.self.old.cursor.col ≡ now.args.self.old.cursor.col) × (now.self.old.saved.col ≡ now.args.self.old.saved.col) × (Tight now.self.old.history × ReadsBack now.self.old.cols now.self.old.history);
   loop-self-measure = λ now. now.rows - length now.self.screen;
   loop-self-2 = λ now. Wide now.self.old.cols now.self.old.screen × (now.self.old.cols ≡ now.args.self.old.cols)
       × (now.self.old.cursor.row < length now.self.old.screen) × (now.self.old.saved.row < length now.self.old.screen)
-      × (now.self.old.cursor.col ≡ now.args.self.old.cursor.col) × (now.self.old.saved.col ≡ now.args.self.old.saved.col) × Tight now.self.old.history;
+      × (now.self.old.cursor.col ≡ now.args.self.old.cursor.col) × (now.self.old.saved.col ≡ now.args.self.old.saved.col) × (Tight now.self.old.history × ReadsBack now.self.old.cols now.self.old.history);
   loop-self-2-measure = λ now. now.rows - length now.self.screen;
   loop-self-3 = λ now. Wide now.self.old.cols now.self.old.screen
-      × (length now.self.old.screen + now.for-counter ≡ length now.self-initial.old.screen) × Tight now.self.old.history;
+      × (length now.self.old.screen + now.for-counter ≡ length now.self-initial.old.screen) × (Tight now.self.old.history × ReadsBack now.self.old.cols now.self.old.history);
 }
 
 abbrev pub grid-impl-Grid-fill {𝓁} : grid-impl-Grid-fill-given {𝓁, _}
@@ -707,7 +754,7 @@ term-impl-Screen-copy_area = record {
 
 abbrev pub row-impl-Line-mark_all {𝓁} : row-impl-Line-mark_all-given {𝓁, _}
 row-impl-Line-mark_all = record {
-  loop-mark = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.self.old.clusters ≡ now.args.self.old.clusters);
+  loop-mark = λ now. (now.self.old.cols ≡ now.args.self.old.cols) × (now.args.self.old.clusters ≡ true → now.self.old.clusters ≡ true);
 }
 
 abbrev pub term-impl-Screen-change_colors {𝓁} : term-impl-Screen-change_colors-given {𝓁, _}
@@ -738,7 +785,7 @@ abbrev pub term-impl-Actions-for-Screen-pass_lines {𝓁} : term-impl-Actions-fo
 term-impl-Actions-for-Screen-pass_lines = record {
   loop-ahead = λ now. length now.ahead.now ≤ length now.args.bytes.now;
   loop-rest = λ now. Good now.self.old × (length now.rest.now ≤ length now.args.bytes.now)
-      × (length now.ahead.now ≤ length now.args.bytes.now);
+      × (length now.ahead.now ≤ length now.args.bytes.now) × (now.cols ≡ now.self.old.cols);
   loop-rest-measure = λ now. length now.rest;
 }
 

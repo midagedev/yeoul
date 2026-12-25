@@ -1192,9 +1192,6 @@ impl Screen {
         let line = self.grid_mut().cursor_line();
         line.spread();
         line.mark(last, ch);
-        if char_width(ch) > 0 {
-            line.has_clusters();
-        }
         if !line.is_continuation(last) && cluster.widens(ch, class) {
             self.widen(last);
         }

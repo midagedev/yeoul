@@ -16,9 +16,9 @@ packed@@let kept = ROWS - 1;@@let kept = ROWS;
 packed@@self.full.get(index / ROWS)@@self.full.get(index / ROWS + 1)
 packed@@self.text.len() <= u32::MAX as usize && @@
 packed@@width > cols - col@@width > cols
-packed@@let text = utf8::without_spaces(text);@@let text = &text[1..];
+packed@@let text = utf8::without_spaces(text);@@let text = utf8::without_spaces(&text[1..]);
 packed@@let gone = if self.full.is_empty() { self.gone } else { 0 };@@let gone = self.gone;
-packed@@if self.rows.len() < ROWS - 1 {@@if self.rows.len() < ROWS {
+packed@@if self.rows.len() < ROWS - 1 {@@if self.rows.len() < ROWS - 2 {
 image@@self.part(to..end, left..right)@@self.part(to..end + 1, left..right)
 image@@if cols.end < right {@@if cols.end > right {
 image@@self.stored.len() == MAX_IMAGES@@self.stored.len() > MAX_IMAGES
@@ -181,3 +181,11 @@ reflow@@len + usize::from(row.is_continuation(len))@@len
 reflow@@&line.styles[start..end]@@&line.styles[..end - start]
 reflow@@self.screen.push_back(line);@@self.screen.push_front(line);
 reflow@@&row.styles[..len]@@&row.styles[row.styles.len() - len..]
+
+# These let rows into the scrollback that don't come back from it as they were.
+row@@                self.clusters = true;@@                self.clusters = false;
+row@@self.marks[kept] = (col, mark);@@self.marks[kept] = (col, 'x');
+grid@@        self.clear_history();@@        self.trim_history();
+packed@@let mut marked = width != char_width(ch);@@let mut marked = width > char_width(ch);
+packed@@marked |= char_width(mark) > 0;@@marked |= char_width(mark) > 1;
+term@@bytes.len().min(cols)@@bytes.len().min(cols + 1)

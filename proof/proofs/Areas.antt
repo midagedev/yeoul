@@ -3,7 +3,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod Areas {𝓁} ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.yeoul.crate.proofs.Seconds use narrow
+from Rattle.yeoul.crate.proofs.Seconds use letter
 from Rattle.yeoul.crate.proofs.Screens use line_changed
 from Rattle.yeoul.specs use Good, Level
 from native.List use lengths
@@ -24,4 +24,13 @@ term-impl-Screen-copy_area-loop-done-preserved known =
     (two.0 , grind only (known.loop-done.invariant.1, one.1, two.1) , known.loop-done.invariant.2)
 
 pub term-impl-Screen-alignment_pattern-fill-requires : needs.term-impl-Screen-alignment_pattern-fill-requires-goal
-term-impl-Screen-alignment_pattern-fill-requires known = (grind , narrow 69 omega)
+term-impl-Screen-alignment_pattern-fill-requires known = (grind , letter)
+
+pub term-impl-Screen-change_area-loop-row-preserved : needs.term-impl-Screen-change_area-loop-row-preserved-goal
+term-impl-Screen-change_area-loop-row-preserved known =
+    let start = known.loop-row.self in
+    let end = known.borrow-grid_mut.new in
+    let one : Good end × Level start end =
+      line_changed start end known.grid_mut.result.old _ known.line-line.result.old known.line-line.result.new known.loop-row.invariant.0
+        known.grid_mut.ensures.old known.line-line.ensures.old (grind only (known.grid_mut.ensures.new, known.line-line.ensures.new)) known.change_attrs.ensures.value in
+    (one.0 , grind only (known.loop-row.invariant.1, one.1) , known.loop-row.invariant.2 , grind only (known.loop-row.invariant.3, one.1))

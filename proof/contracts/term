@@ -11,6 +11,7 @@ fn fit_tabs(tabs: &mut Vec<bool>, cols: usize)
 
 fn whole_line(bytes: &[u8], cols: usize) -> Option<(&[u8], &[u8])>
     ensures { elim result [ None ↦ ⊤ | Some pair ↦ length pair.1.now + 2 ≤ length bytes.now ] }
+    ensures readable { elim result [ None ↦ ⊤ | Some pair ↦ specs.Readable pair.0.now cols ] }
 
 every &self of impl Screen
     requires { specs.Good self.now }

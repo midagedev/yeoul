@@ -11,15 +11,22 @@ from Rattle.yeoul.crate.proofs.Rows use nothing_there, rising_at, rising_cut, ri
 from Rattle.yeoul.crate.proofs.Ends use
     adds_one, extends_joined, extends_length, extends_more, extends_self, fewer_runs, four_zeros, join_empty, kept_extended, pushed_row, pushed_shown, start_last, tight_cut
 from Rattle.yeoul.crate.proofs.Kept use full_copy, full_drop, full_each, full_join, full_none, full_more, full_take, kept_block, kept_closed, kept_cut, kept_in_block, kept_in_last, kept_more, kept_next, kept_none, kept_opened, kept_shorter, no_rows, start_take
-from Rattle.yeoul.specs use Shows, Tight, added, kept, since
+from Rattle.yeoul.crate.proofs.Back use comes_back, kept_length, last_none, last_readable, readable_is, reads_first, reads_kept, reads_last, reads_later, reads_more, reads_same, same_join, same_more, same_none
+from Rattle.yeoul.crate.proofs.Stacks use stacked_upto, stacks
+from Rattle.yeoul.crate.proofs.Written use cells_all, cells_next, encode_some, written_all, written_cell, written_half, written_mark, written_none
+from Rattle.yeoul.crate.proofs.Shown use chars_each, readable_cut, readable_shown, readable_none, scalars_each, readable_text, readable_wider
+from Rattle.yeoul.specs use AreReadable, ComesBack, Extends, Half, Stacked, Written, width, Readable, ReadsBack, SameTexts, Shows, Tight, added, in_blocks, kept, start, stored, last_text, since
 from std.List use [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ◌∙◌, ◌≡◌
-from std.Bool use false, true
-from native.List use length-drop, take-length, drop-drop, drop_of_length-le, get_elem?-eq-none, length, lengths
+from Rattle.core.specs.Text.Utf8 use encode
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use refl, sym, transport, ◌∙◌, ◌≡◌
+from std.Bool use Bool, false, true
+from native.List use drop, length-drop, take-length, drop-drop, drop_of_length-le, get_elem?, get_elem?-eq-none, length, lengths
+from Rattle.yeoul.types use packed-History as History
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
-ruleset rows = (auto, lengths, extends_length, full_drop, full_more, full_take, get_elem?-eq-none, rising_at, rising_less, rising_more, rising_start, rising_whole, rising_wider, start_after)
+ruleset rows = (auto, lengths, extends_length, full_drop, full_more, full_take, get_elem?, get_elem?-eq-none, rising_at, rising_less, rising_more, rising_start, rising_whole, rising_wider, start_after)
 
 pub packed-start-returns : needs.packed-start-returns-goal
 packed-start-returns known = grind rows
@@ -148,16 +155,44 @@ pub packed-impl-History-push_spread-returns-clause-others : needs.packed-impl-Hi
 packed-impl-History-push_spread-returns-clause-others known = grind (auto, lengths, kept_extended)
 
 pub packed-push_marked-loop-col-init : needs.packed-push_marked-loop-col-init-goal
-packed-push_marked-loop-col-init known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+packed-push_marked-loop-col-init known = grind (auto, lengths, extends_self, written_none, cells_all)
+
+pub packed-push_marked-loop-marks-init : needs.packed-push_marked-loop-marks-init-goal
+packed-push_marked-loop-marks-init known = grind (auto, lengths, stacks)
+
+pub packed-push_marked-loop-marks-preserved : needs.packed-push_marked-loop-marks-preserved-goal
+packed-push_marked-loop-marks-preserved known = grind (auto, lengths, stacks, stacked_upto)
 
 pub packed-push_marked-loop-mark-init : needs.packed-push_marked-loop-mark-init-goal
-packed-push_marked-loop-mark-init known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+packed-push_marked-loop-mark-init known =
+    let old = known.args.out.old in
+    let next = known.borrow-push-2.new in
+    let col = known.in-Some.field-0.0 in
+    let ch = known.in-Some.field-0.1.now in
+    let chars = known.args.line.now.chars in
+    let there : (get_elem? chars col ≡ some ch) × Extends known.borrow-next.new.source (drop (col + 1) chars) =
+      cells_next chars known.borrow-next.new.source ch col (grind (auto)) in
+    let grows : length old < length next = grind (auto, lengths, extends_length old known.if-marked.out, extends_more, encode_some ch) in
+    let some_width : known.if-marked.found ≡ false → width ch ≡ 1 + known.from.result = grind (auto) in
+    let half : (known.from.result ≡ 0) ⊎ ((known.from.result ≡ 1) × Half (col + 1) chars) = grind (auto, known.is_continuation.ensures) in
+    let text : known.if-marked.found ≡ false → next ≡ known.loop-col.out ++ encode ch = grind (auto) in
+    let so_far : known.if-marked.found ≡ false → Written chars col old known.loop-col.out = grind (auto) in
+    let is : known.if-marked.found ≡ false → Written chars (col + 1) old next = λ not.
+      written_cell chars old known.loop-col.out next col ch known.from.result there.0 (grind (auto)) (grind (auto)) (some_width not) half (text not) (so_far not) in
+    let marks : known.if-marked.found ≡ false → Stacked known.split_at-here.result.0.now = grind (auto) in
+    grind (auto, lengths, extends_joined, extends_more, extends_self, grows, is, marks)
 
 pub packed-push_marked-loop-mark-preserved : needs.packed-push_marked-loop-mark-preserved-goal
-packed-push_marked-loop-mark-preserved known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+packed-push_marked-loop-mark-preserved known = grind (auto, lengths, extends_joined, extends_more, extends_self, stacks, written_mark)
+
+pub packed-push_marked-loop-col-preserved : needs.packed-push_marked-loop-col-preserved-goal
+packed-push_marked-loop-col-preserved known = grind (auto, lengths, cells_next, written_half)
 
 pub packed-push_marked-loop-col-preserved-2 : needs.packed-push_marked-loop-col-preserved-2-goal
-packed-push_marked-loop-col-preserved-2 known = grind (auto, lengths, extends_joined, extends_more, extends_self)
+packed-push_marked-loop-col-preserved-2 known = grind (auto, lengths, extends_joined, extends_more, extends_self, cells_next)
+
+pub packed-push_marked-returns-clause-readable : needs.packed-push_marked-returns-clause-readable-goal
+packed-push_marked-returns-clause-readable known = grind (auto, lengths, written_all)
 
 pub packed-impl-Run-is_plain-returns : needs.packed-impl-Run-is_plain-returns-goal
 packed-impl-Run-is_plain-returns known = grind (auto, lengths, four_zeros)
@@ -256,3 +291,114 @@ packed-impl-History-push-returns-clause-shown known few tight spread plain room 
 
 pub packed-impl-History-push_runs-invariant_of-self : needs.packed-impl-History-push_runs-invariant_of-self-goal
 packed-impl-History-push_runs-invariant_of-self known = grind rows
+
+pub packed-impl-History-drop_first-returns-clause-readable : needs.packed-impl-History-drop_first-returns-clause-readable-goal
+packed-impl-History-drop_first-returns-clause-readable known cols are = reads_first cols known.args.self.old known.args.self.new (grind (auto, lengths, kept_block, kept_next, kept_none)) are
+
+pub packed-impl-History-end_row-returns-clause-readable : needs.packed-impl-History-end_row-returns-clause-readable-goal
+packed-impl-History-end_row-returns-clause-readable known cols are one = elim known.if-len-sub.branch [
+    | inl way ↦ reads_more cols known.args.self.old known.args.self.new (added known.args.self.old known.args.wrapped known.args.pushed_wide known.args.clusters)
+        (grind (auto, lengths, way, kept_more)) one are
+    | inr way ↦ way.close_block.ensures.readable cols are one
+    ]
+
+pub packed-impl-History-close_block-returns-clause-readable : needs.packed-impl-History-close_block-returns-clause-readable-goal
+unfolding ReadsBack
+packed-impl-History-close_block-returns-clause-readable known cols are one = elim known.if-len-eq67108863.branch [
+    | inl way ↦
+      let old = known.args.self.old in
+      let more = reads_later cols old.full old.text old.runs old.rows old.gone known.args.entry
+        (grind (auto)) (grind (auto, way)) (grind (auto)) (grind (auto)) (grind (auto)) (grind (auto)) are one in
+      let same : kept known.args.self.new ≡ in_blocks (drop 1 old.full) ++ stored old.text old.runs 0 0 (old.rows ++ (known.args.entry ∷ [])) =
+        grind (auto, lengths, way, kept_closed) in
+      transport (λ i. AreReadable cols (sym same i)) more
+    | inr way ↦ reads_more cols known.args.self.old known.args.self.new (added known.args.self.old known.args.entry.wrapped known.args.entry.pushed_wide known.args.entry.clusters)
+        (grind (auto, lengths, way, kept_closed, kept_more, no_rows)) one are
+    ]
+
+pub packed-impl-History-take_first-returns-clause-same : needs.packed-impl-History-take_first-returns-clause-same-goal
+unfolding ReadsBack
+packed-impl-History-take_first-returns-clause-same known are =
+    comes_back known.args.cols 0 (kept known.args.self.old) _ known.unpack-line.result known.unpack-line.ensures.row (grind (auto, known.get.ensures.row)) are
+
+pub packed-impl-History-take_last-returns-clause-same : needs.packed-impl-History-take_last-returns-clause-same-goal
+unfolding ReadsBack
+packed-impl-History-take_last-returns-clause-same known are =
+    let rows = kept known.args.self.old in
+    let at = known.in_ok-checked_sub.field-0 in
+    let count : length rows ≡ _ = kept_length known.args.self.old (grind (auto)) in
+    let index : at ≡ length rows - 1 = grind (auto, count) in
+    transport (λ i. ComesBack (some known.unpack-line.result) (get_elem? rows (index i)))
+      (comes_back known.args.cols at rows _ known.unpack-line.result known.unpack-line.ensures.row (grind (auto, known.get.ensures.row)) are)
+
+pub packed-impl-History-take_last-returns-clause-readable : needs.packed-impl-History-take_last-returns-clause-readable-goal
+packed-impl-History-take_last-returns-clause-readable known cols are =
+    reads_last cols known.args.self.old known.args.self.new (grind (auto, lengths, kept_none)) are
+
+pub packed-impl-History-change_links-returns-clause-readable : ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ ⦃queues : collections-vec_deque-VecDeque-read-Hidden {𝓁}⦄ → needs.packed-impl-History-change_links-returns-clause-readable-goal
+packed-impl-History-change_links-returns-clause-readable generics known cols are =
+    reads_same cols known.args.self.old known.args.self.new (grind (auto, same_join)) (grind (auto)) (grind (auto)) (grind (auto)) are
+
+pub packed-change_blocks-loop-block-init : ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → needs.packed-change_blocks-loop-block-init-goal
+packed-change_blocks-loop-block-init generics known = grind (auto)
+
+pub packed-change_blocks-loop-block-preserved : ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → needs.packed-change_blocks-loop-block-preserved-goal
+packed-change_blocks-loop-block-preserved generics known = grind (auto, same_more)
+
+pub packed-change_blocks-returns-clause-texts : ⦃boxes : boxed-slice-BoxSlice-read-Hidden {𝓁}⦄ → needs.packed-change_blocks-returns-clause-texts-goal
+packed-change_blocks-returns-clause-texts generics known = grind (auto, same_none)
+
+tight_text : (it : History) → Tight it → start (λ row. row.text) 0 it.rows (length it.rows) ≡ length it.text
+unfolding Tight
+tight_text it (text , _) = text
+
+pub packed-impl-History-push_text-returns-clause-readable : needs.packed-impl-History-push_text-returns-clause-readable-goal
+packed-impl-History-push_text-returns-clause-readable known tight cols can are =
+    let text = known.without_spaces-text.result.now in
+    let before = known.args.self.old.text in
+    let now = known.borrow-keep_short.new in
+    let is : Readable text cols = readable_cut known.args.text.now text _ cols known.without_spaces-text.ensures.spaces can in
+    let it = record known.args.self.old { text = known.if-not-is_empty.self-text } in
+    let last : Readable (last_text now) cols = last_readable cols now it before text known.keep_short.result known.keep_short.ensures.all known.keep_short.ensures.tight
+      (grind (auto, lengths, join_empty)) (tight_text known.args.self.old tight) is in
+    known.end_row.ensures.readable cols (reads_kept cols known.args.self.old now (grind (auto, lengths, extends_joined, extends_self, kept_extended)) are) (λ _. last)
+
+pub packed-impl-History-push-returns-clause-readable : needs.packed-impl-History-push-returns-clause-readable-goal
+unfolding Tight Shows
+packed-impl-History-push-returns-clause-readable known tight cols fits are =
+    let line = known.args.line.now in
+    let old = known.args.self.old in
+    let now = known.borrow-keep_short.new in
+    let same : kept now ≡ kept old = grind (auto, lengths, equal_copies, extends_joined, extends_self, kept_extended) in
+    let last : known.clusters.result ≡ false → Readable (last_text now) cols = λ plain. elim known.if-is_spread.branch [
+      | inl way ↦
+        let middle = way.borrow-push_spread.new in
+        let is : known.keep_short.result ≡ true → Readable (last_text now) cols = λ there.
+          (grind (auto, lengths, way, tight, plain, there, readable_wider (last_text now) line.cols cols fits)) in
+        go known.keep_short.result refl is
+      | inr way ↦
+        let text = way.kept_text-text.result.now in
+        let is : Readable text cols = readable_text line.text text _ line.used cols (grind (auto, way)) way.kept_text-text.ensures.value (grind (auto)) in
+        last_readable cols now known.if-is_spread.self old.text text known.keep_short.result known.keep_short.ensures.all known.keep_short.ensures.tight
+          (grind (auto, lengths, join_empty, way)) (grind (auto, way, tight)) is
+      ] in
+    known.end_row.ensures.readable cols (reads_kept cols old now same are) last
+  where
+    go : (there : Bool) → known.keep_short.result ≡ there → (known.keep_short.result ≡ true → Readable (last_text known.borrow-keep_short.new) cols)
+        → Readable (last_text known.borrow-keep_short.new) cols
+    go true is can = can is
+    go false is can = grind (readable_none cols, last_none known.borrow-keep_short.new (known.keep_short.ensures.tight is), readable_is cols [] (last_text known.borrow-keep_short.new))
+
+pub packed-impl-History-push_spread-returns-then-clusters-clause-readable : needs.packed-impl-History-push_spread-returns-then-clusters-clause-readable-goal
+packed-impl-History-push_spread-returns-then-clusters-clause-readable known = grind (auto)
+
+pub packed-impl-History-push_spread-returns-clause-readable : needs.packed-impl-History-push_spread-returns-clause-readable-goal
+unfolding Shows
+packed-impl-History-push_spread-returns-clause-readable known _ =
+    let line = known.args.line.now in
+    let (end , _ , _ , is) = known.push_bytes.ensures.text in
+    let scalars = scalars_each {𝓁} line.chars (λ index c at. grind (known.ranges.line-chars-facts.1 index c at)) in
+    let marks = chars_each {𝓁} line.marks (λ index it at. grind (known.ranges.line-marks-facts.1 index it at)) in
+    let same : since known.args.self.old.text known.args.self.new.text ≡ since known.borrow-push_runs.new.text known.borrow-push_bytes.new = grind (auto) in
+    readable_wider _ (length line.chars) line.cols (grind (auto))
+      (transport (λ i. Readable (sym (same ∙ is) i) (length line.chars)) (readable_shown end line.chars line.marks scalars (grind (auto)) (grind (auto)) marks (grind (auto))))

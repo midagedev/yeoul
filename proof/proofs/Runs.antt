@@ -163,7 +163,7 @@ pub one_run : (c : ℕ) → IsScalar c → 1 ≤ width c → IsRun (encode c) (w
 unfolding IsRun AreBases columns
 one_run c scalar least = (c ∷ [] , (scalar , tt) , (least , tt) , sym (join_none (encode c)) , omega)
 
-scalars_more : (one other : List ℕ) → AreScalars one → AreScalars other → AreScalars (one ++ other)
+pub scalars_more : (one other : List ℕ) → AreScalars one → AreScalars other → AreScalars (one ++ other)
 scalars_more [] other are are' = are'
 scalars_more (c ∷ one) other (is , are) are' = (is , scalars_more one other are are')
 
@@ -172,11 +172,11 @@ unfolding AreBases
 bases_more [] other are are' = are'
 bases_more (c ∷ one) other (least , are) are' = (least , bases_more one other are are')
 
-encode_more : (one other : List ℕ) → encode_all (one ++ other) ≡ encode_all one ++ encode_all other
+pub encode_more : (one other : List ℕ) → encode_all (one ++ other) ≡ encode_all one ++ encode_all other
 encode_more [] other = refl
 encode_more (c ∷ one) other = ap (λ it. encode c ++ it) (encode_more one other) ∙ sym (join_all (encode c) (encode_all one) (encode_all other))
 
-columns_join : (one other : List ℕ) → columns (one ++ other) ≡ columns one + columns other
+pub columns_join : (one other : List ℕ) → columns (one ++ other) ≡ columns one + columns other
 unfolding columns
 columns_join [] other = omega
 columns_join (c ∷ one) other = omega (columns_join one other)
@@ -186,9 +186,9 @@ unfolding IsRun
 run_more one other m n (a , scalars , are , is , sum) (b , scalars' , are' , is' , sum') =
     (a ++ b , scalars_more a b scalars scalars' , bases_more a b are are' , (λ i. is i ++ is' i) ∙ sym (encode_more a b) , columns_join a b ∙ (λ i. sum i + sum' i))
 
-narrow : (b : ℕ) → 32 ≤ b → b ≤ 126 → width b ≡ 1
+pub printable_width : (b : ℕ) → 32 ≤ b → b ≤ 126 → width b ≡ 1
 unfolding width
-narrow b least most = grind
+printable_width b least most = grind
 
 itself : (b : ℕ) → b ≤ 126 → encode b ≡ b ∷ []
 itself b most = grind
@@ -197,8 +197,8 @@ pub printable_run : (text : List ℕ) → Printable text → IsRun text (length 
 unfolding Printable
 printable_run [] are = no_run
 printable_run (b ∷ rest) (least , most , are) =
-    let one : IsRun (b ∷ []) 1 = transport (λ i. IsRun (itself b most i) (narrow b least most i))
-      (one_run b (inl omega) (omega (narrow b least most))) in
+    let one : IsRun (b ∷ []) 1 = transport (λ i. IsRun (itself b most i) (printable_width b least most i))
+      (one_run b (inl omega) (omega (printable_width b least most))) in
     let all = run_more (b ∷ []) rest 1 (length rest) one (printable_run rest are) in
     transport (λ i. IsRun (b ∷ rest) (count i)) all
   where

@@ -1,0 +1,70 @@
+-- Lemmas about the marks of a row, of which none takes a column.
+mod Stacks where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from Rattle.yeoul.specs use Stacked, width
+from native.List use drop, get_elem?, set, take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use transport, ◌≡◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+pub stacked_none : Stacked []
+unfolding Stacked
+stacked_none = tt
+
+pub stacked_append : (one other : List (ℕ × ℕ)) → Stacked one → Stacked other → Stacked (one ++ other)
+unfolding Stacked
+stacked_append [] other are more = more
+stacked_append (_ ∷ rest) other (none , are) more = (none , stacked_append rest other are more)
+
+pub stacked_drop : (count : ℕ) (list : List (ℕ × ℕ)) → Stacked list → Stacked (drop count list)
+unfolding Stacked
+stacked_drop zero list are = are
+stacked_drop (suc count) [] are = are
+stacked_drop (suc count) (_ ∷ rest) (none , are) = stacked_drop count rest are
+
+pub stacked_take : (count : ℕ) (list : List (ℕ × ℕ)) → Stacked list → Stacked (take count list)
+unfolding Stacked
+stacked_take zero list are = tt
+stacked_take (suc count) [] are = are
+stacked_take (suc count) (_ ∷ rest) (none , are) = (none , stacked_take count rest are)
+
+pub stacked_one : (at mark : ℕ) → width mark ≡ 0 → Stacked ((at , mark) ∷ [])
+unfolding Stacked
+stacked_one at mark none = (none , tt)
+
+pub stacked_more : (mark : ℕ × ℕ) (rest : List (ℕ × ℕ)) → width mark.1 ≡ 0 → Stacked rest → Stacked (mark ∷ rest)
+unfolding Stacked
+stacked_more mark rest none are = (none , are)
+
+pub stacked_first : (mark : ℕ × ℕ) (rest : List (ℕ × ℕ)) → Stacked (mark ∷ rest) → (width mark.1 ≡ 0) × Stacked rest
+unfolding Stacked
+stacked_first mark rest are = are
+
+pub stacked_set : (index : ℕ) (mark : ℕ × ℕ) (list : List (ℕ × ℕ)) → width mark.1 ≡ 0 → Stacked list → Stacked (set list index mark)
+unfolding Stacked
+stacked_set index mark [] none are = are
+stacked_set zero mark (_ ∷ rest) none (_ , are) = (none , are)
+stacked_set (suc index) mark (_ ∷ rest) none (first , are) = (first , stacked_set index mark rest none are)
+
+pub stacked_at : (index : ℕ) (mark : ℕ × ℕ) (list : List (ℕ × ℕ)) → get_elem? list index ≡ some mark → Stacked list → width mark.1 ≡ 0
+unfolding Stacked
+stacked_at index mark [] at are = grind_qf
+stacked_at zero mark (first ∷ rest) at (none , are) = grind_qf (at, none)
+stacked_at (suc index) mark (_ ∷ rest) at (_ , are) = stacked_at index mark rest at are
+
+upto : (count : ℕ) (mark : ℕ × ℕ) (list : List (ℕ × ℕ)) → get_elem? list count ≡ some mark → width mark.1 ≡ 0 → Stacked (take count list)
+    → Stacked (take (suc count) list)
+unfolding Stacked
+upto count mark [] at none are = grind_qf
+upto zero mark (first ∷ rest) at none are = (grind_qf (at, none) , tt)
+upto (suc count) mark (first ∷ rest) at none (is , are) = (is , upto count mark rest at none are)
+
+pub stacked_upto : (count : ℕ) (mark : ℕ × ℕ) (list : List (ℕ × ℕ)) → get_elem? list count ≡ some mark → width mark.1 ≡ 0 → Stacked (take count list)
+    → Stacked (take (count + 1) list)
+stacked_upto count mark list at none are =
+    let next : suc count ≡ count + 1 = omega in
+    transport (λ i. Stacked (take (next i) list)) (upto count mark list at none are)
+
+pub ruleset stacks = (stacked_none, stacked_append, stacked_drop, stacked_take, stacked_one, stacked_more, stacked_first, stacked_set, stacked_at)

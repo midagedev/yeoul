@@ -3,22 +3,46 @@ from RattleGenerated.Prelude use ThisTarget
 mod Fresh {𝓁} ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.yeoul.specs use Tight
-from native.List use lengths
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones, equal_copies
+from Rattle.yeoul.crate.proofs.Back use reads_empty, reads_nothing, reads_same, same_copy
+from Rattle.yeoul.crate.proofs.Shown use readable_ascii
+from Rattle.yeoul.specs use Printable, Readable, Tight
+from native.List use length, lengths, take, take-take
+from std.Path use transport, ◌≡◌
 use Rattle.yeoul.crate.needs {𝓁} as needs
-
-pub grid-impl-Clone-for-Grid-clone-invariant_of-result : needs.grid-impl-Clone-for-Grid-clone-invariant_of-result-goal
-unfolding Tight
-grid-impl-Clone-for-Grid-clone-invariant_of-result known = grind (auto, lengths)
 
 pub grid-impl-Grid-new-invariant_of-result : needs.grid-impl-Grid-new-invariant_of-result-goal
 unfolding Tight
-grid-impl-Grid-new-invariant_of-result known = grind (auto, lengths)
+grid-impl-Grid-new-invariant_of-result known = grind (auto, lengths, reads_empty)
 
 pub reflow-reflow-invariant_of-new : needs.reflow-reflow-invariant_of-new-goal
 unfolding Tight
-reflow-reflow-invariant_of-new known = grind (auto, lengths)
+reflow-reflow-invariant_of-new known = grind (auto, lengths, reads_empty)
 
 pub reflow-reflow-loop-old-init : needs.reflow-reflow-loop-old-init-goal
 unfolding Tight
-reflow-reflow-loop-old-init known = grind (auto, lengths)
+reflow-reflow-loop-old-init known = grind (auto, lengths, reads_empty)
+
+pub grid-impl-Clone-for-Grid-clone-invariant_of-result : needs.grid-impl-Clone-for-Grid-clone-invariant_of-result-goal
+unfolding Tight
+grid-impl-Clone-for-Grid-clone-invariant_of-result known =
+    let same = known.clone.ensures.value in
+    let full = same_copy _ (λ _ _ it. (equal_clones _ _ it.0.text , equal_clones _ _ it.0.rows)) _ _ same.0.full in
+    let reads = reads_same known.args.self.now.cols known.args.self.now.history known.clone.result full (grind (auto, equal_copies)) (grind (auto, equal_copies)) (grind (auto)) (grind (auto)) in
+    grind (auto, lengths, reads)
+
+pub grid-impl-Grid-clear_history-invariant_of-self : needs.grid-impl-Grid-clear_history-invariant_of-self-goal
+grid-impl-Grid-clear_history-invariant_of-self known = grind (auto, lengths, reads_nothing)
+
+pub grid-impl-Grid-resize_plain-invariant_of-self : needs.grid-impl-Grid-resize_plain-invariant_of-self-goal
+grid-impl-Grid-resize_plain-invariant_of-self known = grind (auto, lengths, reads_nothing)
+
+pub term-whole_line-returns-clause-readable : needs.term-whole_line-returns-clause-readable-goal
+term-whole_line-returns-clause-readable known =
+    let bytes = known.args.bytes.now in
+    let text = known.split_at-text.result.0.now in
+    let least = known.min.result in
+    let len = known.ascii_run-len.result in
+    let same : take len (take least bytes) ≡ text = grind (auto, lengths, take-take len least bytes) in
+    let is : Readable text known.args.cols = readable_ascii text known.args.cols (transport (λ i. Printable (same i)) (grind (auto))) (grind (auto, lengths)) in
+    grind (auto, is)

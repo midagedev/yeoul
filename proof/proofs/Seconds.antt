@@ -24,77 +24,79 @@ seconds_none = grind_qf
 pub seconds_append : (one other : List ℕ) → Seconds one → Seconds other → Seconds (one ++ other)
 unfolding Seconds
 seconds_append [] other is more = more
-seconds_append (c ∷ []) other (first , is) more = (λ wide. grind_qf (first wide) , more)
-seconds_append (c ∷ d ∷ rest) other (first , is) more = (λ wide. grind_qf (first wide) , seconds_append (d ∷ rest) other is more)
+seconds_append (c ∷ []) other (first , none , is) more = (λ wide. grind_qf (first wide) , none , more)
+seconds_append (c ∷ d ∷ rest) other (first , none , is) more = (λ wide. grind_qf (first wide) , none , seconds_append (d ∷ rest) other is more)
 
 pub seconds_drop : (count : ℕ) (list : List ℕ) → Seconds list → Seconds (drop count list)
 unfolding Seconds
 seconds_drop zero list is = is
 seconds_drop (suc count) [] is = is
-seconds_drop (suc count) (c ∷ rest) (first , more) = seconds_drop count rest more
+seconds_drop (suc count) (c ∷ rest) (first , none , more) = seconds_drop count rest more
 
 pub seconds_take : (count : ℕ) (list : List ℕ) → Seconds list → Clear count list → Seconds (take count list)
 unfolding Seconds
 seconds_take zero list is clear = grind_qf
 seconds_take (suc count) [] is clear = is
-seconds_take (suc zero) (c ∷ rest) (first , more) clear = (λ wide. elim (clear (first wide)) [ ] , grind_qf)
-seconds_take (suc (suc count)) (c ∷ []) (first , more) clear = (λ wide. grind_qf (first wide) , grind_qf)
-seconds_take (suc (suc count)) (c ∷ d ∷ rest) (first , more) clear =
-    (λ wide. grind_qf (first wide) , seconds_take (suc count) (d ∷ rest) more (λ at. clear grind_qf))
+seconds_take (suc zero) (c ∷ rest) (first , none , more) clear = (λ wide. elim (clear (first wide)) [ ] , none , grind_qf)
+seconds_take (suc (suc count)) (c ∷ []) (first , none , more) clear = (λ wide. grind_qf (first wide) , none , grind_qf)
+seconds_take (suc (suc count)) (c ∷ d ∷ rest) (first , none , more) clear =
+    (λ wide. grind_qf (first wide) , none , seconds_take (suc count) (d ∷ rest) more (λ at. clear grind_qf))
 
-pub seconds_replicate : (count c : ℕ) → (width c ≡ 2 → ⊥) → Seconds (replicate count c)
+pub seconds_replicate : (count c : ℕ) → width c ≡ 1 → Seconds (replicate count c)
 unfolding Seconds replicate
 seconds_replicate zero c is = grind_qf
-seconds_replicate (suc count) c is = (λ wide. elim (is wide) [ ] , seconds_replicate count c is)
+seconds_replicate (suc count) c is = (λ wide. absurd (omega (is, wide)) , λ no. omega (is, no) , seconds_replicate count c is)
 
 -- Another character in a cell, which isn't half of one that stays.
-pub seconds_set : (index c : ℕ) (list : List ℕ) → Seconds list → Clear index list → (width c ≡ 2 → ⊥) → Seconds (set list index c)
+pub seconds_set : (index c : ℕ) (list : List ℕ) → Seconds list → Clear index list → width c ≡ 1 → Seconds (set list index c)
 unfolding Seconds
 seconds_set index c [] is clear one = is
-seconds_set zero c (d ∷ rest) (first , more) clear one = (λ wide. elim (one wide) [ ] , more)
-seconds_set (suc zero) c (d ∷ []) (first , more) clear one = (first , more)
-seconds_set (suc zero) c (d ∷ e ∷ rest) (first , more) clear one =
-    (λ wide. elim (clear (first wide)) [ ] , seconds_set zero c (e ∷ rest) more (λ at. clear grind_qf) one)
-seconds_set (suc (suc index)) c (d ∷ []) (first , more) clear one = (first , more)
-seconds_set (suc (suc index)) c (d ∷ e ∷ rest) (first , more) clear one =
-    (λ wide. grind_qf (first wide) , seconds_set (suc index) c (e ∷ rest) more (λ at. clear grind_qf) one)
-
--- A cell and the one after it, which becomes a second half.
-pub seconds_wide : (index c : ℕ) (list : List ℕ) → Seconds list → Clear index list → suc index < length list
-    → Seconds (set (set list index c) (suc index) 0)
-unfolding Seconds width
-seconds_wide index c [] is clear fits = is
-seconds_wide zero c (d ∷ []) is clear fits = grind_qf
-seconds_wide zero c (d ∷ e ∷ rest) (first , (second , more)) clear fits = (λ wide. refl , (λ wide. grind_qf , more))
-seconds_wide (suc index) c (d ∷ []) is clear fits = grind_qf
-seconds_wide (suc zero) c (d ∷ e ∷ rest) (first , more) clear fits =
-    (λ wide. elim (clear (first wide)) [ ] , seconds_wide zero c (e ∷ rest) more (λ at. clear grind_qf) omega)
-seconds_wide (suc (suc index)) c (d ∷ e ∷ rest) (first , more) clear fits =
-    (λ wide. grind_qf (first wide) , seconds_wide (suc index) c (e ∷ rest) more (λ at. clear grind_qf) omega)
+seconds_set zero c (d ∷ rest) (first , none , more) clear one = (λ wide. absurd (omega (one, wide)) , λ no. omega (one, no) , more)
+seconds_set (suc zero) c (d ∷ []) (first , none , more) clear one = (first , none , more)
+seconds_set (suc zero) c (d ∷ e ∷ rest) (first , none , more) clear one =
+    (λ wide. elim (clear (first wide)) [ ] , none , seconds_set zero c (e ∷ rest) more (λ at. clear grind_qf) one)
+seconds_set (suc (suc index)) c (d ∷ []) (first , none , more) clear one = (first , none , more)
+seconds_set (suc (suc index)) c (d ∷ e ∷ rest) (first , none , more) clear one =
+    (λ wide. grind_qf (first wide) , none , seconds_set (suc index) c (e ∷ rest) more (λ at. clear grind_qf) one)
 
 pub narrow : (c : ℕ) → c < 768 → width c ≡ 2 → ⊥
 unfolding width
 narrow c is wide = grind_qf
 
-pub seconds_more : (c : ℕ) (rest : List ℕ) → (width c ≡ 2 → ⊥) → Seconds rest → Seconds (c ∷ rest)
-unfolding Seconds
-seconds_more c rest one is = (λ wide. elim (one wide) [ ] , is)
-
 pub none_narrow : width 0 ≡ 2 → ⊥
 none_narrow = narrow 0 omega
 
-unknown_is : width 65533 ≡ 1
+-- A cell and the one after it, which becomes a second half.
+pub seconds_wide : (index c : ℕ) (list : List ℕ) → Seconds list → Clear index list → suc index < length list → 1 ≤ width c
+    → Seconds (set (set list index c) (suc index) 0)
+unfolding Seconds width
+seconds_wide index c [] is clear fits least = is
+seconds_wide zero c (d ∷ []) is clear fits least = grind_qf
+seconds_wide zero c (d ∷ e ∷ rest) (first , none , (second , none' , more)) clear fits least = (λ wide. refl , λ no. omega (no, least) , (λ wide. elim (none_narrow wide) [ ] , λ _. refl , more))
+seconds_wide (suc index) c (d ∷ []) is clear fits least = grind_qf
+seconds_wide (suc zero) c (d ∷ e ∷ rest) (first , none , more) clear fits least =
+    (λ wide. elim (clear (first wide)) [ ] , none , seconds_wide zero c (e ∷ rest) more (λ at. clear grind_qf) omega least)
+seconds_wide (suc (suc index)) c (d ∷ e ∷ rest) (first , none , more) clear fits least =
+    (λ wide. grind_qf (first wide) , none , seconds_wide (suc index) c (e ∷ rest) more (λ at. clear grind_qf) omega least)
+
+pub seconds_more : (c : ℕ) (rest : List ℕ) → width c ≡ 1 → Seconds rest → Seconds (c ∷ rest)
+unfolding Seconds
+seconds_more c rest one is = (λ wide. absurd (omega (one, wide)) , λ no. omega (one, no) , is)
+
+pub letter : width 69 ≡ 1
+unfolding width
+letter = refl
+
+pub unknown_is : width 65533 ≡ 1
 unfolding width from_table width-WIDTHS
 unknown_is = refl
 
-pub unknown_narrow : width 65533 ≡ 2 → ⊥
-unknown_narrow is = omega (is, unknown_is)
-
-pub narrow_space : width 32 ≡ 2 → ⊥
-narrow_space = narrow 32 omega
+pub space_is : width 32 ≡ 1
+unfolding width
+space_is = refl
 
 pub seconds_spaces : (count : ℕ) → Seconds (replicate count 32)
-seconds_spaces count = seconds_replicate count 32 narrow_space
+seconds_spaces count = seconds_replicate count 32 space_is
 
 pub seconds_padded : (cols : ℕ) (list : List ℕ) → Seconds list → length list ≤ cols → Seconds (padded cols list)
 seconds_padded cols list is fits =
@@ -110,14 +112,14 @@ seconds_cut_at : (index : ℕ) (list : List ℕ) → Seconds list → Clear inde
     → Seconds (set (set list index 32) (suc index) 32)
 unfolding Seconds
 seconds_cut_at index [] is clear at = is
-seconds_cut_at zero (c ∷ []) (first , more) clear at = grind_qf
-seconds_cut_at zero (c ∷ d ∷ rest) (first , (second , more)) clear at =
-    (λ wide. elim (narrow_space wide) [ ] , (λ wide. elim (narrow_space wide) [ ] , more))
-seconds_cut_at (suc index) (c ∷ []) (first , more) clear at = grind_qf
-seconds_cut_at (suc zero) (c ∷ d ∷ rest) (first , more) clear at =
-    (λ wide. elim (clear (first wide)) [ ] , seconds_cut_at zero (d ∷ rest) more (λ at'. clear grind_qf) grind_qf)
-seconds_cut_at (suc (suc index)) (c ∷ d ∷ rest) (first , more) clear at =
-    (λ wide. grind_qf (first wide) , seconds_cut_at (suc index) (d ∷ rest) more (λ at'. clear grind_qf) grind_qf)
+seconds_cut_at zero (c ∷ []) (first , none , more) clear at = grind_qf
+seconds_cut_at zero (c ∷ d ∷ rest) (first , none , (second , none' , more)) clear at =
+    (λ wide. absurd (omega (space_is, wide)) , λ no. omega (space_is, no) , (λ wide. absurd (omega (space_is, wide)) , λ no. omega (space_is, no) , more))
+seconds_cut_at (suc index) (c ∷ []) (first , none , more) clear at = grind_qf
+seconds_cut_at (suc zero) (c ∷ d ∷ rest) (first , none , more) clear at =
+    (λ wide. elim (clear (first wide)) [ ] , none , seconds_cut_at zero (d ∷ rest) more (λ at'. clear grind_qf) grind_qf)
+seconds_cut_at (suc (suc index)) (c ∷ d ∷ rest) (first , none , more) clear at =
+    (λ wide. grind_qf (first wide) , none , seconds_cut_at (suc index) (d ∷ rest) more (λ at'. clear grind_qf) grind_qf)
 
 -- Both halves become spaces.
 pub seconds_cut : (clusters : Bool) (col : ℕ) (list : List ℕ) → Halves clusters 0 list → Seconds list → 1 ≤ col → Half col list
@@ -164,19 +166,19 @@ seconds_right_of start end count old is clear inner order fits less =
 pub seconds_first : (list : List ℕ) → Seconds list → Seconds (set list 0 32)
 unfolding Seconds
 seconds_first [] is = is
-seconds_first (c ∷ rest) (first , more) = (λ wide. elim (narrow_space wide) [ ] , more)
+seconds_first (c ∷ rest) (first , none , more) = (λ wide. absurd (omega (space_is, wide)) , λ no. omega (space_is, no) , more)
 
 -- Cells of which the last can be the first half of a character, if the second one is behind them.
 pub seconds_last : (index : ℕ) (list : List ℕ) → Seconds (list ++ (0 ∷ [])) → Clear index list → index + 1 ≡ length list → Seconds (set list index 32)
 unfolding Seconds
 seconds_last index [] is clear last = grind_qf
-seconds_last zero (c ∷ []) is clear last = (λ wide. elim (narrow_space wide) [ ] , grind_qf)
+seconds_last zero (c ∷ []) is clear last = (λ wide. absurd (omega (space_is, wide)) , λ no. omega (space_is, no) , grind_qf)
 seconds_last zero (c ∷ d ∷ rest) is clear last = grind_qf
 seconds_last (suc index) (c ∷ []) is clear last = grind_qf
-seconds_last (suc zero) (c ∷ d ∷ rest) (first , more) clear last =
-    (λ wide. elim (clear (first wide)) [ ] , seconds_last zero (d ∷ rest) more (λ at. clear grind_qf) omega)
-seconds_last (suc (suc index)) (c ∷ d ∷ rest) (first , more) clear last =
-    (λ wide. grind_qf (first wide) , seconds_last (suc index) (d ∷ rest) more (λ at. clear grind_qf) omega)
+seconds_last (suc zero) (c ∷ d ∷ rest) (first , none , more) clear last =
+    (λ wide. elim (clear (first wide)) [ ] , none , seconds_last zero (d ∷ rest) more (λ at. clear grind_qf) omega)
+seconds_last (suc (suc index)) (c ∷ d ∷ rest) (first , none , more) clear last =
+    (λ wide. grind_qf (first wide) , none , seconds_last (suc index) (d ∷ rest) more (λ at. clear grind_qf) omega)
 
 take_one_more : (end : ℕ) (list : List ℕ) (c : ℕ) → get_elem? list end ≡ some c → take (suc end) list ≡ take end list ++ (c ∷ [])
 take_one_more end [] c at = grind_qf
@@ -200,7 +202,7 @@ part_open clusters start end old halves is order fits at =
 first_open : (list : List ℕ) → Seconds (list ++ (0 ∷ [])) → 1 ≤ length list → Seconds (set list 0 32 ++ (0 ∷ []))
 unfolding Seconds
 first_open [] is some_one = elim some_one [ ]
-first_open (c ∷ rest) (first , more) some_one = (λ wide. elim (narrow_space wide) [ ] , more)
+first_open (c ∷ rest) (first , none , more) some_one = (λ wide. absurd (omega (space_is, wide)) , λ no. omega (space_is, no) , more)
 
 pub last_clear : (clusters : Bool) (start end index : ℕ) (old : List ℕ) → Halves clusters 0 old → Half end old → index + 1 + start ≡ end
     → Clear index (drop start (take end old))
@@ -263,14 +265,14 @@ run_first text c size cols scalar starts (characters , scalars , bases , is , co
     (first_base c later of , omega , (later , are , later_bases c later of , rest_is , omega))
 
 -- Where text goes: the cell of a character, and the one after it if it takes two.
-pub text_one : (cell c next : ℕ) (cells : List ℕ) → Seconds cells → Solid (drop cell cells) → (width c ≡ 2 → ⊥) → Seconds (set cells cell c)
+pub text_one : (cell c next : ℕ) (cells : List ℕ) → Seconds cells → Solid (drop cell cells) → width c ≡ 1 → Seconds (set cells cell c)
 text_one cell c next cells is free one = seconds_set cell c cells is (clear_after cell cell cells free omega) one
 
-pub text_two : (cell second c : ℕ) (cells : List ℕ) → Seconds cells → Solid (drop cell cells) → second ≡ cell + 1 → second < length cells
+pub text_two : (cell second c : ℕ) (cells : List ℕ) → Seconds cells → Solid (drop cell cells) → second ≡ cell + 1 → second < length cells → 1 ≤ width c
     → Seconds (set (set cells cell c) second 0)
-text_two cell second c cells is free next fits =
-    grind_qf (seconds_wide cell c cells is (clear_after cell cell cells free omega) omega)
+text_two cell second c cells is free next fits least =
+    grind_qf (seconds_wide cell c cells is (clear_after cell cell cells free omega) omega least)
 
 -- For what changes cells of a row.
-pub ruleset seconds = (auto, lengths, clear_after, narrow_space, seconds_append, seconds_cut, seconds_drop, seconds_lent, seconds_more, seconds_none,
+pub ruleset seconds = (auto, lengths, clear_after, space_is, seconds_append, seconds_cut, seconds_drop, seconds_lent, seconds_more, seconds_none,
     seconds_padded, seconds_padded_cut, seconds_set, seconds_spaces, seconds_take, solid_replicate)

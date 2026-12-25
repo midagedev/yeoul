@@ -7,6 +7,7 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
 from Rattle.core.specs.Text.Utf8 use IsScalar, encode
 from Rattle.yeoul.crate.proofs.Cells use none_after, space_more, text_and_spaces
+from Rattle.yeoul.crate.proofs.Stacks use stacks
 from Rattle.yeoul.crate.proofs.Runs use no_text, one_run, text_and_mark, text_and_run, text_and_text
 from Rattle.yeoul.specs use IsRun, RowText, width
 from native.Nat use min-eq_left
@@ -18,7 +19,7 @@ from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
 pub row-impl-Line-blank-invariant_of-result : needs.row-impl-Line-blank-invariant_of-result-goal
-row-impl-Line-blank-invariant_of-result known = grind (auto, no_text)
+row-impl-Line-blank-invariant_of-result known = grind (auto, no_text, stacks)
 
 pub row-impl-Line-empty-invariant_of-self : needs.row-impl-Line-empty-invariant_of-self-goal
 row-impl-Line-empty-invariant_of-self known = grind (auto, no_text)

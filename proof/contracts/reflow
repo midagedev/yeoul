@@ -2,6 +2,7 @@ struct Joined
     ghost whole: { length styles ≡ length chars },
     ghost halves: { specs.Halves clusters 0 chars },
     ghost seconds: { clusters ≡ false → specs.Seconds chars },
+    ghost stacked: { clusters ≡ false → specs.Stacked marks },
 
 fn text_len(row: &Line) -> usize
     requires { row.now.spread ≡ true }
@@ -12,6 +13,7 @@ pub(crate) struct Rows
     ghost small: { (2 ≤ cols) × (cols < 2 ^ 31) },
     ghost wide: { specs.Wide cols screen },
     ghost tight: { specs.Tight history },
+    ghost readable: { specs.ReadsBack cols history },
 
 fn take(&mut self) -> Option<Line>
     ensures same { self.new.cols ≡ self.old.cols }
