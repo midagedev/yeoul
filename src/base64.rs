@@ -12,7 +12,18 @@ pub(crate) fn decode(text: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let mut out = Vec::with_capacity(digits.len() / 4 * 3 + 2);
-    for group in digits.chunks(4) {
+    let (fours, rest) = digits.as_chunks::<4>();
+    let mut wrong = 0;
+    for [a, b, c, d] in fours {
+        let (a, b) = (VALUES[usize::from(*a)], VALUES[usize::from(*b)]);
+        let (c, d) = (VALUES[usize::from(*c)], VALUES[usize::from(*d)]);
+        wrong |= a | b | c | d;
+        out.extend_from_slice(&[a << 2 | b >> 4, b << 4 | c >> 2, c << 6 | d]);
+    }
+    if wrong > 63 {
+        return None;
+    }
+    for group in rest.chunks(4) {
         let mut bits = 0;
         for &digit in group {
             bits = bits << 6 | value(digit)?;
@@ -23,6 +34,20 @@ pub(crate) fn decode(text: &[u8]) -> Option<Vec<u8>> {
         }
     }
     Some(out)
+}
+
+/// What each digit stands for, and 255 for what is none.
+static VALUES: [u8; 256] = values();
+
+const fn values() -> [u8; 256] {
+    let mut values = [255; 256];
+    let digits = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut value = 0;
+    while value < digits.len() {
+        values[digits[value] as usize] = value as u8;
+        value += 1;
+    }
+    values
 }
 
 fn value(digit: u8) -> Option<u32> {

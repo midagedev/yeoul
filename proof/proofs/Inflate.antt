@@ -18,6 +18,9 @@ ruleset lists = (auto, largest_append, largest_at, largest_drop, largest_replica
 pub inflate-impl-Bits-take-sub-allowed : needs.inflate-impl-Bits-take-sub-allowed-goal
 inflate-impl-Bits-take-sub-allowed known = grind with_powers
 
+pub inflate-impl-Code-read-returns-then-length-count : needs.inflate-impl-Code-read-returns-then-length-count-goal
+inflate-impl-Code-read-returns-then-length-count known = grind lists
+
 pub inflate-dynamic-loop-at-init : needs.inflate-dynamic-loop-at-init-goal
 inflate-dynamic-loop-at-init known = grind lists
 
@@ -70,26 +73,26 @@ inflate-impl-Code-new-invariant_of-result known = grind lists
 
 -- ---- Code::read
 
-pub inflate-impl-Code-read-add-code-allowed : needs.inflate-impl-Code-read-add-code-allowed-goal
-inflate-impl-Code-read-add-code-allowed known = grind with_powers
+pub inflate-impl-Code-read_long-add-code-allowed : needs.inflate-impl-Code-read_long-add-code-allowed-goal
+inflate-impl-Code-read_long-add-code-allowed known = grind with_powers
 
-pub inflate-impl-Code-read-add-allowed : needs.inflate-impl-Code-read-add-allowed-goal
-inflate-impl-Code-read-add-allowed known = grind (with_powers, largest_at)
+pub inflate-impl-Code-read_long-add-allowed : needs.inflate-impl-Code-read_long-add-allowed-goal
+inflate-impl-Code-read_long-add-allowed known = grind (with_powers, largest_at)
 
-pub inflate-impl-Code-read-add-then-code-add-allowed : needs.inflate-impl-Code-read-add-then-code-add-allowed-goal
-inflate-impl-Code-read-add-then-code-add-allowed known = grind with_powers
+pub inflate-impl-Code-read_long-add-then-code-add-allowed : needs.inflate-impl-Code-read_long-add-then-code-add-allowed-goal
+inflate-impl-Code-read_long-add-then-code-add-allowed known = grind with_powers
 
-pub inflate-impl-Code-read-returns-then-code-add : needs.inflate-impl-Code-read-returns-then-code-add-goal
-inflate-impl-Code-read-returns-then-code-add known = grind lists
+pub inflate-impl-Code-read_long-returns-then-code-add : needs.inflate-impl-Code-read_long-returns-then-code-add-goal
+inflate-impl-Code-read_long-returns-then-code-add known = grind lists
 
-pub inflate-impl-Code-read-mul-first-allowed : needs.inflate-impl-Code-read-mul-first-allowed-goal
-inflate-impl-Code-read-mul-first-allowed known = grind (with_powers, largest_at)
+pub inflate-impl-Code-read_long-mul-first-allowed : needs.inflate-impl-Code-read_long-mul-first-allowed-goal
+inflate-impl-Code-read_long-mul-first-allowed known = grind (with_powers, largest_at)
 
-pub inflate-impl-Code-read-mul-code-allowed : needs.inflate-impl-Code-read-mul-code-allowed-goal
-inflate-impl-Code-read-mul-code-allowed known = grind with_powers
+pub inflate-impl-Code-read_long-mul-code-allowed : needs.inflate-impl-Code-read_long-mul-code-allowed-goal
+inflate-impl-Code-read_long-mul-code-allowed known = grind with_powers
 
-pub inflate-impl-Code-read-loop-length-preserved : needs.inflate-impl-Code-read-loop-length-preserved-goal
-inflate-impl-Code-read-loop-length-preserved known = grind (with_powers, largest_at)
+pub inflate-impl-Code-read_long-loop-length-preserved : needs.inflate-impl-Code-read_long-loop-length-preserved-goal
+inflate-impl-Code-read_long-loop-length-preserved known = grind (with_powers, largest_at)
 
 -- ---- inflate
 
@@ -127,3 +130,9 @@ inflate-impl-Code-new-add-start-allowed known = grind (lists, before_few, in_pla
 
 pub inflate-impl-Code-new-loop-symbol-preserved : needs.inflate-impl-Code-new-loop-symbol-preserved-goal
 inflate-impl-Code-new-loop-symbol-preserved known = grind (lists, placed)
+
+pub inflate-look_up-add-index-allowed : needs.inflate-look_up-add-index-allowed-goal
+inflate-look_up-add-index-allowed known = grind (with_powers, largest_at)
+
+pub inflate-look_up-loop-length-preserved : needs.inflate-look_up-loop-length-preserved-goal
+inflate-look_up-loop-length-preserved known = grind (with_powers, largest_at)

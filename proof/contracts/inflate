@@ -1,6 +1,16 @@
 struct Bits<'a>
-    ghost few: { count < 16 },
+    ghost few: { count < 64 },
     ghost inside: { at ≤ length bytes.now },
+    ghost behind: { count ≤ 8 * at },
+
+fn fill(&mut self)
+    ensures same { self.new.bytes ≡ self.old.bytes }
+    ensures holds { (specs.left self.new.bytes.now self.new.at self.new.count ≡ specs.left self.old.bytes.now self.old.at self.old.count) × (self.old.count ≤ self.new.count) }
+
+fn skip(&mut self, count: u32)
+    requires { count ≤ self.old.count }
+    ensures same { (self.new.bytes ≡ self.old.bytes) × (self.new.at ≡ self.old.at) }
+    ensures holds { self.new.count + count ≡ self.old.count }
 
 -- `left` counts the bits that are still to come, which is why reading ends.
 fn take(&mut self, count: u32) -> Option<u32>
@@ -14,10 +24,13 @@ fn take(&mut self, count: u32) -> Option<u32>
 
 fn align(&mut self)
     ensures same { self.new.bytes ≡ self.old.bytes }
-    ensures stays { (self.new.at ≡ self.old.at) × (self.new.count ≡ 0) }
+    ensures stays { (specs.left self.new.bytes.now self.new.at self.new.count ≤ specs.left self.old.bytes.now self.old.at self.old.count) × (self.new.count ≡ 0) }
 
 struct Code
     ghost few: { specs.largest counts ≤ 320 },
+
+fn look_up(counts: &[u16; MAX_BITS + 1]) -> Vec<u16>
+    requires { specs.largest counts.now ≤ 320 }
 
 fn new(lengths: &[u8]) -> Option<Code>
     requires few { length lengths.now ≤ 320 }
@@ -27,6 +40,14 @@ fn new(lengths: &[u8]) -> Option<Code>
     }
 
 fn read(&self, bits: &mut Bits<'_>) -> Option<usize>
+    ensures { elim result [ Some symbol ↦ symbol ≤ specs.largest self.now.symbols | None ↦ ⊤ ] }
+    ensures same { bits.new.bytes ≡ bits.old.bytes }
+    ensures reads {
+        elim result [ Some _ ↦ specs.left bits.new.bytes.now bits.new.at bits.new.count
+            < specs.left bits.old.bytes.now bits.old.at bits.old.count | None ↦ ⊤ ]
+    }
+
+fn read_long(&self, bits: &mut Bits<'_>) -> Option<usize>
     ensures { elim result [ Some symbol ↦ symbol ≤ specs.largest self.now.symbols | None ↦ ⊤ ] }
     ensures same { bits.new.bytes ≡ bits.old.bytes }
     ensures reads {

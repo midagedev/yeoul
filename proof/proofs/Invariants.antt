@@ -76,6 +76,7 @@ from Rattle.std.contracts use
 from Rattle.yeoul.types use row-Line as Line
 from Rattle.yeoul.crate.given use
     base64-decode-given,
+    base64-values-given,
     cluster-apart-given,
     color-number-given,
     grid-impl-Grid-change_links-given,
@@ -96,9 +97,10 @@ from Rattle.yeoul.crate.given use
     image-impl-Pictures-scroll-given,
     image-jpeg_size-given,
     inflate-dynamic-given,
-    inflate-impl-Bits-take-given,
+    inflate-impl-Bits-fill-given,
     inflate-impl-Code-new-given,
-    inflate-impl-Code-read-given,
+    inflate-impl-Code-read_long-given,
+    inflate-look_up-given,
     inflate-inflate-given,
     packed-change_blocks-given,
     packed-first_cell-given,
@@ -540,18 +542,37 @@ abbrev pub base64-decode {𝓁} : base64-decode-given {𝓁, _}
 base64-decode = record {
   loop-end = λ now. now.end ≤ length now.text.now;
   loop-end-measure = λ now. now.end;
+  loop-a = λ now. length now.out * 4 + length now.a-iterator * 12 + length now.rest.now * 3 ≤ length now.digits.now * 3;
   loop-group = λ now. (now.group-iterator.size ≡ 4)
       × (length now.out * 4 + length now.group-iterator.rest * 3 ≤ length now.digits.now * 3);
   loop-digit = λ now. ⊤;
   loop-byte = λ now. length now.out ≡ length now.out-initial + now.byte;
 }
 
-abbrev pub inflate-impl-Bits-take {𝓁} : inflate-impl-Bits-take-given {𝓁, _}
-inflate-impl-Bits-take = record {
-  loop-self = λ now. (now.self.old.count < 16 + now.count) × (now.self.old.at ≤ length now.self.old.bytes.now)
+abbrev pub base64-values {𝓁} : base64-values-given {𝓁, _}
+base64-values = record {
+  loop-value = λ now. now.value ≤ 64;
+  loop-value-measure = λ now. 64 - now.value;
+}
+
+abbrev pub inflate-impl-Bits-fill {𝓁} : inflate-impl-Bits-fill-given {𝓁, _}
+inflate-impl-Bits-fill = record {
+  loop-self = λ now. (now.self.old.count < 64) × (now.self.old.at ≤ length now.self.old.bytes.now) × (now.self.old.count ≤ 8 * now.self.old.at)
+      × (now.self.old.bytes ≡ now.self-initial.old.bytes) × (now.self-initial.old.count ≤ now.self.old.count)
       × (left now.self.old.bytes.now now.self.old.at now.self.old.count
         ≡ left now.self-initial.old.bytes.now now.self-initial.old.at now.self-initial.old.count);
-  loop-self-measure = λ now. 32 - now.self.count;
+  loop-self-measure = λ now. 64 - now.self.count;
+}
+
+abbrev pub inflate-look_up {𝓁} : inflate-look_up-given {𝓁, _}
+inflate-look_up = record {
+  loop-length = λ now.
+      let k = now.length-iterator.start in
+      (now.length-iterator.end ≡ 10) × (0 < k) × (k ≤ 10)
+      × (now.length-iterator.is_exhausted ≡ false → (now.code + 640 ≤ 640 * 2 ^ (k - 1)) × (now.index + 320 ≤ 320 * k));
+  loop-short = λ now. (now.code ≡ now.code-initial + now.for-counter) × (now.index ≡ now.index-initial + now.for-counter);
+  loop-short-2 = λ now. ⊤;
+  loop-short-2-measure = λ now. length now.short - now.at;
 }
 
 -- How far a loop over 1..=15 is: every length below this one is done.
@@ -578,8 +599,8 @@ inflate-impl-Code-new = record {
       × (largest now.symbols ≤ length now.lengths.now - 1);
 }
 
-abbrev pub inflate-impl-Code-read {𝓁} : inflate-impl-Code-read-given {𝓁, _}
-inflate-impl-Code-read = record {
+abbrev pub inflate-impl-Code-read_long {𝓁} : inflate-impl-Code-read_long-given {𝓁, _}
+inflate-impl-Code-read_long = record {
   loop-length = λ now.
       let k = now.length-iterator.start in
       (now.bits.old.bytes ≡ now.bits-initial.old.bytes)
@@ -611,10 +632,10 @@ inflate-dynamic = record {
 
 abbrev pub inflate-inflate {𝓁} : inflate-inflate-given {𝓁, _}
 inflate-inflate = record {
-  loop-bits = λ now. (now.bits.bytes ≡ now.bytes) × (now.bits.count < 16) × (now.bits.at ≤ length now.bytes.now)
+  loop-bits = λ now. (now.bits.bytes ≡ now.bytes) × (now.bits.count < 64) × (now.bits.at ≤ length now.bytes.now) × (now.bits.count ≤ 8 * now.bits.at)
       × (length now.out ≤ now.most);
   loop-bits-measure = λ now. left now.bits.bytes.now now.bits.at now.bits.count;
-  loop-symbol = λ now. (now.bits.bytes ≡ now.bytes) × (now.bits.count < 16) × (now.bits.at ≤ length now.bytes.now)
+  loop-symbol = λ now. (now.bits.bytes ≡ now.bytes) × (now.bits.count < 64) × (now.bits.at ≤ length now.bytes.now) × (now.bits.count ≤ 8 * now.bits.at)
       × (length now.out ≤ now.most)
       × (left now.bits.bytes.now now.bits.at now.bits.count
         ≤ left now.bits-initial.bytes.now now.bits-initial.at now.bits-initial.count);

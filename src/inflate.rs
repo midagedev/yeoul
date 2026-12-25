@@ -4,37 +4,91 @@
 struct Bits<'a> {
     bytes: &'a [u8],
     at: usize,
-    held: u32,
+    held: u64,
     count: u32,
 }
 
 impl Bits<'_> {
-    /// The next `count` bits, at most 16. None at the end.
-    fn take(&mut self, count: u32) -> Option<u32> {
-        while self.count < count {
-            self.held |= u32::from(*self.bytes.get(self.at)?) << self.count;
+    /// Holds 56 bits or more, or all that there are.
+    #[inline]
+    fn fill(&mut self) {
+        let bytes = self.bytes;
+        if let Some([a, b, c, d, e, f, g, h, ..]) = bytes.get(self.at..) {
+            // What doesn't fit is cut off, and comes again at the same place.
+            self.held |= u64::from_le_bytes([*a, *b, *c, *d, *e, *f, *g, *h]) << self.count;
+            let more = (63 - self.count) / 8;
+            self.at += more as usize;
+            self.count += more * 8;
+            return;
+        }
+        while self.count < 56
+            && let Some(&byte) = bytes.get(self.at)
+        {
+            self.held |= u64::from(byte) << self.count;
             self.at += 1;
             self.count += 8;
         }
-        let value = self.held & ((1 << count) - 1);
+    }
+
+    /// Goes on `count` bits further, which are held.
+    #[inline]
+    fn skip(&mut self, count: u32) {
         self.held >>= count;
         self.count -= count;
+    }
+
+    /// The next `count` bits, at most 16. None at the end.
+    fn take(&mut self, count: u32) -> Option<u32> {
+        if self.count < count {
+            self.fill();
+            if self.count < count {
+                return None;
+            }
+        }
+        let value = self.held as u32 & ((1 << count) - 1);
+        self.skip(count);
         Some(value)
     }
 
     /// Goes on at the next whole byte.
     fn align(&mut self) {
+        self.at -= self.count as usize / 8;
         self.held = 0;
         self.count = 0;
     }
 }
 
 const MAX_BITS: usize = 15;
+/// Codes up to this length are looked up, which nearly all are that a stream has.
+const SHORT: u32 = 10;
 
 /// A Huffman code: how many symbols have each length, and the symbols in the order of their codes.
 struct Code {
     counts: [u16; MAX_BITS + 1],
     symbols: Vec<u16>,
+    /// For what the next [`SHORT`] bits may be, the length of the code that they start with and, from the fifth bit on,
+    /// where its symbol is. 0 if the code is longer or there is none.
+    short: Vec<u16>,
+}
+
+/// Fills [`Code::short`].
+fn look_up(counts: &[u16; MAX_BITS + 1]) -> Vec<u16> {
+    let mut short = vec![0; 1 << SHORT];
+    let (mut code, mut index) = (0u32, 0u16);
+    for length in 1..=SHORT {
+        for _ in 0..counts[length as usize] {
+            // The bits of a code come from the highest one on.
+            let mut at = (code.reverse_bits() >> (32 - length)) as usize;
+            while let Some(entry) = short.get_mut(at) {
+                *entry = index << 4 | length as u16;
+                at += 1 << length;
+            }
+            code += 1;
+            index += 1;
+        }
+        code *= 2;
+    }
+    short
 }
 
 impl Code {
@@ -58,10 +112,32 @@ impl Code {
                 *start += 1;
             }
         }
-        Some(Code { counts, symbols })
+        let short = look_up(&counts);
+        Some(Code {
+            counts,
+            symbols,
+            short,
+        })
     }
 
+    #[inline]
     fn read(&self, bits: &mut Bits<'_>) -> Option<usize> {
+        if bits.count < MAX_BITS as u32 {
+            bits.fill();
+        }
+        let next = bits.held as usize % (1 << SHORT);
+        let entry = self.short.get(next).copied().unwrap_or(0);
+        let length = u32::from(entry & 15);
+        if length > 0 && length <= bits.count {
+            bits.skip(length);
+            let symbol = self.symbols.get(usize::from(entry >> 4))?;
+            return Some(usize::from(*symbol));
+        }
+        self.read_long(bits)
+    }
+
+    #[inline(never)]
+    fn read_long(&self, bits: &mut Bits<'_>) -> Option<usize> {
         // The first code of each length, and where its symbol is. No code here comes before that.
         let (mut code, mut first, mut index) = (0usize, 0usize, 0usize);
         for length in 1..=MAX_BITS {
@@ -171,8 +247,11 @@ pub(crate) fn inflate(bytes: &[u8], most: usize) -> Option<Vec<u8>> {
         count: 0,
     };
     let mut out: Vec<u8> = Vec::new();
+    // Once, as a stream may have a great many blocks that are nearly empty.
+    let usual = fixed()?;
     loop {
         let last = bits.take(1)? == 1;
+        let own;
         let (literals, distances) = match bits.take(2)? {
             0 => {
                 bits.align();
@@ -190,8 +269,11 @@ pub(crate) fn inflate(bytes: &[u8], most: usize) -> Option<Vec<u8>> {
                 }
                 continue;
             }
-            1 => fixed()?,
-            2 => dynamic(&mut bits)?,
+            1 => &usual,
+            2 => {
+                own = dynamic(&mut bits)?;
+                &own
+            }
             _ => return None,
         };
         loop {
@@ -221,8 +303,12 @@ pub(crate) fn inflate(bytes: &[u8], most: usize) -> Option<Vec<u8>> {
             if out.len() + len > most {
                 return None;
             }
-            for at in from..from + len {
-                out.push(out[at]);
+            if len <= distance {
+                out.extend_from_within(from..from + len);
+            } else {
+                for at in from..from + len {
+                    out.push(out[at]);
+                }
             }
         }
         if last {
@@ -245,6 +331,46 @@ mod tests {
         assert_eq!(hellos.as_deref(), Some(&b"hello hello hello hello"[..]));
         for (stream, len) in [(&stored[..], 4), (&fixed[..], 22)] {
             assert_eq!(inflate(stream, len), None, "more than {len}");
+        }
+    }
+
+    /// A stored block starts at a whole byte, and what is held by then is beyond that.
+    #[test]
+    fn a_stored_block_after_another() {
+        let stream = b"\x78\xda\x4a\x4c\x4a\x4e\x44\x42\x00\x00\x00\x00\xff\xff\xab\xa8\xac\x02\x00\x42\x06\x07\x2a";
+        assert_eq!(
+            inflate(stream, 18).as_deref(),
+            Some(&b"abcabcabcabcabcxyz"[..])
+        );
+    }
+
+    /// Codes of each length, those that are looked up and the others: one after the other they give their symbols.
+    #[test]
+    fn short_and_long_codes() {
+        let mut lengths: Vec<u8> = (1..=MAX_BITS as u8).collect();
+        lengths.push(MAX_BITS as u8);
+        lengths.reverse();
+        let code = Code::new(&lengths).expect("a code");
+        // The code of the length n is n - 1 ones and a zero, but the last one is all ones.
+        let mut ones = Vec::new();
+        for (symbol, &len) in lengths.iter().enumerate() {
+            let len = usize::from(len);
+            ones.extend((1..=len).map(|at| at < len || symbol == 1));
+        }
+        let mut bytes = vec![0u8; ones.len().div_ceil(8)];
+        for (at, one) in ones.iter().enumerate() {
+            bytes[at / 8] |= u8::from(*one) << (at % 8);
+        }
+        let bits = || Bits {
+            bytes: &bytes,
+            at: 0,
+            held: 0,
+            count: 0,
+        };
+        let (mut one, mut other) = (bits(), bits());
+        for symbol in 0..lengths.len() {
+            assert_eq!(code.read(&mut one), Some(symbol));
+            assert_eq!(code.read_long(&mut other), Some(symbol));
         }
     }
 

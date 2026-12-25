@@ -1,0 +1,27 @@
+-- The goal of `base64.rs` that needs more than the usual tactic.
+from RattleGenerated.Prelude use ThisTarget
+mod Base64 {𝓁} ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌*◌, ◌+◌, ◌%◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Sequences.Slice.Nested use flattened, rows
+from native.List use drop, length, lengths, take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, ◌≡◌, ◌∙◌
+use Rattle.yeoul.crate.needs {𝓁} as needs
+
+-- As many groups of four as there are take four times as many bytes.
+fours : (count : ℕ) (items : List ℕ) → count * 4 ≤ length items → length (flattened (rows 4 count items)) ≡ count * 4
+fours zero items less = grind
+fours (suc count) items less =
+    let more : count * 4 ≤ length (drop 4 items) = grind (lengths, less) in
+    let next : length (flattened (rows 4 count (drop 4 items))) ≡ count * 4 = fours count (drop 4 items) more in
+    grind (lengths, less, next)
+
+pub base64-decode-loop-a-init : needs.base64-decode-loop-a-init-goal
+base64-decode-loop-a-init known =
+    let digits = known.checked_subslice-digits.result.now in
+    let count = length known.as_chunks-fours.result.0.now in
+    let less : count * 4 ≤ length digits = grind (auto) in
+    let flat = fours count (take (count * 4) digits) (grind (auto, lengths, less)) in
+    grind (auto, lengths, less, flat)

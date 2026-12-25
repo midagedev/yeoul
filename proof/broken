@@ -49,10 +49,15 @@ sgr@@palette(code - 100 + 8)@@palette(code - 101 + 8)
 # Ways to break the code, each of which has to be refused: MODULE@@FROM@@TO. FROM is in the module once.
 base64@@0..group.len() - 1@@0..group.len()
 base64@@&& text[end - 1]@@&& text[end]
-base64@@digits.chunks(4)@@digits.chunks(5)
+base64@@out.extend_from_slice(&[a << 2 | b >> 4, b << 4 | c >> 2, c << 6 | d]);@@out.extend_from_slice(&[a << 2 | b >> 4, b << 4 | c >> 2, c << 6 | d, d]);
 base64@@(16 - 8 * byte)@@(8 - 8 * byte)
 base64@@b'/' => 63,@@b'/' => 64,
 inflate@@            self.at += 1;@@
+inflate@@let more = (63 - self.count) / 8;@@let more = (71 - self.count) / 8;
+inflate@@self.at -= self.count as usize / 8;@@self.at -= self.count as usize;
+inflate@@if length > 0 && length <= bits.count {@@if length < 16 && length <= bits.count {
+inflate@@at += 1 << length;@@at += length as usize - 1;
+inflate@@if len <= distance {@@if len > distance {
 inflate@@self.count -= count;@@self.count -= 1;
 inflate@@usize::from(starts[MAX_BITS + 1])@@usize::from(starts[MAX_BITS])
 inflate@@*start += 1;@@*start += 2;

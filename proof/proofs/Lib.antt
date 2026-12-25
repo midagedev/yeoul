@@ -4,6 +4,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 pub mod Huffman
 pub mod Areas
 pub mod Back
+pub mod Base64
 pub mod Cells
 pub mod Copies
 pub mod Decoding
