@@ -42,6 +42,9 @@ enum CursorShape { standard, block, underline, bar }
 
 enum MouseEvent { down, up, move }
 
+/// From one cell to another, both included. The lines count as for [Terminal.textBetween].
+typedef TerminalRange = ({int fromLine, int fromCol, int toLine, int toCol});
+
 /// What to do with a key.
 sealed class KeyAnswer {
   const KeyAnswer();
@@ -203,6 +206,41 @@ class Terminal extends ChangeNotifier implements Finalizable {
   String? linkAt(int line, int col) {
     native.link(handle, line, col, _text);
     return _text.ref.length == 0 ? null : _string();
+  }
+
+  static final Pointer<native.NativeRange> _range = malloc();
+  static TerminalRange? _found(int answer) {
+    final range = _range.ref;
+    return answer == 0 ? null : (fromLine: range.fromLine, fromCol: range.fromCol, toLine: range.toLine, toCol: range.toCol);
+  }
+
+  /// What a double click on a cell selects: a word as shells and paths have them. It can go on in the next row.
+  TerminalRange? wordAt(int line, int col) => _found(native.word(handle, line, col, _range));
+
+  /// All rows of the line that a row belongs to.
+  TerminalRange? lineAt(int line) => _found(native.line(handle, line, _range));
+
+  /// Looks for a text in the screen and the scrollback, and on from the other end after the last place. If [now] is one of the places the
+  /// answer is the next one, and else the nearest.
+  TerminalRange? find(String text, {bool backwards = true, bool matchCase = false, TerminalRange? now}) => using((arena) {
+    final data = utf8.encode(text);
+    final bytes = arena<Uint8>(data.length + 1)..asTypedList(data.length).setAll(0, data);
+    var from = nullptr.cast<native.NativeRange>();
+    if (now != null) {
+      from = arena<native.NativeRange>();
+      from.ref
+        ..fromLine = now.fromLine
+        ..fromCol = now.fromCol
+        ..toLine = now.toLine
+        ..toCol = now.toCol;
+    }
+    return _found(native.find(handle, bytes, data.length, (matchCase ? 1 : 0) | (backwards ? 2 : 0), from, _range));
+  });
+
+  /// Moves the view so that a line is in it, if it isn't.
+  void reveal(int line) {
+    native.reveal(handle, line);
+    notifyListeners();
   }
 
   /// What a key sends, with the names that the web has for keys: `a` and `KeyA`, `ArrowUp` and `ArrowUp`. Null is nothing.

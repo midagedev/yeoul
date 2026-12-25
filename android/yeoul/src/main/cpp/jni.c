@@ -122,6 +122,39 @@ FUNCTION(jbyteArray, link, jlong t, jint line, jint col) {
     return text.length == 0 ? NULL : copy_of(env, text);
 }
 
+/* The line and the column of the first and the last cell. */
+static jintArray cells_of(JNIEnv *env, uint32_t found, const yeoul_range *range) {
+    if (!found) return NULL;
+    jint numbers[] = {range->from_line, (jint)range->from_col, range->to_line, (jint)range->to_col};
+    jintArray all = (*env)->NewIntArray(env, 4);
+    if (all != NULL) (*env)->SetIntArrayRegion(env, all, 0, 4, numbers);
+    return all;
+}
+FUNCTION(jintArray, word, jlong t, jint line, jint col) {
+    yeoul_range range;
+    return cells_of(env, yeoul_word(T(t), line, (uint32_t)col, &range), &range);
+}
+FUNCTION(jintArray, line, jlong t, jint line) {
+    yeoul_range range;
+    return cells_of(env, yeoul_line(T(t), line, &range), &range);
+}
+FUNCTION(jintArray, find, jlong t, jbyteArray data, jint flags, jintArray now) {
+    yeoul_range range, from;
+    if (now != NULL) {
+        jint numbers[4];
+        (*env)->GetIntArrayRegion(env, now, 0, 4, numbers);
+        if ((*env)->ExceptionCheck(env)) return NULL;
+        from = (yeoul_range){numbers[0], (uint32_t)numbers[1], numbers[2], (uint32_t)numbers[3]};
+    }
+    jsize length = (*env)->GetArrayLength(env, data);
+    jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
+    if (bytes == NULL) return NULL;
+    uint32_t found = yeoul_find(T(t), (const uint8_t *)bytes, (size_t)length, (uint32_t)flags, now == NULL ? NULL : &from, &range);
+    (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+    return cells_of(env, found, &range);
+}
+FUNCTION(void, reveal, jlong t, jint line) { yeoul_reveal(T(t), line); }
+
 /* Names of keys are ASCII or a character of the first plane or two, for which Java's way to write UTF-8 differs: so they come as bytes. */
 static char *text_of(JNIEnv *env, jbyteArray bytes) {
     jsize length = (*env)->GetArrayLength(env, bytes);

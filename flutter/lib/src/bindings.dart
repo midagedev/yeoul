@@ -46,6 +46,17 @@ final class NativeBoxPart extends Struct {
   external int alpha;
 }
 
+final class NativeRange extends Struct {
+  @Int32()
+  external int fromLine;
+  @Uint32()
+  external int fromCol;
+  @Int32()
+  external int toLine;
+  @Uint32()
+  external int toCol;
+}
+
 final class NativePlace extends Struct {
   @Uint32()
   external int picture, format, width, height, reserved, length;
@@ -119,6 +130,14 @@ external int wheel(_T terminal, int rows, int col, int row, int modifiers, Point
 @Native<Void Function(_T, Uint32, Pointer<NativeText>)>(symbol: 'yeoul_focus', isLeaf: true)
 external void focus(_T terminal, int focused, Pointer<NativeText> out);
 
+@Native<Uint32 Function(_T, Int32, Uint32, Pointer<NativeRange>)>(symbol: 'yeoul_word', isLeaf: true)
+external int word(_T terminal, int line, int col, Pointer<NativeRange> out);
+@Native<Uint32 Function(_T, Int32, Pointer<NativeRange>)>(symbol: 'yeoul_line', isLeaf: true)
+external int line(_T terminal, int line, Pointer<NativeRange> out);
+@Native<Uint32 Function(_T, Pointer<Uint8>, Size, Uint32, Pointer<NativeRange>, Pointer<NativeRange>)>(symbol: 'yeoul_find', isLeaf: true)
+external int find(_T terminal, Pointer<Uint8> text, int length, int flags, Pointer<NativeRange> now, Pointer<NativeRange> out);
+@Native<Void Function(_T, Int32)>(symbol: 'yeoul_reveal', isLeaf: true)
+external void reveal(_T terminal, int line);
 @Native<Void Function(_T, Uint32, Uint32, Uint32)>(symbol: 'yeoul_set_pictures', isLeaf: true)
 external void setPictures(_T terminal, int limit, int cellWidth, int cellHeight);
 @Native<Uint32 Function(_T, Pointer<Pointer<NativePlace>>)>(symbol: 'yeoul_pictures', isLeaf: true)

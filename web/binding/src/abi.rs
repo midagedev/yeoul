@@ -5,6 +5,7 @@
 //! move it or let the memory grow. `web/view/src/engine.ts` is the only caller, and copies what it keeps.
 
 use crate::host::{COLORS, Host, INPUT, Shown};
+use crate::lines::{self, Range};
 
 /// Rattle gives only a program with a `main` an allocator without being asked.
 #[cfg(feature = "rattle")]
@@ -18,6 +19,8 @@ pub struct Handle {
     /// See [`yeoul_info`] and [`yeoul_row`].
     info: [u32; 16],
     row: [u32; 8],
+    /// See [`yeoul_word`] and [`yeoul_find`].
+    range: [u32; 4],
 }
 
 /// The terminal behind a pointer from [`yeoul_new`].
@@ -40,6 +43,7 @@ pub extern "C" fn yeoul_new(cols: u32, rows: u32, scrollback: u32) -> *mut Handl
         input: vec![0; INPUT],
         info: [0; 16],
         row: [0; 8],
+        range: [0; 4],
     }))
 }
 
@@ -245,6 +249,55 @@ pub extern "C" fn yeoul_link(handle: *mut Handle, line: i32, col: u32) -> u32 {
     let host = &mut get(handle).host;
     host.link(line as isize, col as usize);
     host.text.len() as u32
+}
+
+fn place(range: &mut [u32; 4], found: Option<Range>) -> u32 {
+    let Some((from, to)) = found else {
+        return 0;
+    };
+    // The caller reads the rows as signed.
+    *range = [from.0 as u32, from.1 as u32, to.0 as u32, to.1 as u32];
+    address(range)
+}
+
+/// What a double click on a cell selects: the row and the column of its first and its last cell. 0 if there is no such
+/// cell.
+#[unsafe(no_mangle)]
+pub extern "C" fn yeoul_word(handle: *mut Handle, line: i32, col: u32) -> u32 {
+    let Handle { host, range, .. } = get(handle);
+    place(
+        range,
+        lines::word(host.term(), (line as isize, col as usize)),
+    )
+}
+
+/// All rows of the line that a row belongs to, like `yeoul_word`.
+#[unsafe(no_mangle)]
+pub extern "C" fn yeoul_line(handle: *mut Handle, line: i32) -> u32 {
+    let Handle { host, range, .. } = get(handle);
+    place(range, lines::line(host.term(), line as isize))
+}
+
+/// Looks for the first `len` bytes of the input, and answers like `yeoul_word`. `flags` has 1 to tell upper from lower case,
+/// 2 to look back, and 4 if the other numbers are what is selected; see [`lines::find`].
+#[unsafe(no_mangle)]
+pub extern "C" fn yeoul_find(
+    handle: *mut Handle,
+    len: u32,
+    flags: u32,
+    from_line: i32,
+    from_col: u32,
+    to_line: i32,
+    to_col: u32,
+) -> u32 {
+    let Handle {
+        host, input, range, ..
+    } = get(handle);
+    let text = String::from_utf8_lossy(&input[..(len as usize).min(INPUT)]);
+    let from = (from_line as isize, from_col as usize);
+    let now = (flags & 4 != 0).then_some((from, (to_line as isize, to_col as usize)));
+    let found = lines::find(host.term(), &text, flags & 1 == 0, flags & 2 != 0, now);
+    place(range, found)
 }
 
 /// Takes the new title, for `yeoul_text`. Returns its length, or -1 if it is still the same.

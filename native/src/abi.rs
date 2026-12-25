@@ -5,6 +5,7 @@
 use crate::boxes::{Boxes, Part};
 use crate::host::{COLORS, Host, PLACE, Shown};
 use crate::keys::{self, Encoded, Encoding, Key, Kind, Pointer, Settings};
+use crate::lines;
 use std::ffi::{CStr, c_char};
 
 /// A terminal.
@@ -56,6 +57,28 @@ pub struct Row {
     pub cluster_length: usize,
     pub wrapped: u32,
     pub changed: u32,
+}
+
+/// See `yeoul_word` in the header.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Range {
+    pub from_line: i32,
+    pub from_col: u32,
+    pub to_line: i32,
+    pub to_col: u32,
+}
+
+impl Range {
+    fn of((from, to): lines::Range) -> Self {
+        let line = |line: isize| i32::try_from(line).unwrap_or(0);
+        Range {
+            from_line: line(from.0),
+            from_col: number(from.1),
+            to_line: line(to.0),
+            to_col: number(to.1),
+        }
+    }
 }
 
 /// The terminal behind a pointer.
@@ -364,6 +387,77 @@ pub unsafe extern "C" fn yeoul_link(terminal: *mut Terminal, line: i32, col: u32
     host.link(line as isize, col as usize);
     // SAFETY: the caller sees to it.
     unsafe { put(out, text(host)) }
+}
+
+/// # Safety
+///
+/// As for [`get`] and [`put`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yeoul_word(
+    terminal: *mut Terminal,
+    line: i32,
+    col: u32,
+    out: *mut Range,
+) -> u32 {
+    // SAFETY: the caller sees to it.
+    let term = unsafe { get(terminal) }.term();
+    let Some(found) = lines::word(term, (line as isize, col as usize)) else {
+        return 0;
+    };
+    // SAFETY: the caller sees to it.
+    unsafe { put(out, Range::of(found)) }
+    1
+}
+
+/// # Safety
+///
+/// As for [`get`] and [`put`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yeoul_line(terminal: *mut Terminal, line: i32, out: *mut Range) -> u32 {
+    // SAFETY: the caller sees to it.
+    let Some(found) = lines::line(unsafe { get(terminal) }.term(), line as isize) else {
+        return 0;
+    };
+    // SAFETY: the caller sees to it.
+    unsafe { put(out, Range::of(found)) }
+    1
+}
+
+/// # Safety
+///
+/// As for [`get`], [`slice`] and [`put`], and `now` is null or points to a range.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yeoul_find(
+    terminal: *mut Terminal,
+    bytes: *const u8,
+    length: usize,
+    flags: u32,
+    now: *const Range,
+    out: *mut Range,
+) -> u32 {
+    // SAFETY: the caller sees to it.
+    let (host, wanted, now) = unsafe { (get(terminal), slice(bytes, length), now.as_ref()) };
+    let now = now.map(|now| {
+        let from = (now.from_line as isize, now.from_col as usize);
+        (from, (now.to_line as isize, now.to_col as usize))
+    });
+    let wanted = String::from_utf8_lossy(wanted);
+    let (fold, back) = (flags & 1 == 0, flags & 2 != 0);
+    let Some(found) = lines::find(host.term(), &wanted, fold, back, now) else {
+        return 0;
+    };
+    // SAFETY: the caller sees to it.
+    unsafe { put(out, Range::of(found)) }
+    1
+}
+
+/// # Safety
+///
+/// As for [`get`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yeoul_reveal(terminal: *mut Terminal, line: i32) {
+    // SAFETY: the caller sees to it.
+    unsafe { get(terminal) }.reveal(line as isize);
 }
 
 /// # Safety

@@ -125,6 +125,32 @@ class Terminal(cols: Int = 80, rows: Int = 24, scrollback: Int = 10_000) : AutoC
     /** The target of the hyperlink at a cell. A program chose it: look at it before you open it. */
     fun linkAt(line: Int, col: Int) = Native.link(handle, line, col)?.let { String(it) }
 
+    /** From one cell to another, both included. The lines count as for [textBetween]. */
+    data class Range(val fromLine: Int, val fromCol: Int, val toLine: Int, val toCol: Int)
+
+    private fun range(found: IntArray?) = found?.let { Range(it[0], it[1], it[2], it[3]) }
+
+    /** What a double click on a cell selects: a word as shells and paths have them. It can go on in the next row. */
+    fun wordAt(line: Int, col: Int) = range(Native.word(handle, line, col))
+
+    /** All rows of the line that a row belongs to. */
+    fun lineAt(line: Int) = range(Native.line(handle, line))
+
+    /**
+     * Looks for a text in the screen and the scrollback, and on from the other end after the last place. If `now` is one of the places the
+     * answer is the next one, and else the nearest.
+     */
+    fun find(text: String, backwards: Boolean = true, matchCase: Boolean = false, now: Range? = null): Range? {
+        val flags = (if (matchCase) 1 else 0) or (if (backwards) 2 else 0)
+        return range(Native.find(handle, text.toByteArray(), flags, now?.let { intArrayOf(it.fromLine, it.fromCol, it.toLine, it.toCol) }))
+    }
+
+    /** Moves the view so that a line is in it, if it isn't. */
+    fun reveal(line: Int) {
+        Native.reveal(handle, line)
+        onChange?.invoke()
+    }
+
     /**
      * What a key sends, with the names that the web has for keys: `a` and `KeyA`, `ArrowUp` and `ArrowUp`. Null is nothing, and an empty
      * list that it types text, which comes from the platform.

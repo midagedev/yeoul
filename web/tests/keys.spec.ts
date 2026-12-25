@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { encodeKey, encodeMouse, encodePaste, type Key } from '../view/src/keys'
 import type { Modes } from '../view/src/engine'
-import { wordAt } from '../view/src/lines'
 import { difference } from '../view/src/input'
 
 const MODES: Modes = {
@@ -87,7 +86,7 @@ test('the keyboard protocol of kitty', () => {
   expect(press('ArrowUp', { kitty: 1 }, { code: 'Numpad8' })).toBe('^[[57419u')
 })
 
-test('pastes, the mouse, words and differences', () => {
+test('pastes, the mouse and differences', () => {
   expect(encodePaste('a\nb\r\nc', false)).toBe('a\rb\rc')
   expect(encodePaste('a\x1b[201~rm\n', true)).toBe('\x1b[200~a[201~rm\r\x1b[201~')
   const none = { shiftKey: false, altKey: false, ctrlKey: false }
@@ -96,9 +95,6 @@ test('pastes, the mouse, words and differences', () => {
   expect(encodeMouse('move', 0, 4, 2, { ...none, ctrlKey: true }, 'sgr')).toBe('\x1b[<48;5;3M')
   expect(encodeMouse('up', 0, 0, 0, none, 'default')).toBe('\x1b[M#!!')
   expect(encodeMouse('down', 0, 200, 0, none, 'default')).toBe('')
-  expect(wordAt('see src/term.rs:12, ok', 6)).toEqual([4, 18])
-  expect(wordAt('한글 abc', 1)).toEqual([0, 2])
-  expect(wordAt('a == b', 3)).toEqual([2, 4])
   expect(difference('한', '하나')).toBe('\x7f하나')
   expect(difference('🙂', '🙂a')).toBe('a')
 })
@@ -163,6 +159,32 @@ test('selecting with a drag, two clicks and three, and copying', async ({ page }
   expect(copied).toBe('two/three four\nlong')
   await page.keyboard.type('x')
   expect(await text()).toBe('')
+})
+
+test('finding', async ({ page }) => {
+  await open(page)
+  await write(page, Array.from({ length: 200 }, (_, at) => `line ${at}`).join('\r\n'))
+  const find = (text: string, options?: object) =>
+    page.evaluate(([text, options]) => window.demo.view.find(text as string, options as object), [text, options] as const)
+  const text = () => page.evaluate(() => window.demo.view.selectedText())
+  expect(await find('LINE 19')).toBe(true)
+  expect(await text()).toBe('line 19')
+  // Ten of them have another digit, and the oldest is far above: the view goes there.
+  for (let at = 0; at < 10; at++) expect(await find('line 19')).toBe(true)
+  // Null, with the next frame no more, while the row is out of view.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const { view } = window.demo
+        const { row } = view.selected!.from
+        return row >= 0 && row < view.rows ? view.lineOn(row)?.text : null
+      }),
+    )
+    .toBe('line 19')
+  expect(await find('line 19', { backwards: false })).toBe(true)
+  expect(await find('LINE', { matchCase: true })).toBe(false)
+  expect(await find('nothing')).toBe(false)
+  expect(await text()).toBe('line 19')
 })
 
 declare const process: { platform: string }

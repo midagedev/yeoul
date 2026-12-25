@@ -513,21 +513,26 @@ class TerminalView @JvmOverloads constructor(context: Context, attributes: Attri
 
     private fun word(at: Place): Pair<Place, Place> {
         val terminal = terminal ?: return at to at
-        val line = (at.row - terminal.info().screen).toInt()
-        val row = Row()
-        if (!row.read(terminal, line, frame = false)) return at to at
-        fun inWord(col: Int): Boolean {
-            val value = row.cells[col]
-            if (value and (CONTINUATION or CLUSTER) != 0) return true
-            val char = value and CHARACTER
-            return if (char < 0x80) " \t\"'`()[]{}<>|;,".indexOf(char.toChar()) < 0 else Character.isLetterOrDigit(char)
-        }
-        if (at.col >= row.cols || !inWord(at.col)) return at to at
-        var from = at.col
-        var to = at.col
-        while (from > 0 && inWord(from - 1)) from--
-        while (to + 1 < row.cols && inWord(to + 1)) to++
-        return Place(at.row, from) to Place(at.row, to)
+        val screen = terminal.info().screen
+        return terminal.wordAt((at.row - screen).toInt(), at.col)?.let { places(it, screen) } ?: (at to at)
+    }
+
+    private fun places(range: Terminal.Range, screen: Long) =
+        Place(screen + range.fromLine, range.fromCol) to Place(screen + range.toLine, range.toCol)
+
+    /**
+     * Selects the next place of a text and moves the view there: an older one if `backwards`, and on from the other end after the last one.
+     * While more is typed the place stays, if it still is one. False if there is none.
+     */
+    @JvmOverloads
+    fun find(text: String, backwards: Boolean = true, matchCase: Boolean = false): Boolean {
+        val terminal = terminal ?: return false
+        val screen = terminal.info().screen
+        val now = selection?.let { (from, to) -> Terminal.Range((from.row - screen).toInt(), from.col, (to.row - screen).toInt(), to.col) }
+        val found = terminal.find(text, backwards, matchCase, now) ?: return false
+        terminal.reveal(found.fromLine)
+        select(places(found, screen))
+        return true
     }
 
     val selectedText: String

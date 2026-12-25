@@ -1,6 +1,6 @@
 # What was checked, and how
 
-As of 2026-12-25. “Pressed” means that a script pressed the keys of the system's own input method or keyboard, so that the events were the
+As of 2026-12-26. “Pressed” means that a script pressed the keys of the system's own input method or keyboard, so that the events were the
 system's. “Tests” play events or calls that were recorded or written down. The two find different mistakes: see the story below.
 
 | Platform | How | When | Result |
@@ -14,14 +14,15 @@ system's. “Tests” play events or calls that were recorded or written down. T
 | Swift: iOS | tests of the engine in the simulator | each push that touches it | pass; there is no view for iOS |
 | Flutter: Linux, macOS | `flutter test` | Linux on each push that touches it, macOS by hand | passes |
 | Flutter: iOS 26.2 and 18.6 | pressed, in the simulator: `flutter/tool/ios` | by hand | passes since 0.1.2 |
+| Flutter: Windows | `flutter test`, and an app is built | each push that touches it | passes |
 | Flutter: Android | an app is built, not run | each push that touches it | builds |
 | Android: 14 | tests in the emulator | each push that touches it | pass |
 | Go: Linux, Windows, macOS | `go test` | each push that touches it | passes |
 
 The one that differs: in WebKit on Linux a click in the middle of a syllable types it twice, as it does in any text field there.
 
-Not checked: an iPhone itself, input methods on Windows, real ones in Firefox, Japanese on a Mac, the Korean keyboards of Android, and Flutter on
-Windows. In the Flutter view iOS turns two spaces into a full stop.
+Not checked: an iPhone itself, input methods on Windows, real ones in Firefox, Japanese on a Mac, and the Korean keyboards of
+Android. In the Flutter view iOS turns two spaces into a full stop.
 
 ## All tests passed, and then somebody pressed the keys
 

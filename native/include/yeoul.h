@@ -134,6 +134,31 @@ uint32_t yeoul_read(yeoul_terminal *terminal, int32_t line, yeoul_row_t *out);
 /* The text from one cell to another, both included. The lines count as for yeoul_read. */
 void yeoul_copy(yeoul_terminal *terminal, int32_t from_line, uint32_t from_col, int32_t to_line, uint32_t to_col,
                 uint32_t block, yeoul_text *out);
+
+/* From one cell to another, both included. The lines count as for yeoul_read. */
+typedef struct {
+    int32_t from_line;
+    uint32_t from_col;
+    int32_t to_line;
+    uint32_t to_col;
+} yeoul_range;
+
+/* What a double click on a cell selects: a word as shells and paths have them, or several of the same sign. It can go on in the next
+ * row. 0 if there is no such cell. */
+uint32_t yeoul_word(yeoul_terminal *terminal, int32_t line, uint32_t col, yeoul_range *out);
+
+/* All rows of the line that a row belongs to: a program wrote it, and the terminal wrapped it. 0 if there is no such row. */
+uint32_t yeoul_line(yeoul_terminal *terminal, int32_t line, yeoul_range *out);
+
+/* For yeoul_find: upper and lower case are different, and to look for older ones. */
+#define YEOUL_MATCH_CASE 1u
+#define YEOUL_BACKWARDS 2u
+/* Looks for a text in the screen and the scrollback, and on from the other end after the last place. `now` is what is selected, or NULL.
+ * If that is one of the places, the answer is the next one, and else the nearest. Hangul written as jamo is found as well. 0 if there
+ * is none. */
+uint32_t yeoul_find(yeoul_terminal *terminal, const uint8_t *text, size_t length, uint32_t flags, const yeoul_range *now, yeoul_range *out);
+/* Moves the view so that a line is in it, if it isn't. */
+void yeoul_reveal(yeoul_terminal *terminal, int32_t line);
 /* Where the hyperlink at a cell goes, or nothing. A program chose it: look at it before you open it. */
 void yeoul_link(yeoul_terminal *terminal, int32_t line, uint32_t col, yeoul_text *out);
 

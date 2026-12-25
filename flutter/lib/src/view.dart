@@ -666,10 +666,26 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
   // Selecting.
 
   (_Place, _Place) _around(_Place at, int clicks) {
-    if (clicks == 3) return ((row: at.row, col: 0), (row: at.row, col: _info.cols - 1));
-    if (clicks != 2) return (at, at);
-    final (from, to) = wordAt(_terminal, at.row - _info.screen, at.col);
-    return ((row: at.row, col: from), (row: at.row, col: to));
+    if (clicks < 2) return (at, at);
+    // More can have come since the last frame.
+    final screen = _terminal.info().screen;
+    final range = clicks == 3 ? _terminal.lineAt(at.row - screen) : _terminal.wordAt(at.row - screen, at.col);
+    if (range == null) return (at, at);
+    return ((row: screen + range.fromLine, col: range.fromCol), (row: screen + range.toLine, col: range.toCol));
+  }
+
+  /// Selects the next place of a text and moves the view there: an older one if [backwards], and on from the other end after the last one.
+  /// While more is typed the place stays, if it still is one. False if there is none.
+  bool find(String text, {bool backwards = true, bool matchCase = false}) {
+    final screen = _terminal.info().screen;
+    final at = _selection;
+    final now = at == null ? null : (fromLine: at.from.row - screen, fromCol: at.from.col, toLine: at.to.row - screen, toCol: at.to.col);
+    final found = _terminal.find(text, backwards: backwards, matchCase: matchCase, now: now);
+    if (found == null) return false;
+    _terminal.reveal(found.fromLine);
+    final (from, to) = ((row: screen + found.fromLine, col: found.fromCol), (row: screen + found.toLine, col: found.toCol));
+    _select((from: from, to: to, anchorFrom: from, anchorTo: to, block: false));
+    return true;
   }
 
   void _select(({_Place from, _Place to, _Place anchorFrom, _Place anchorTo, bool block})? selection) {

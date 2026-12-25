@@ -125,6 +125,23 @@ void main() {
     expect(take(), '\x1b_Gi=31;OK\x1b\\');
   });
 
+  testWidgets('finding', (tester) async {
+    final state = await show(tester);
+    terminal.writeText([for (var at = 0; at < 100; at++) 'line $at'].join('\r\n'));
+    await tester.pump();
+    expect(state.find('LINE 9'), isTrue);
+    expect((state.selectedText, terminal.info().offset), ('line 9', 0));
+    // The oldest one that begins so, which is far above.
+    for (var at = 0; at < 10; at++) {
+      expect(state.find('line 9'), isTrue);
+    }
+    await tester.pump();
+    expect(terminal.info().offset, greaterThan(50));
+    expect(state.find('LINE', matchCase: true), isFalse);
+    expect(state.find('nothing'), isFalse);
+    expect(state.selectedText, 'line 9');
+  });
+
   testWidgets('blocks fill their cells', (tester) async {
     await show(tester);
     terminal.writeText('\x1b[?25l\x1b[38;2;0;220;0;48;2;200;0;0m${('▀' * 10 + '\r\n') * 3}');

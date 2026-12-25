@@ -40,8 +40,9 @@ cd android && gradle :yeoul:assembleRelease    # yeoul/build/outputs/aar/yeoul-r
 - Korean and other input methods: what is composed is shown at the cursor and sent once.
 - A finger scrolls, a long press selects, a tap brings the keyboard or opens a link. Keyboards and mice, also for programs that ask.
 - True colour, all underlines, wide characters, emoji.
+- Pictures, by kitty's protocol, sixel and iTerm2's. Searching the scrollback: `find`.
 
 ## What doesn't yet
 
-- Pictures, handles at the ends of a selection, and a shell on the device.
+- Handles at the ends of a selection, and a shell on the device.
 - It is tested on an emulator with calls as keyboards make them, not by hand on a phone.

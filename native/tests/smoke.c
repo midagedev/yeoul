@@ -59,6 +59,17 @@ int main(void) {
     CHECK(yeoul_key(terminal, "ArrowUp", "ArrowUp", YEOUL_CTRL, YEOUL_DOWN, 0, &text) == YEOUL_KEY_SENDS && IS(text, "\x1b[1;5A"));
     CHECK(yeoul_key(terminal, "a", "KeyA", 0, YEOUL_DOWN, 0, &text) == YEOUL_KEY_TYPES && text.length == 0);
 
+    /* Words and searching: columns 3 and 4 are one character. */
+    yeoul_range range, next;
+    CHECK(yeoul_word(terminal, 0, 4, &range) == 1 && range.from_line == 0 && range.from_col == 3 && range.to_col == 4);
+    CHECK(yeoul_word(terminal, 99, 0, &range) == 0);
+    CHECK(yeoul_line(terminal, 0, &range) == 1 && range.from_col == 0 && range.to_line == 0 && range.to_col == 19);
+    CHECK(yeoul_find(terminal, (const uint8_t *)"HI", 2, YEOUL_BACKWARDS, NULL, &range) == 1 && range.from_col == 0 && range.to_col == 1);
+    CHECK(yeoul_find(terminal, (const uint8_t *)"hi", 2, 0, &range, &next) == 1 && next.from_col == 0);
+    CHECK(yeoul_find(terminal, (const uint8_t *)"HI", 2, YEOUL_MATCH_CASE, NULL, &range) == 0);
+    CHECK(yeoul_find(terminal, NULL, 0, 0, NULL, NULL) == 0);
+    yeoul_reveal(terminal, 0);
+
     /* A picture of one pixel, by kitty's protocol. */
     yeoul_set_pictures(terminal, 1 << 20, 8, 16);
     const char *picture = "\x1b_Ga=T,f=24,s=1,v=1;/wAA\x1b\\";

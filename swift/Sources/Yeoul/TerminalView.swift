@@ -487,22 +487,25 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
     }
 
     private func around(_ at: Place, lines: Bool, words: Bool) -> (from: Place, to: Place) {
-        if lines { return (Place(row: at.row, col: 0), Place(row: at.row, col: frameInfo.cols - 1)) }
-        guard words else { return (at, at) }
-        let line = Int32(clamping: Int64(at.row) - Int64(terminal.info().screen))
-        var row = yeoul_row_t()
-        guard yeoul_read(terminal.handle, line, &row) != 0 else { return (at, at) }
-        let cells = UnsafeBufferPointer(start: row.cells, count: row.cell_count)
-        func inWord(_ col: Int) -> Bool {
-            if cells[col] & (YEOUL_CLUSTER | YEOUL_CONTINUATION) != 0 { return true }
-            guard let scalar = Unicode.Scalar(cells[col] & YEOUL_CHARACTER) else { return false }
-            return scalar.value > 0x7f ? scalar.properties.isAlphabetic || scalar.properties.numericType != nil : !" \t\"'`()[]{}<>|;,".unicodeScalars.contains(scalar)
-        }
-        guard at.col < cells.count, inWord(at.col) else { return (at, at) }
-        var (from, to) = (at.col, at.col)
-        while from > 0 && inWord(from - 1) { from -= 1 }
-        while to + 1 < cells.count && inWord(to + 1) { to += 1 }
-        return (Place(row: at.row, col: from), Place(row: at.row, col: to))
+        let screen = Int64(terminal.info().screen)
+        let line = Int(Int64(at.row) - screen)
+        guard lines || words, let range = lines ? terminal.line(line) : terminal.word(line: line, col: at.col) else { return (at, at) }
+        let place = { (at: (line: Int, col: Int)) in Place(row: UInt64(screen + Int64(at.line)), col: at.col) }
+        return (place(range.from), place(range.to))
+    }
+
+    /// Selects the next place of a text and moves the view there: an older one if `backwards`, and on from the other end after the last one.
+    /// While more is typed the place stays, if it still is one. False if there is none.
+    @discardableResult public func find(_ text: String, backwards: Bool = true, matchCase: Bool = false) -> Bool {
+        let screen = Int64(terminal.info().screen)
+        let line = { (row: UInt64) in Int(Int64(row) - screen) }
+        let now = selection.map { Terminal.Range(from: (line($0.from.row), $0.from.col), to: (line($0.to.row), $0.to.col)) }
+        guard let found = terminal.find(text, backwards: backwards, matchCase: matchCase, now: now) else { return false }
+        terminal.reveal(line: found.from.line)
+        let place = { (at: (line: Int, col: Int)) in Place(row: UInt64(screen + Int64(at.line)), col: at.col) }
+        select(Selection(from: place(found.from), to: place(found.to)))
+        look(insist: true)
+        return true
     }
 
     public var selectedText: String {

@@ -203,6 +203,25 @@ final class ViewTests: XCTestCase {
         XCTAssertEqual(view.selectedText, "둘째 줄")
     }
 
+    func testFinding() {
+        let view = make()
+        view.write((0..<100).map { "line \($0)" }.joined(separator: "\r\n"))
+        view.look(insist: true)
+        XCTAssertTrue(view.find("LINE 9"))
+        XCTAssertEqual(view.selectedText, "line 9")
+        XCTAssertEqual(view.terminal.info().offset, 0)
+        // The oldest one that begins so, which is far above.
+        for _ in 0..<10 { XCTAssertTrue(view.find("line 9")) }
+        XCTAssertGreaterThan(view.terminal.info().offset, 50)
+        let drawn = picture(view)
+        let rows = (0..<view.terminal.info().rows).filter { count(drawn, view, rows: $0..<($0 + 1), cols: 0..<6, view.theme.selection) > 50 }
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertTrue(view.find("line 9", backwards: false))
+        XCTAssertFalse(view.find("LINE", matchCase: true))
+        XCTAssertFalse(view.find("nothing"))
+        XCTAssertEqual(view.selectedText, "line 9")
+    }
+
     func testAShell() throws {
         let view = make()
         let done = expectation(description: "it ended")

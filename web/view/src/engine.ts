@@ -52,6 +52,9 @@ type Exports = {
   | 'yeoul_read'
   | 'yeoul_copy'
   | 'yeoul_link'
+  | 'yeoul_word'
+  | 'yeoul_line'
+  | 'yeoul_find'
   | 'yeoul_take_title'
   | 'yeoul_take_copy'
   | 'yeoul_take_replies'
@@ -96,6 +99,12 @@ export interface Place {
 }
 /** Numbers for each place. */
 const PLACE = 19
+
+/** From one cell to another, both included, as line and column. Lines count as for `Engine.read`. */
+export interface Range {
+  from: [number, number]
+  to: [number, number]
+}
 
 export interface Modes {
   bracketedPaste: boolean
@@ -376,6 +385,34 @@ export class Engine {
   /** The target of the hyperlink at a cell, or ''. */
   link(line: number, col: number): string {
     return this.#text(this.#wasm.yeoul_link(this.#handle, line, col))
+  }
+
+  #range(at: number): Range | null {
+    if (at === 0) return null
+    this.#refresh()
+    const n = this.#words.subarray(at >>> 2, (at >>> 2) + 4)
+    return { from: [n[0]! | 0, n[1]!], to: [n[2]! | 0, n[3]!] }
+  }
+
+  /** What a double click on a cell selects: a word as shells and paths have them, or several of the same sign. */
+  word(line: number, col: number): Range | null {
+    return this.#range(this.#wasm.yeoul_word(this.#handle, line, col))
+  }
+
+  /** All rows of the line that a row belongs to. */
+  line(line: number): Range | null {
+    return this.#range(this.#wasm.yeoul_line(this.#handle, line))
+  }
+
+  /** Looks for a text, and on from the other end after the last place. If `now` is one of the places, the next one is the answer. */
+  find(text: string, { matchCase = false, backwards = false, now = null as Range | null } = {}): Range | null {
+    const bytes = encoder.encode(text)
+    // Cut, it would find something else.
+    if (bytes.length > INPUT) return null
+    this.#fill(bytes)
+    const flags = (matchCase ? 1 : 0) | (backwards ? 2 : 0) | (now ? 4 : 0)
+    const { from, to } = now ?? { from: [0, 0], to: [0, 0] }
+    return this.#range(this.#wasm.yeoul_find(this.#handle, bytes.length, flags, from[0]!, from[1]!, to[0]!, to[1]!))
   }
 
   /** The title, if there is a new one since the last call. */

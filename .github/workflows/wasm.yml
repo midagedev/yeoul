@@ -3,7 +3,8 @@
 name: wasm
 on:
   push:
-    branches: [main]
+    # Only `main` publishes the site.
+    branches: [main, views]
     paths-ignore: ["**.md"]
 permissions:
   contents: read

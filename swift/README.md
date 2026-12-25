@@ -43,13 +43,14 @@ The engine comes built, for macOS 14 on both processors and iOS 17. `swift run Y
 - Korean, and other input methods that mark their text: what is composed is shown at the cursor and sent once. A click or a paste in
   the middle of a syllable loses nothing.
 - Selecting by cell, word and line, and in a block with Option; copy and paste; the scrollback; the mouse for programs that ask.
+- Pictures, by kitty's protocol, sixel and iTerm2's. Searching the scrollback: `find`.
 - The keyboard protocol of kitty and modifyOtherKeys. The keys are the same code as in the C interface, compared with the browser's
   view in 6 million cases.
 - Colours, all underlines, wide characters, emoji. Only the rows that changed are drawn.
 
 ## What doesn't yet
 
-- A view for iOS. Pictures.
+- A view for iOS.
 - It has been tested by calls as AppKit makes them, and on the Mac's own input methods only by hand in the web view, not in this one.
 - It draws with the processor. A window of 125 by 45 cells in which every cell changes took 2.1 ms a frame on an M4 Pro, into a picture
   and not on the screen. Metal will come if that turns out to be too slow somewhere.

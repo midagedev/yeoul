@@ -28,6 +28,10 @@ internal object Native {
     @JvmStatic external fun picture(t: Long, number: Int): ByteArray?
     @JvmStatic external fun copy(t: Long, fromLine: Int, fromCol: Int, toLine: Int, toCol: Int, block: Boolean): ByteArray
     @JvmStatic external fun link(t: Long, line: Int, col: Int): ByteArray?
+    @JvmStatic external fun word(t: Long, line: Int, col: Int): IntArray?
+    @JvmStatic external fun line(t: Long, line: Int): IntArray?
+    @JvmStatic external fun find(t: Long, text: ByteArray, flags: Int, now: IntArray?): IntArray?
+    @JvmStatic external fun reveal(t: Long, line: Int)
     @JvmStatic external fun key(t: Long, key: ByteArray, code: ByteArray, modifiers: Int, event: Int): ByteArray?
     @JvmStatic external fun paste(t: Long, data: ByteArray): ByteArray
     @JvmStatic external fun mouse(t: Long, event: Int, button: Int, row: Int, col: Int, modifiers: Int): ByteArray

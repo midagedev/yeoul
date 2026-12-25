@@ -296,26 +296,3 @@ class RowPainter {
     _single.clear();
   }
 }
-
-/// The columns of the word at a place, or the place alone.
-(int, int) wordAt(Terminal terminal, int line, int col) => using((arena) {
-  final row = arena<native.NativeRow>();
-  if (native.read(terminal.handle, line, row) == 0) return (col, col);
-  final cells = row.ref.cells.asTypedList(row.ref.cellCount);
-  final letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
-  bool inWord(int at) {
-    if (cells[at] & (_continuation | _cluster) != 0) return true;
-    final char = String.fromCharCode(cells[at] & _character);
-    return cells[at] < 0x80 ? !' \t"\'`()[]{}<>|;,'.contains(char) : letter.hasMatch(char);
-  }
-
-  if (col >= cells.length || !inWord(col)) return (col, col);
-  var (from, to) = (col, col);
-  while (from > 0 && inWord(from - 1)) {
-    from--;
-  }
-  while (to + 1 < cells.length && inWord(to + 1)) {
-    to++;
-  }
-  return (from, to);
-});

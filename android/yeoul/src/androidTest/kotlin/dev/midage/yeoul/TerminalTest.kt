@@ -166,6 +166,22 @@ class TerminalTest {
     }
 
     @Test
+    fun finding() = onMain {
+        val (view, terminal) = view()
+        terminal.write((0..99).joinToString("\r\n") { "line $it" })
+        picture(view)
+        assertTrue(view.find("LINE 9"))
+        assertEquals("line 9" to 0, view.selectedText to terminal.info().offset)
+        // The oldest one that begins so, which is far above.
+        repeat(10) { assertTrue(view.find("line 9")) }
+        assertTrue(terminal.info().offset > 50)
+        assertTrue(!view.find("LINE", matchCase = true) && !view.find("nothing"))
+        assertEquals("line 9", view.selectedText)
+        assertEquals(Terminal.Range(0, 0, 0, 3), Terminal(20, 2).run { write("한글 a"); wordAt(0, 1).also { close() } })
+        terminal.close()
+    }
+
+    @Test
     fun theScene() = onMain {
         val terminal = Terminal()
         val view = TerminalView(instrumentation.targetContext)

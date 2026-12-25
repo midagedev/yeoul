@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/go-text/typesetting/font"
 	"github.com/midagedev/yeoul/go"
@@ -383,41 +382,48 @@ func (v *View) LinkAt(x, y float32) string {
 
 // around is the cell, word or line at a place, by the number of clicks.
 func (v *View) around(at place) (from, to place) {
-	from, to = at, at
-	if v.clicks == 3 {
-		from.col, to.col = 0, v.info.Cols-1
-		return
-	}
+	screen := v.screen()
+	line := int(int64(at.row) - int64(screen))
+	cells, ok := yeoul.Range{FromLine: line, FromCol: at.col, ToLine: line, ToCol: at.col}, true
 	var row yeoul.Row
-	if !v.terminal.Read(int(int64(at.row)-int64(v.screen())), &row) || at.col >= len(row.Cells) {
-		return
-	}
-	within := func(col int) bool {
-		if row.Cells[col]&(yeoul.Continuation|yeoul.Cluster) != 0 {
-			return true
-		}
-		character := row.Cells[col].Rune()
-		if character < utf8.RuneSelf {
-			return !strings.ContainsRune(" \t\"'`()[]{}<>|;,", character)
-		}
-		return unicode.IsLetter(character) || unicode.IsDigit(character)
-	}
-	if v.clicks == 2 && within(at.col) {
-		for from.col > 0 && within(from.col-1) {
-			from.col--
-		}
-		for to.col+1 < len(row.Cells) && within(to.col+1) {
-			to.col++
+	switch {
+	case v.clicks == 3:
+		cells, ok = v.terminal.LineAt(line)
+	case v.clicks == 2:
+		cells, ok = v.terminal.WordAt(line, at.col)
+	case v.terminal.Read(line, &row) && at.col < len(row.Cells):
+		// No half of a wide character.
+		if row.Cells[at.col]&yeoul.Continuation != 0 {
+			cells.FromCol = max(at.col-1, 0)
+		} else if row.Cells[at.col]&yeoul.Wide != 0 {
+			cells.ToCol++
 		}
 	}
-	// No half of a wide character.
-	if from.col > 0 && row.Cells[from.col]&yeoul.Continuation != 0 {
-		from.col--
+	if !ok {
+		return at, at
 	}
-	if row.Cells[to.col]&yeoul.Wide != 0 && to.col+1 < len(row.Cells) {
-		to.col++
+	return places(cells, screen)
+}
+
+func places(cells yeoul.Range, screen uint64) (from, to place) {
+	return place{uint64(int64(screen) + int64(cells.FromLine)), cells.FromCol}, place{uint64(int64(screen) + int64(cells.ToLine)), cells.ToCol}
+}
+
+// Find selects the next place of a text and moves the view there: an older one unless told otherwise, and on from the other end after the
+// last one. While more is typed the place stays, if it still is one. It gives false if there is none.
+func (v *View) Find(text string, options yeoul.FindOptions) bool {
+	screen := v.screen()
+	var now *yeoul.Range
+	if v.selects {
+		line := func(at place) int { return int(int64(at.row) - int64(screen)) }
+		now = &yeoul.Range{FromLine: line(v.from), FromCol: v.from.col, ToLine: line(v.to), ToCol: v.to.col}
 	}
-	return
+	found, ok := v.terminal.Find(text, options, now)
+	if ok {
+		v.terminal.Reveal(found.FromLine)
+		v.selectFrom(places(found, screen))
+	}
+	return ok
 }
 
 func (v *View) selectFrom(from, to place) {

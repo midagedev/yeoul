@@ -117,6 +117,7 @@ elements there if the app asks for it. Up to 16 terminals the WebGL renderer is 
 | `new Terminal(options)`, `open(element)` | `await createTerminal(element, options)` |
 | the fit addon | built in |
 | the web links addon | `registerLinks` |
+| the search addon | `find(text)`, which selects the next place |
 | `options.theme = ...` | `setTheme(...)`, `setFont(...)` |
 | `write`, `onData`, `onResize`, `onTitleChange`, `onBell`, `onSelectionChange`, `getSelection`, `paste`, `focus`, `reset`, `dispose` | the same |
 | `buffer`, `parser`, markers, decorations and other addons | none |

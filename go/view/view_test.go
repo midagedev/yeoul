@@ -2,6 +2,7 @@ package view
 
 import (
 	"bytes"
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -142,6 +143,27 @@ func TestAPicture(t *testing.T) {
 	save(t, v, "picture")
 	if width, height := v.CellSize(); count(v, 0x0000ff) < width*height/2 || count(v, 0x00ff00) < width*height/2 {
 		t.Fatal(count(v, 0x0000ff), count(v, 0x00ff00))
+	}
+}
+
+func TestFinding(t *testing.T) {
+	terminal, v, _ := show(t, 20, 5)
+	for at := range 100 {
+		fmt.Fprintf(terminal, "line %d\r\n", at)
+	}
+	v.Frame()
+	if !v.Find("LINE 9", yeoul.FindOptions{}) || v.Selected() != "line 9" || terminal.Info().Offset != 0 {
+		t.Fatalf("%q %d", v.Selected(), terminal.Info().Offset)
+	}
+	// The oldest one that begins so, which is far above.
+	for range 10 {
+		v.Find("line 9", yeoul.FindOptions{})
+	}
+	if offset := terminal.Info().Offset; offset < 50 {
+		t.Fatal(offset)
+	}
+	if v.Find("LINE", yeoul.FindOptions{MatchCase: true}) || v.Find("nothing", yeoul.FindOptions{}) || !v.Find("line 9", yeoul.FindOptions{Forwards: true}) {
+		t.Fatal(v.Selected())
 	}
 }
 

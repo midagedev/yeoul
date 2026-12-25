@@ -35,6 +35,9 @@ import below, whichever compiler made it. `node web/tools/check-abi.mjs FILE.was
 | `yeoul_pictures` | h, rows above, rows below | address of a count and 19 numbers for each |
 | `yeoul_copy` | h, line, col, line, col, block | length |
 | `yeoul_link` | h, line, col | length |
+| `yeoul_word` | h, line, col | address of 4 numbers, or 0 |
+| `yeoul_line` | h, line | the same |
+| `yeoul_find` | h, length, flags, line, col, line, col | the same |
 | `yeoul_take_title` | h | length, or -1 |
 | `yeoul_take_copy` | h | length, 0 if there is nothing |
 | `yeoul_take_replies` | h | length |

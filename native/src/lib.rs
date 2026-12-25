@@ -8,5 +8,7 @@ pub mod boxes;
 #[path = "../../web/binding/src/host.rs"]
 pub mod host;
 pub mod keys;
+#[path = "../../web/binding/src/lines.rs"]
+pub mod lines;
 #[cfg(unix)]
 pub mod pty;

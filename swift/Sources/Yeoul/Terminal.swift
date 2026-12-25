@@ -130,6 +130,45 @@ public final class Terminal {
         return out.length == 0 ? nil : Terminal.string(out)
     }
 
+    /// From one cell to another, both included. The lines count as for `text`.
+    public struct Range: Equatable, Sendable {
+        public var from, to: (line: Int, col: Int)
+        public init(from: (line: Int, col: Int), to: (line: Int, col: Int)) { (self.from, self.to) = (from, to) }
+        public static func == (a: Range, b: Range) -> Bool { a.from == b.from && a.to == b.to }
+
+        init(_ c: yeoul_range) { self.init(from: (Int(c.from_line), Int(c.from_col)), to: (Int(c.to_line), Int(c.to_col))) }
+        var c: yeoul_range {
+            yeoul_range(from_line: Int32(clamping: from.line), from_col: UInt32(clamping: from.col), to_line: Int32(clamping: to.line), to_col: UInt32(clamping: to.col))
+        }
+    }
+
+    /// What a double click on a cell selects: a word as shells and paths have them. It can go on in the next row.
+    public func word(line: Int, col: Int) -> Range? {
+        var out = yeoul_range()
+        return yeoul_word(handle, Int32(clamping: line), UInt32(clamping: col), &out) == 0 ? nil : Range(out)
+    }
+
+    /// All rows of the line that a row belongs to.
+    public func line(_ line: Int) -> Range? {
+        var out = yeoul_range()
+        return yeoul_line(handle, Int32(clamping: line), &out) == 0 ? nil : Range(out)
+    }
+
+    /// Looks for a text in the screen and the scrollback, and on from the other end after the last place. If `now` is one of the places the
+    /// answer is the next one, and else the nearest.
+    public func find(_ text: String, backwards: Bool = true, matchCase: Bool = false, now: Range? = nil) -> Range? {
+        var (text, out) = (text, yeoul_range())
+        let flags = (backwards ? YEOUL_BACKWARDS : 0) | (matchCase ? YEOUL_MATCH_CASE : 0)
+        let found = text.withUTF8 { bytes in
+            guard var now = now?.c else { return yeoul_find(handle, bytes.baseAddress, bytes.count, flags, nil, &out) }
+            return yeoul_find(handle, bytes.baseAddress, bytes.count, flags, &now, &out)
+        }
+        return found == 0 ? nil : Range(out)
+    }
+
+    /// Moves the view so that a line is in it, if it isn't.
+    public func reveal(line: Int) { yeoul_reveal(handle, Int32(clamping: line)) }
+
     // MARK: What a person does
 
     public struct Modifiers: OptionSet, Sendable {

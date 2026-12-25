@@ -247,6 +247,14 @@ export class Terminal {
     this.view.selectAll()
   }
 
+  /**
+   * Selects the next place of a text and moves there: an older one, unless `backwards` is false. False if there is none. Call it again
+   * with the same text for the next one.
+   */
+  find(text: string, options?: { backwards?: boolean; matchCase?: boolean }): boolean {
+    return this.view.find(text, options)
+  }
+
   /** Down, or up if there is a minus. */
   scrollLines(rows: number): void {
     this.view.scrollBy(rows)

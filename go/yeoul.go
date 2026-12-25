@@ -227,6 +227,65 @@ func (t *Terminal) ScrollTo(offset int) {
 	t.changed()
 }
 
+// Range is from one cell to another, both included. The lines count as for [Terminal.Read].
+type Range struct{ FromLine, FromCol, ToLine, ToCol int }
+
+func rangeOf(found C.uint32_t, c C.yeoul_range) (Range, bool) {
+	return Range{int(c.from_line), int(c.from_col), int(c.to_line), int(c.to_col)}, found != 0
+}
+
+// WordAt is what a double click on a cell selects: a word as shells and paths have them. It can go on in the next row.
+func (t *Terminal) WordAt(line, col int) (cells Range, ok bool) {
+	t.with(func() {
+		var out C.yeoul_range
+		found := C.yeoul_word(t.handle, C.int32_t(line), C.uint32_t(max(col, 0)), &out)
+		cells, ok = rangeOf(found, out)
+	})
+	return
+}
+
+// LineAt is all rows of the line that a row belongs to.
+func (t *Terminal) LineAt(line int) (cells Range, ok bool) {
+	t.with(func() {
+		var out C.yeoul_range
+		found := C.yeoul_line(t.handle, C.int32_t(line), &out)
+		cells, ok = rangeOf(found, out)
+	})
+	return
+}
+
+// FindOptions says how to look for a text. Without any it looks for an older one, and upper and lower case are the same.
+type FindOptions struct{ Forwards, MatchCase bool }
+
+// Find looks for a text in the screen and the scrollback, and on from the other end after the last place. If `now` is one of the places the
+// answer is the next one, and else the nearest. It can be nil.
+func (t *Terminal) Find(text string, options FindOptions, now *Range) (cells Range, ok bool) {
+	flags := C.uint32_t(C.YEOUL_BACKWARDS)
+	if options.Forwards {
+		flags = 0
+	}
+	if options.MatchCase {
+		flags |= C.YEOUL_MATCH_CASE
+	}
+	t.with(func() {
+		var from, out C.yeoul_range
+		var given *C.yeoul_range
+		if now != nil {
+			from = C.yeoul_range{C.int32_t(now.FromLine), C.uint32_t(max(now.FromCol, 0)), C.int32_t(now.ToLine), C.uint32_t(max(now.ToCol, 0))}
+			given = &from
+		}
+		found := C.yeoul_find(t.handle, (*C.uint8_t)(unsafe.StringData(text)), C.size_t(len(text)), flags, given, &out)
+		cells, ok = rangeOf(found, out)
+	})
+	return
+}
+
+// Reveal moves the view so that a line is in it, if it isn't.
+func (t *Terminal) Reveal(line int) {
+	t.with(func() { C.yeoul_reveal(t.handle, C.int32_t(line)) })
+	t.changed()
+}
+
 // CursorShape is what the program wants its cursor to look like.
 type CursorShape int
 

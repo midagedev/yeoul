@@ -488,6 +488,14 @@ impl Host {
         }
     }
 
+    /// Moves the view so that a row is in it, if it isn't. The rows count as for [`Host::read`].
+    pub fn reveal(&mut self, line: isize) {
+        let (rows, offset) = (self.term.rows() as isize, self.offset() as isize);
+        if line < -offset || line >= rows - offset {
+            self.scroll_to((rows / 2 - line).max(0) as usize);
+        }
+    }
+
     /// The modes that matter to a page, as bits, in the order of `web/view/src/engine.ts`.
     #[must_use]
     pub fn modes(&self) -> u32 {
@@ -594,6 +602,20 @@ mod tests {
         assert_eq!(host.offset(), 0);
         host.feed(b"\x1b[?1049l");
         assert_eq!(host.offset(), 5);
+    }
+
+    #[test]
+    fn a_row_comes_into_view() {
+        let mut host = Host::new(10, 4, 50);
+        host.feed(&b"\r\n".repeat(40));
+        let mut after = |line| {
+            host.reveal(line);
+            host.offset()
+        };
+        assert_eq!([after(3), after(0), after(-1)], [0, 0, 3]);
+        // It is in view: nothing moves.
+        assert_eq!([after(-3), after(0), after(-4)], [3, 3, 6]);
+        assert_eq!([after(-99), after(3)], [37, 0]);
     }
 
     #[test]

@@ -6,7 +6,7 @@ import { Engine, RUN, cellText, type EngineModule, type Info, type RowData } fro
 import { Metrics } from './font'
 import { TextInput } from './input'
 import { encodeKey, encodeMouse, encodePaste } from './keys'
-import { readLine, wordAt, type Line } from './lines'
+import { readLine, type Line } from './lines'
 import { Painter, type CursorShape, type Overlay } from './paint'
 import { css, readTheme, type Theme } from './theme'
 
@@ -1033,6 +1033,23 @@ export class TerminalView {
     this.#select({ from: { row: first, col: 0 }, to: { row: last, col: this.#info.cols - 1 }, block: false })
   }
 
+  /**
+   * Selects the next place of a text and moves the view there: an older one, unless `backwards` is false, and on from the other end after
+   * the last one. While more is typed the place stays, if it still is one. False if there is none.
+   */
+  find(text: string, { backwards = true, matchCase = false } = {}): boolean {
+    const at = this.#selection
+    const now = at && { from: [this.#lineOf(at.from.row), at.from.col] as [number, number], to: [this.#lineOf(at.to.row), at.to.col] as [number, number] }
+    const found = this.#engine.find(text, { backwards, matchCase, now })
+    if (!found) return false
+    const { rows, offset } = this.#info
+    const [line] = found.from
+    if (line < -offset || line >= rows - offset) this.#scrollTo(Math.floor(rows / 2) - line)
+    const point = ([line, col]: [number, number]) => ({ row: this.#numberOf(line), col })
+    this.#select({ from: point(found.from), to: point(found.to), block: false })
+    return true
+  }
+
   #select(selection: Selection | null): void {
     if (!selection && !this.#selection) return
     this.#selection = selection
@@ -1055,22 +1072,11 @@ export class TerminalView {
   /** The word or line around a cell, or the cell itself. */
   #around(point: Point, mode: 'cell' | 'word' | 'line'): [Point, Point] {
     if (mode === 'cell') return [point, point]
-    const { cols } = this.#info
-    const line = readLine(this.#engine, this.#lineOf(point.row), cols)
-    if (!line) return [point, point]
-    const first = this.#numberOf(line.row)
-    if (mode === 'line') return [{ row: first, col: 0 }, { row: first + line.rows - 1, col: cols - 1 }]
-    const cell = (point.row - first) * cols + point.col
-    let at = line.cells.indexOf(cell)
-    // The second half of a wide character has no text.
-    if (at < 0) at = line.cells.indexOf(cell - 1)
-    if (at < 0) return [point, point]
-    const [start, end] = wordAt(line.text, at)
-    const place = (index: number) => {
-      const cell = line.cells[index]!
-      return { row: first + Math.floor(cell / cols), col: cell % cols }
-    }
-    return [place(start), place(end - 1)]
+    const line = this.#lineOf(point.row)
+    const range = mode === 'line' ? this.#engine.line(line) : this.#engine.word(line, point.col)
+    if (!range) return [point, point]
+    const place = ([line, col]: [number, number]) => ({ row: this.#numberOf(line), col })
+    return [place(range.from), place(range.to)]
   }
 
   #extend(event: MouseEvent): void {
