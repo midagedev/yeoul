@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths: [go/**, native/**, web/binding/**, src/**, .github/workflows/go.yml]
   pull_request:
+  workflow_dispatch:
     paths: [go/**, native/**, web/binding/**, src/**, .github/workflows/go.yml]
   workflow_dispatch:
 permissions:

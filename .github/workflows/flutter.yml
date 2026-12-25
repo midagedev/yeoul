@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths: [flutter/**, native/**, src/**, web/binding/**, .github/workflows/flutter.yml]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
