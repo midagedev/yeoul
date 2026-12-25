@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' show Uint32Pointer;
 import 'dart:math' as math;
@@ -109,6 +110,7 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
 
   @override
   void dispose() {
+    _taken?.cancel();
     _terminal.removeListener(_schedule);
     _node.removeListener(_focusChanged);
     _input?.close();
@@ -391,6 +393,8 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
   }
 
   void _clearField() {
+    _taken?.cancel();
+    _take = null;
     _sent = _base;
     _draft = '';
     _field = const TextEditingValue(text: _base, selection: TextSelection.collapsed(offset: 2));
@@ -412,6 +416,7 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
 
   /// Sends what is being composed as it is: it was on the screen, so whoever typed it takes it for typed.
   void _settle() {
+    _believe();
     if (_draft.isEmpty) return;
     final text = _draft;
     _clearField();
@@ -422,6 +427,7 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
   @override
   void updateEditingValue(TextEditingValue value) {
     _field = value;
+    if (_ios) return _ofIos(value.text);
     final composing = value.composing.isValid && !value.composing.isCollapsed ? value.composing : TextRange.empty;
     final draft = composing.isValid ? composing.textInside(value.text) : '';
     final done = composing.isValid ? composing.textBefore(value.text) + composing.textAfter(value.text) : value.text;
@@ -435,8 +441,53 @@ class TerminalViewState extends State<TerminalView> with TextInputClient {
     _repaint.value++;
   }
 
+  bool get _ios => defaultTargetPlatform == TargetPlatform.iOS;
+  static final _syllable = RegExp(r'[\u3131-\u318e\uac00-\ud7a3]$');
+
+  /// What was taken from the field waits here for what comes in its place.
+  Timer? _taken;
+  void Function()? _take;
+  void _believe() {
+    _taken?.cancel();
+    final take = _take;
+    _take = null;
+    take?.call();
+  }
+
+  /// The Korean keyboard of iOS composes nothing: it takes the last syllable away, often with the character before it, and types both
+  /// anew. So the last syllable is held until the next key, and a field that got shorter isn't believed at once.
+  void _ofIos(String text) {
+    _taken?.cancel();
+    _take = null;
+    final enter = text.endsWith('\n');
+    if (enter) text = text.substring(0, text.length - 1);
+    final held = !enter && _syllable.hasMatch(text) ? text.substring(text.length - 1) : '';
+    final done = text.substring(0, text.length - held.length);
+    if (!enter && done.length < _sent.length + (held.isEmpty ? _draft.length : 0)) {
+      _take = () => _give(done, held);
+      _taken = Timer(const Duration(milliseconds: 40), _believe);
+      return;
+    }
+    _give(done, held);
+    if (!enter) return;
+    _pending = null;
+    _clearField();
+    _type(_enter());
+  }
+
+  void _give(String done, String held) {
+    final data = difference(_sent, done);
+    _sent = done;
+    _draft = held;
+    if (data.isNotEmpty) _type(utf8.encode(data));
+    if (held.isEmpty && (done.length > 64 || done.length < _base.length)) _clearField();
+    _repaint.value++;
+  }
+
   @override
   void performAction(TextInputAction action) {
+    // iOS types the end of the line as well, after this.
+    if (_ios) return;
     final pending = _pending;
     _pending = null;
     _settle();

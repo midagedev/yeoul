@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const guides = ['electron-terminal', 'hangul', 'hangul-play', 'korean', 'swiftui-terminal', 'tauri-terminal', 'xterm-alternative']
+const guides = ['electron-terminal', 'hangul', 'hangul-ios', 'hangul-play', 'korean', 'korean-ios', 'swiftui-terminal', 'tauri-terminal', 'xterm-alternative']
 
 for (const [name, address, lang] of [['site', '', 'en'], ['ko', 'ko.html', 'ko']]) { // prettier-ignore
   test(`what search engines get from ${name}.html`, async ({ page, request }) => {

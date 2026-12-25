@@ -40,6 +40,7 @@ const targets = {
   'macos-x64': 'x86_64-apple-darwin',
   'ios-arm64': 'aarch64-apple-ios',
   'ios-simulator-arm64': 'aarch64-apple-ios-sim',
+  'ios-simulator-x64': 'x86_64-apple-ios',
   'android-arm64': 'aarch64-linux-android',
   'android-arm': 'armv7-linux-androideabi',
   'android-x64': 'x86_64-linux-android',

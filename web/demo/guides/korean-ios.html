@@ -1,0 +1,58 @@
+<!--{
+"lang": "en", "date": "2026-12-25", "changed": "2026-12-25", "other": "hangul-ios", "card": "card-korean-ios", "short": "Pressing the keys of iOS",
+"title": "All tests passed. Then we pressed the Korean keys of iOS",
+"description": "How yeoul's Korean input was checked by pressing the keys of the iOS keyboard: four bugs that the tests had missed, what iOS really sends to Safari and Flutter, and what was checked on each platform.",
+"shown": "All tests passed. Then we pressed the Korean keys of iOS",
+"alt": "On the iOS keyboard the keys of 값 gave ㅂㅅ in the Flutter view before the fix, and 값 after it"
+}-->
+<h1>All tests passed. Then we pressed the Korean keys of iOS</h1>
+<p>Somebody asked about yeoul: <b>does the cursor stay in its place while a Korean syllable is being composed?</b> As an answer we made <a href="hangul-play.html" lang="ko" hreflang="ko">a page to type in</a>.
+  Its tests passed in Chromium and WebKit. Then came the next question, whether it had been tried on iOS. It had been built for iOS, and nobody had pressed a key.</p>
+
+<h2>Events that we made up, and a real keyboard</h2>
+<p>There was a test for iOS. It played the events that we knew iOS to send, so it tested what we knew. This time a script pressed the keys on the screen of the iOS simulator, one after the other. The events then come from iOS and not from us.</p>
+
+<h2>The web: the right text, and three things wrong</h2>
+<p>For <code>값이하나</code> in Safari the program got <code>값이하나</code>, and each syllable grew in its own cells. The screen showed the rest:</p>
+<img src="https://raw.githubusercontent.com/midagedev/yeoul/media/ios-web.webp" alt="Before, on the left: a second, blue cursor away from that of yeoul, and two syllables missing in the notes. After, on the right" loading="lazy" width="1200" height="369">
+<ul>
+  <li><b>Two cursors.</b> iOS draws its blue caret over a text field that is transparent too. It drifted away from yeoul's with each letter.</li>
+  <li><b>A vowel after <code>한</code> ended the composition.</b> iOS deletes <code>한</code> and types <code>하나</code>, two syllables at once. yeoul expected one.</li>
+  <li><b>Backspace took the whole syllable.</b> From <code>한</code> it should leave <code>하</code>. yeoul took the key for itself and deleted all of it.</li>
+</ul>
+<p>The third nearly got away. The first result read <code>한</code>, as if the key hadn't been pressed, because a DEL that is printed can't be seen. The tool now writes it as <code>\x7f</code>.</p>
+
+<h2>Flutter: it couldn't be used</h2>
+<p>The Flutter view got the same treatment. Its README said that it hadn't even been built for iOS. <code>flutter build ios --simulator</code> stopped, and once that was out of the way, the keys of <code>값</code> gave <code>ㅂㅅ</code>.</p>
+<img src="https://raw.githubusercontent.com/midagedev/yeoul/media/ios-flutter.webp" alt="Before, on the left: ㅂㅅ twice in place of 값, and empty lines. After, on the right: 값, 하나, 하, ㄱ다, 한 글, 안녕하세요, each on its line" loading="lazy" width="1200" height="479">
+<p>A log of all that iOS tells Flutter had the reason. To turn <code>ㄱ</code> into <code>가</code>, iOS deletes it <b>together with the character before it</b> and types both again. yeoul saw an empty field in the middle of that and reset it, which ended the composition each time.
+  Enter came twice, as an action and as text, and so did each line.</p>
+<p>Now a field that got shorter isn't believed for 40 milliseconds, and the last syllable is held until the next key. The fix is in the repository, and not yet in 0.1.1 on pub.dev.</p>
+
+<h2>After the fixes</h2>
+<ol>
+  <li>What iOS sent went into the tests as it was recorded. They run on each change.</li>
+  <li>For Backspace, the same check ran on the build from before the fix, and failed there.</li>
+  <li>The tools that press the keys are in the repository. They pass on iOS 26.2 and 18.6.</li>
+  <li>The published page was opened again and got the same keys. That is the right half of the first picture.</li>
+</ol>
+<pre>node web/tools/ios/run.mjs 26.2        # Safari
+bash flutter/tools/ios/run.sh 26.2     # Flutter</pre>
+
+<h2>What was checked on each platform</h2>
+<table>
+  <tr><th>Platform</th><th>How</th><th>Result</th></tr>
+  <tr><td>Web, Safari of iOS 26.2 and 18.6</td><td>Apple's Korean keys, pressed in the simulator</td><td>all 7 cases pass</td></tr>
+  <tr><td>Web, Chromium and WebKit on Linux</td><td>the real ibus-hangul and mozc</td><td>one differs: in WebKit a click while composing types the syllable twice, as in any text field there</td></tr>
+  <tr><td>Web, Chromium, Firefox, WebKit</td><td>tests, with recorded events</td><td>pass</td></tr>
+  <tr><td>Flutter, iOS 26.2 and 18.6</td><td>Apple's Korean keys, pressed in the simulator</td><td>pass since the fix</td></tr>
+  <tr><td>Swift, macOS</td><td>tests</td><td>pass</td></tr>
+  <tr><td>Swift, iOS 26.2</td><td>tests of the engine in the simulator</td><td>pass; there is no view for iOS yet</td></tr>
+  <tr><td>Android 14</td><td>tests in the emulator</td><td>pass; no Korean keyboard was pressed</td></tr>
+  <tr><td>Go, Linux, Windows, macOS</td><td>tests</td><td>pass</td></tr>
+</table>
+
+<h2>What we still don't know</h2>
+<p>A simulator isn't an iPhone, and none of this was repeated on one. Input methods on Windows, real ones in Firefox and the Korean keyboards of Android haven't been tried. In the Flutter view iOS still turns two spaces into a full stop.
+  If something acts differently for you, <a href="https://github.com/midagedev/yeoul/issues">tell us</a>.</p>
+<p>The lesson is a plain one: <b>“tested” isn't “somebody pressed the key”.</b> So the table says how, beside the result. The same record is in the repository as <a href="https://github.com/midagedev/yeoul/blob/main/docs/checks.md">docs/checks.md</a>.</p>

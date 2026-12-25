@@ -56,6 +56,8 @@ await Promise.all([
   korean(),
   words('card-hangul', 'Safari와 Tauri 터미널에서<br>한글이 깨지는 이유', 'ㅇㄴㅎ세요 → 안녕하세요'),
   words('card-play', 'Safari에서<br>같은 한글 키를 치면', 'xterm.js  ㅇㄴㅎ세요<br><br><span style="color:#ff8a55">yeoul     안녕하세요</span>'),
+  words('card-hangul-ios', '시험은 다 통과했는데,<br>iOS 자판을 누르니', '값 → ㅂㅅ'),
+  words('card-korean-ios', 'All tests passed. Then we<br>pressed the keys of iOS', '값 → ㅂㅅ'),
   words('card-xterm', 'An xterm.js alternative,<br>and when to stay', 'Korean input · many terminals · moving'),
   words('card-tauri', 'How to add a terminal<br>to a Tauri app', 'portable-pty · Channel · yeoul'),
   words('card-electron', 'How to add a terminal<br>to an Electron app', 'node-pty · preload · yeoul'),

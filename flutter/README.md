@@ -45,5 +45,6 @@ The engine comes built from the release on GitHub with the first build, and its 
 ## What doesn't yet
 
 - Pictures, a shell on Windows, and handles for selecting with a finger: a double tap takes a word.
-- Input methods were tested with calls as the platforms make them, not yet by hand on each.
-- Tested on macOS and Linux. For Android it is built, for iOS and Windows not even that.
+- On iOS the keys of the Korean keyboard were pressed in the simulator (26.2 and 18.6), not on a device; two spaces become a full stop there.
+  Elsewhere input methods were tested with calls as the platforms make them.
+- Tested on macOS, Linux and in the iOS simulator. For Android it is built, for Windows not even that.

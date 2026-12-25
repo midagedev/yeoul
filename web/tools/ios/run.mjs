@@ -89,7 +89,7 @@ try {
   simctl('bootstatus', device)
   cpSync(here, work, { recursive: true })
   execFileSync('xcodegen', ['-q'], { cwd: work })
-  const log = await new Promise((done) => execFile('xcodebuild', ['test', '-project', join(work, 'Keyboard.xcodeproj'), '-scheme', 'Keyboard', '-destination', `id=${device}`, '-derivedDataPath', join(work, 'build')], { maxBuffer: 1 << 28 }, (error, text) => done([error, text])))
+  const log = await new Promise((done) => execFile('xcodebuild', ['test', '-collect-test-diagnostics', 'never', '-project', join(work, 'Keyboard.xcodeproj'), '-scheme', 'Keyboard', '-destination', `id=${device}`, '-derivedDataPath', join(work, 'build')], { maxBuffer: 1 << 28 }, (error, text) => done([error, text])))
   if (log[0]) {
     failed = true
     console.log(log[1].split('\n').filter((line) => /error:|TEST/.test(line)).slice(0, 12).join('\n'))

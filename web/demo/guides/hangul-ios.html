@@ -1,0 +1,59 @@
+<!--{
+"lang": "ko", "date": "2026-12-25", "changed": "2026-12-25", "other": "korean-ios", "card": "card-hangul-ios", "short": "iOS 자판 점검",
+"title": "시험은 다 통과했는데, iOS 자판을 누르니 한글이 깨졌다",
+"description": "터미널 여울의 한글 입력을 iOS 자판으로 직접 눌러 점검한 기록입니다. 자동 시험이 놓친 결함 네 가지를 어떻게 찾고 고쳤는지, 플랫폼마다 무엇을 확인했고 무엇을 못 했는지 적었습니다.",
+"shown": "시험은 다 통과했는데, iOS 자판을 누르니 한글이 깨졌다",
+"alt": "iOS 자판으로 값을 쳤을 때 고치기 전의 Flutter 화면은 ㅂㅅ, 고친 뒤는 값을 받는다"
+}-->
+<h1>시험은 다 통과했는데, iOS 자판을 누르니 한글이 깨졌다</h1>
+<p>여울을 소개하자 질문이 하나 왔습니다. <b>“한글 받침을 조합하는 중에도 커서가 안 밀리나요?”</b> 말로 답하는 대신 <a href="hangul-play.html">직접 쳐 보는 시험장</a>을 만들었습니다.
+  Chromium과 WebKit의 자동 시험은 모두 통과했습니다. 그런데 iOS에서는 어떤지 물으니 답할 수 없었습니다. 빌드만 했고, 자판을 눌러 본 적은 없었습니다.</p>
+
+<h2>흉내 낸 이벤트와 진짜 자판</h2>
+<p>그때까지의 iOS 시험은 “iOS는 이런 이벤트를 보낸다”고 아는 것을 코드로 옮겨 재생한 것이었습니다. 아는 것만 시험한 셈입니다.
+  그래서 iOS 시뮬레이터를 켜고 화면의 한글 자판을 스크립트로 하나씩 눌렀습니다. 이러면 이벤트를 만드는 쪽은 우리가 아니라 iOS입니다.</p>
+
+<h2>웹: 글자는 맞는데 세 가지가 틀렸다</h2>
+<p>Safari에서 <code>값이하나</code>를 치니 프로그램은 <code>값이하나</code>를 받았습니다. 받침도 제자리에 있었습니다. 하지만 화면을 보니 문제가 있었습니다.</p>
+<img src="https://raw.githubusercontent.com/midagedev/yeoul/media/ios-web.webp" alt="왼쪽은 고치기 전. 여울의 커서와 떨어진 곳에 파란 커서가 하나 더 있고 하와 나가 기록에 없다. 오른쪽은 고친 뒤" loading="lazy" width="1200" height="369">
+<ul>
+  <li><b>커서가 둘입니다.</b> iOS는 투명한 입력 칸에도 파란 커서를 그립니다. 칠수록 여울의 커서에서 멀어졌습니다.</li>
+  <li><b><code>한</code> 다음에 ㅏ를 치면 조합 표시가 사라집니다.</b> iOS는 <code>한</code>을 지우고 <code>하나</code> 두 글자를 한꺼번에 넣습니다. 여울은 한 글자씩 오는 줄만 알았습니다.</li>
+  <li><b>지우기가 글자를 통째로 지웁니다.</b> <code>한</code>에서 지우기를 누르면 <code>하</code>가 남아야 하는데, 여울이 키를 가로채 다 지웠습니다.</li>
+</ul>
+<p>세 번째는 하마터면 놓칠 뻔했습니다. 처음 결과에는 <code>한</code>이 그대로 찍혀서 키가 안 눌린 줄 알았습니다. 지움 문자(DEL)는 출력해도 보이지 않기 때문이었습니다. 이제 시험 도구는 이 문자를 <code>\x7f</code>로 적습니다.</p>
+
+<h2>Flutter: 쓸 수 없는 상태였다</h2>
+<p>Flutter 화면도 같은 방법으로 눌렀습니다. 문서에는 “iOS는 빌드도 안 해 봤다”고 적혀 있었습니다. 해 보니 <code>flutter build ios --simulator</code>부터 멈췄고, 빌드를 넘기자 <code>값</code>이 <code>ㅂㅅ</code>으로 들어갔습니다.</p>
+<img src="https://raw.githubusercontent.com/midagedev/yeoul/media/ios-flutter.webp" alt="왼쪽은 고치기 전. 값 대신 ㅂㅅ이 두 번 찍히고 빈 줄이 섞인다. 오른쪽은 고친 뒤. 값, 하나, 하, ㄱ다, 한 글, 안녕하세요가 한 줄씩 있다" loading="lazy" width="1200" height="479">
+<p>iOS가 Flutter에 알려 주는 것을 모두 적어 보니 이유가 나왔습니다. <code>ㄱ</code>을 <code>가</code>로 바꿀 때 iOS는 <b>앞 글자까지 지웠다가</b> 둘을 다시 넣습니다.
+  여울은 그 중간에 “칸이 비었다”고 보고 입력 칸을 초기화했고, 그때마다 조합이 끊겼습니다. Enter는 동작으로 한 번, 글자로 또 한 번 와서 줄도 두 번 들어갔습니다.</p>
+<p>지금은 줄어든 값을 바로 믿지 않고 40밀리초를 기다립니다. 마지막 글자는 다음 키가 올 때까지 보내지 않습니다. 고친 코드는 저장소에 있고, pub.dev의 0.1.1에는 아직 없습니다.</p>
+
+<h2>고친 다음에 한 일</h2>
+<ol>
+  <li>iOS가 보낸 이벤트를 그대로 자동 시험에 넣었습니다. 바뀔 때마다 시험합니다.</li>
+  <li>지우기는 고치기 전 빌드로도 같은 시험을 돌려, 그때는 실패하는 것을 확인했습니다.</li>
+  <li>자판을 누르는 도구를 저장소에 넣었습니다. iOS 26.2와 18.6에서 모두 통과했습니다.</li>
+  <li>게시된 시험장을 다시 열어 같은 키를 눌렀습니다. 위 그림의 오른쪽이 그 화면입니다.</li>
+</ol>
+<pre>node web/tools/ios/run.mjs 26.2        # Safari
+bash flutter/tools/ios/run.sh 26.2     # Flutter</pre>
+
+<h2>플랫폼마다 확인한 것</h2>
+<table>
+  <tr><th>플랫폼</th><th>방법</th><th>결과</th></tr>
+  <tr><td>웹, iOS Safari 26.2, 18.6</td><td>시뮬레이터에서 애플 한글 자판을 누름</td><td>7가지 모두 통과</td></tr>
+  <tr><td>웹, Linux의 Chromium, WebKit</td><td>실제 ibus-hangul과 mozc</td><td>하나만 다름: WebKit에서 조합 중에 클릭하면 글자가 두 번 들어감. 일반 입력 칸도 같음</td></tr>
+  <tr><td>웹, Chromium, Firefox, WebKit</td><td>자동 시험, 기록해 둔 이벤트</td><td>통과</td></tr>
+  <tr><td>Flutter, iOS 26.2, 18.6</td><td>시뮬레이터에서 애플 한글 자판을 누름</td><td>고친 뒤 통과</td></tr>
+  <tr><td>Swift, macOS</td><td>자동 시험</td><td>통과</td></tr>
+  <tr><td>Swift, iOS 26.2</td><td>시뮬레이터에서 엔진 시험</td><td>통과. iOS용 화면은 아직 없음</td></tr>
+  <tr><td>Android 14</td><td>에뮬레이터에서 자동 시험</td><td>통과. 한글 자판을 눌러 보지는 않음</td></tr>
+  <tr><td>Go: Linux, Windows, macOS</td><td>자동 시험</td><td>통과</td></tr>
+</table>
+
+<h2>아직 모르는 것</h2>
+<p>시뮬레이터는 아이폰이 아닙니다. 실제 기기에서 같은 점검을 하지는 못했습니다. Windows의 입력기, Firefox에서 쓰는 실제 입력기, Android의 한글 자판도 아직입니다.
+  Flutter에서 스페이스를 두 번 누르면 iOS가 마침표로 바꾸는 것도 막지 못했습니다. 다르게 움직이는 것을 보면 <a href="https://github.com/midagedev/yeoul/issues">이슈</a>로 알려 주세요.</p>
+<p>이번에 배운 것은 단순합니다. <b>“시험했다”와 “눌러 봤다”는 다릅니다.</b> 그래서 표에 결과와 함께 방법도 적었습니다. 영문 기록은 <a href="https://github.com/midagedev/yeoul/blob/main/docs/checks.md">docs/checks.md</a>에 있습니다.</p>

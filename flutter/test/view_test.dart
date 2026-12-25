@@ -179,6 +179,52 @@ void main() {
     expect(take(), '가!');
   });
 
+  // What Flutter tells on iOS 26.2 when the keys of its Korean keyboard are pressed: see tools/ios.
+  testWidgets('Korean on iOS, as recorded', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await show(tester);
+      Future<void> field(String values) async {
+        for (final text in values.split('|')) {
+          tester.testTextInput.updateEditingValue(
+            TextEditingValue(
+              text: text,
+              selection: TextSelection.collapsed(offset: text.length),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 2));
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      // Each syllable is sent once, when it is done.
+      for (final key in ['  ㄱ', ' |  |  가', ' |  |  갑', ' |  |  값']) {
+        await field(key);
+        expect(take(), '');
+      }
+      await tester.testTextInput.receiveAction(TextInputAction.newline);
+      await field('  값\n');
+      expect(take(), '값\r');
+      await field('  ㅎ| |  |  하| |  |  한| |  |  하나');
+      expect(take(), '하');
+      // Backspace gives the syllable before it its consonant back.
+      await field('  |  가| |  |  간');
+      expect(take(), '\x7f');
+      await field(' |  |  가| |  |  ㄱ');
+      expect(take(), '');
+      await field('  ㄱㄷ|  |  ㄱ|  ㄱ다|  ㄱ다\n');
+      expect(take(), 'ㄱ다\r');
+      await field('  ㅇ| |  |  아| |  |  안|  안ㄴ|  |  안|  안녀|  |  안|  안녕|  안녕ㅎ|  안|  안녕|  안녕하');
+      expect(take(), '안녕');
+      // One that leaves nothing in its place, with nothing in the field after it.
+      await field('  안녕');
+      await field('  안');
+      expect(take(), '\x7f\x7f');
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   testWidgets('keys', (tester) async {
     await show(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
