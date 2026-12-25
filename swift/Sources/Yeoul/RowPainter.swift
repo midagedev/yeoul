@@ -5,6 +5,7 @@ import CYeoul
 
 /// Draws rows. A cell is where the grid says it is, whatever the advance of the font that has the character.
 final class RowPainter {
+    static let placeholder: UInt32 = 0x10eeee
     let cell: CGSize
     private let ascent, scale: CGFloat
     /// Pixels of a light line.
@@ -107,14 +108,15 @@ final class RowPainter {
         places.removeAll(keepingCapacity: true)
     }
 
-    /// Draws a row at `y`, from the top, in a flipped context.
-    func draw(_ row: yeoul_row_t, of terminal: OpaquePointer, y: CGFloat, selected: Range<Int>, block cursor: Int?, in context: CGContext) {
+    /// Draws a row at `y`, from the top, in a flipped context. `pictures` draws those behind the text, and then those before it.
+    func draw(_ row: yeoul_row_t, of terminal: OpaquePointer, y: CGFloat, selected: Range<Int>, block cursor: Int?, in context: CGContext, pictures: (_ behind: Bool) -> Void) {
         let (cells, runs) = (UnsafeBufferPointer(start: row.cells, count: row.cell_count), UnsafeBufferPointer(start: row.runs, count: row.run_count))
         let (foreground, background) = (palette[256], palette[257])
         context.saveGState()
         context.translateBy(x: 0, y: y)
         context.setFillColor(color(background))
         context.fill(CGRect(x: 0, y: 0, width: CGFloat(cells.count) * cell.width, height: cell.height))
+        pictures(true)
 
         func colors(of run: yeoul_run) -> (UInt32, UInt32) {
             var front = run.foreground
@@ -156,14 +158,18 @@ final class RowPainter {
                 for col in start..<end {
                     let value = cells[col]
                     let character = value & YEOUL_CHARACTER
+                    // Kitty's: the engine has a part of a picture for such a cell.
+                    if character == RowPainter.placeholder && value & YEOUL_CLUSTER == 0 { continue }
                     if value & YEOUL_CONTINUATION != 0 || (character == 0x20 && value & YEOUL_CLUSTER == 0) { continue }
                     let rgb = under.contains(col) ? background : ink
                     let x = CGFloat(col) * cell.width
                     if value & YEOUL_CLUSTER != 0 {
                         flush(context)
                         let at = Int(character)
-                        let text = UnsafeBufferPointer(start: row.clusters + at + 1, count: Int(row.clusters[at]))
-                        line(String(decoding: text, as: UTF8.self), style, rgb, x, in: context)
+                        let bytes = UnsafeBufferPointer(start: row.clusters + at + 1, count: Int(row.clusters[at]))
+                        let text = String(decoding: bytes, as: UTF8.self)
+                        if text.unicodeScalars.first?.value == RowPainter.placeholder { continue }
+                        line(text, style, rgb, x, in: context)
                     } else if character >= 0x2500, box(character, of: terminal, rgb, x, in: context) {
                         continue
                     } else if let glyph = glyph(character, style) {
@@ -184,6 +190,10 @@ final class RowPainter {
             decorate(run, start, end, colors(of: run).0, in: context)
             start = end
         }
+        context.restoreGState()
+        context.saveGState()
+        context.translateBy(x: 0, y: y)
+        pictures(false)
         context.restoreGState()
     }
 

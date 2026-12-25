@@ -32,6 +32,7 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
     public var optionIsMeta = false
 
     private var painter: RowPainter
+    private let pictures = Pictures()
     private var frameInfo: Terminal.Info
     private var process: LocalProcess?
 
@@ -101,6 +102,8 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
 
     private func remake() {
         painter = RowPainter(font: font, scale: window?.backingScaleFactor ?? 2, lineHeight: lineHeight, theme: theme)
+        let scale = window?.backingScaleFactor ?? 2
+        yeoul_set_pictures(terminal.handle, Pictures.limit, UInt32((cellSize.width * scale).rounded()), UInt32((cellSize.height * scale).rounded()))
         fit()
         needsDisplay = true
         schedule()
@@ -167,6 +170,7 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
         }
         var row = yeoul_row_t()
         for at in 0..<info.rows where yeoul_row(terminal.handle, UInt32(at), &row) != 0 && row.changed != 0 { invalidate(at) }
+        pictures.look(terminal.handle, rows: info.rows).forEach(invalidate)
         if before.cursor != info.cursor || before.cursorVisible != info.cursorVisible || before.cursorShape != info.cursorShape {
             invalidate(before.cursor.row)
             invalidate(info.cursor.row)
@@ -200,7 +204,9 @@ public final class TerminalView: NSView, @preconcurrency NSTextInputClient, NSUs
             let here = frameInfo.cursorVisible && frameInfo.cursor.row == at && marked.isEmpty
             context.saveGState()
             context.clip(to: area)
-            painter.draw(row, of: terminal.handle, y: area.minY, selected: selected(in: at), block: here && focused && shape == .block ? frameInfo.cursor.col : nil, in: context)
+            painter.draw(row, of: terminal.handle, y: area.minY, selected: selected(in: at), block: here && focused && shape == .block ? frameInfo.cursor.col : nil, in: context) { behind in
+                pictures.draw(on: at, behind: behind, cell: painter.cell, in: context)
+            }
             context.restoreGState()
             if here && !(focused && shape == .block) { cursor(shape, focused, area, in: context) }
             if !marked.isEmpty && frameInfo.cursor.row == at { painter.draft(marked, col: frameInfo.cursor.col, y: area.minY, in: context) }

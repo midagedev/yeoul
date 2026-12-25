@@ -99,6 +99,48 @@ final class ViewTests: XCTestCase {
         XCTAssertEqual(part.tiffRepresentation, picture(view).tiffRepresentation)
     }
 
+    func testPictures() {
+        let view = make()
+        // Two pixels, blue and green, over 2 columns and 2 rows, and a cell of text beside them.
+        view.write("\u{1b}[?25l\u{1b}[2;2H\u{1b}_Ga=T,f=24,s=2,v=1,c=2,r=2,C=1;AAD/AP8A\u{1b}\\\u{1b}[2;5H█")
+        var drawn = picture(view)
+        let cell = Int(view.cellSize.width * 2) * Int(view.cellSize.height * 2)
+        for (cols, rgb) in [(1..<3, UInt32(0x0000ff)), (1..<3, 0x00ff00)] { XCTAssertGreaterThan(count(drawn, view, rows: 1..<3, cols: cols, rgb), cell / 2) }
+        XCTAssertEqual(count(drawn, view, rows: 0..<1, cols: 0..<10, 0x0000ff) + count(drawn, view, rows: 3..<5, cols: 0..<10, 0x0000ff), 0)
+        XCTAssertGreaterThan(count(drawn, view, rows: 1..<2, cols: 4..<5, view.theme.foreground), cell / 2)
+        // It is gone again, though no text changed.
+        view.write("\u{1b}_Ga=d\u{1b}\\")
+        drawn = picture(view)
+        XCTAssertEqual(count(drawn, view, rows: 0..<5, cols: 0..<10, 0x0000ff), 0)
+        // Behind text, and with characters as places, which nobody should see where the picture is transparent.
+        view.write("\u{1b}[H\u{1b}[2J\u{1b}_Ga=T,z=-1,f=24,s=1,v=1,c=2,r=1,C=1;AAD/\u{1b}\\█")
+        drawn = picture(view)
+        XCTAssertGreaterThan(count(drawn, view, rows: 0..<1, cols: 0..<1, view.theme.foreground), cell * 9 / 10)
+        XCTAssertGreaterThan(count(drawn, view, rows: 0..<1, cols: 1..<2, 0x0000ff), cell * 9 / 10)
+        view.write("\u{1b}c\u{1b}[?25l\u{1b}_Ga=T,U=1,q=2,i=1,f=32,s=1,v=1,c=2,r=1;AAAAAA==\u{1b}\\\u{1b}[31m\u{10eeee}\u{305}\u{305}\u{10eeee}\u{1b}[m")
+        XCTAssertEqual(count(picture(view), view, rows: 0..<1, cols: 0..<4, view.theme.background), 4 * cell)
+    }
+
+    func testAPictureFile() {
+        let view = make()
+        let context = CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        // Its upper half is red, its lower half green.
+        context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 10, width: 40, height: 10))
+        context.setFillColor(CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 40, height: 10))
+        let png = NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
+        view.write("\u{1b}[?25l\u{1b}_Ga=T,f=100,c=4,r=2;\(png.base64EncodedString())\u{1b}\\")
+        let drawn = picture(view)
+        let cell = Int(view.cellSize.width * 2) * Int(view.cellSize.height * 2)
+        XCTAssertGreaterThan(count(drawn, view, rows: 0..<1, cols: 0..<4, 0xff0000), cell * 7 / 2)
+        XCTAssertGreaterThan(count(drawn, view, rows: 1..<2, cols: 0..<4, 0x00ff00), cell * 7 / 2)
+        // A program that asks is told that pictures work.
+        sent = ""
+        view.write("\u{1b}_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\u{1b}\\")
+        XCTAssertEqual(sent, "\u{1b}_Gi=31;OK\u{1b}\\")
+    }
+
     func testKoreanIsSentOnce() {
         let view = make()
         // As the input methods of a Mac do: a syllable is marked while it grows, and inserted when the next one starts.
