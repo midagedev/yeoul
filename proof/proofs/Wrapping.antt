@@ -7,8 +7,9 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_copies
 from Rattle.yeoul.crate.proofs.Halves use halves_first
 from Rattle.yeoul.crate.proofs.Kept use join_all, join_none
+from Rattle.yeoul.crate.proofs.Placed use at_none, over_next, over_nothing, over_row
 from Rattle.yeoul.crate.proofs.Orders use ordered_first, ordered_led', ordered_nil, ordered_wider
-from Rattle.yeoul.specs use Clear, Tight, GetsRow, GetsRows, GoOn, IsFilled, Ordered, Wraps, between, own_chars, own_styles, padded, plain
+from Rattle.yeoul.specs use Clear, Tight, GetsRow, GetsRows, GoOn, IsFilled, Ordered, Wraps, between, cell_marks, marks_at, marks_over, own_chars, own_marks, own_styles, padded, plain
 from Rattle.yeoul.types use cell-Style as Style, reflow-Rows as Rows, row-Line as Line
 from native.List use drop, drop_of_length-le, length, length-take, replicate, take_left, lengths, take, take-append-drop, take-take, take_of_length-le
 from native.Bool use ltb
@@ -42,6 +43,12 @@ more_styles [] line = join_none (take line.used line.styles)
 more_styles (it ∷ lines) line = ap (λ rest. take it.used it.styles ++ rest) (more_styles lines line)
     ∙ sym (join_all (take it.used it.styles) (own_styles lines) (take line.used line.styles))
 
+pub more_marks : (lines : List Line) (line : Line) → own_marks (lines ++ (line ∷ [])) ≡ own_marks lines ++ take line.used (cell_marks line)
+unfolding own_marks
+more_marks [] line = join_none (take line.used (cell_marks line))
+more_marks (it ∷ lines) line = ap (λ rest. take it.used (cell_marks it) ++ rest) (more_marks lines line)
+    ∙ sym (join_all (take it.used (cell_marks it)) (own_marks lines) (take line.used (cell_marks line)))
+
 pub up_to : {A : Type 0} (list : List A) (start end : ℕ) → start ≤ end → take start list ++ between list start end ≡ take end list
 up_to list start end less =
     let first : take start list ≡ take start (take end list) = grind (lengths, take-take, less) in
@@ -67,9 +74,13 @@ no_styles : own_styles [] ≡ []
 unfolding own_styles
 no_styles = refl
 
+no_marks : own_marks [] ≡ []
+unfolding own_marks
+no_marks = refl
+
 pub reflow-wrap-loop-end-init : needs.reflow-wrap-loop-end-init-goal
 reflow-wrap-loop-end-init known =
-    (grind (auto) , grind (auto) , grind (auto) , grind (auto, halves_first) , grind (auto) , grind (auto) , grind (auto) , ([] , no_rows _ _ , none_on _ , no_chars , no_styles))
+    (grind (auto) , grind (auto) , grind (auto) , grind (auto, halves_first) , grind (auto) , grind (auto) , grind (auto) , ([] , no_rows _ _ , none_on _ , no_chars , no_styles , no_marks ∙ sym (over_nothing 0 _)) , λ col less. grind (auto))
 
 -- The cells that are a row's own, and that it only fills the rest.
 abbrev Own : (cols : ℕ) (chars : List ℕ) (styles : List Style) → Line → Type 0
@@ -123,11 +134,21 @@ reflow-wrap-loop-end-preserved known =
         transport (λ i. Ordered end limit (sym is i)) (ordered_led' end limit it (drop 1 marks) way.if-col-end.is last rest)
       | inr (inr way) ↦ ordered_wider least end limit limit marks (omega (after, way.if-start-end.is)) omega more
       ] in
+    let marks : take row.used (cell_marks row) ≡ marks_over start (end - start) line.marks =
+      let count : row.used ≡ end - start = grind (auto, lengths, own) in
+      ap (λ n. take n (cell_marks row)) count ∙ over_row start (end - start) row.cols known.loop-marks.row-marks known.loop-marks.marks.now line.marks
+        (grind (auto, lengths, own)) known.loop-marks.invariant.9 (λ at low. at_none (start + at) end (length line.chars) known.loop-marks.marks.now next (inl (omega low))) in
+    let left : (col : ℕ) → end ≤ col → marks_at col known.loop-marks.marks.now ≡ marks_at col line.marks = λ col far.
+      let (bound , _ , are , _ , _ , _ , high) = known.loop-marks.invariant.8 in
+      let sum : start + (col - start) ≡ col = omega (less, far) in
+      let none = at_none (col - start) 0 bound known.loop-marks.row-marks are (inr (omega (high, less, far))) in
+      sym (λ i. none i ++ marks_at (sum i) known.loop-marks.marks.now) ∙ known.loop-marks.invariant.9 (col - start) ∙ ap (λ n. marks_at n line.marks) sum in
     (grind (auto) , grind (auto) , grind (auto) , grind (auto) , grind (auto) , grind (auto) , next , (before.7.0 ++ (row ∷ []) ,
       one_more known.args.rows before.7.0 row known.args.out.old known.loop-end.out known.borrow-add.new before.7.1 known.add.ensures.row ,
       on_and_on cols before.7.0 row before.7.2 own.0 on full ,
       more_chars before.7.0 row ∙ grind (before.7.3, own.1, up_to line.chars start end less) ,
-      more_styles before.7.0 row ∙ grind (before.7.4, own.2, up_to line.styles start end less)))
+      more_styles before.7.0 row ∙ grind (before.7.4, own.2, up_to line.styles start end less) ,
+      more_marks before.7.0 row ∙ (λ i. before.7.5 i ++ marks i) ∙ over_next start end line.marks less) , left)
 
 pub reflow-wrap-returns-then-end-len-clause-cells : needs.reflow-wrap-returns-then-end-len-clause-cells-goal
 reflow-wrap-returns-then-end-len-clause-cells known =
@@ -145,12 +166,30 @@ reflow-wrap-returns-then-end-len-clause-cells known =
           way.blank-row.ensures.value.0 way.blank-row.ensures.value.2)
       ] in
     let less : start ≤ end = grind (auto) in
+    let next : Ordered end (length line.chars) known.loop-marks.marks.now =
+      let (_ , least , _ , more , after , _ , _) = known.loop-marks.invariant.8 in
+      let marks = known.loop-marks.marks.now in
+      let limit = length line.chars in
+      elim known.not-then-len-ge1.branch [
+      | inl way ↦ ordered_nil end limit marks (grind (auto, lengths, way))
+      | inr (inl way) ↦
+        let it = way.element-marks.value in
+        let is : marks ≡ it ∷ drop 1 marks = way.element-marks.starts in
+        let (_ , last , rest) = ordered_first least limit it (drop 1 marks) (transport (λ i. Ordered least limit (is i)) more) in
+        transport (λ i. Ordered end limit (sym is i)) (ordered_led' end limit it (drop 1 marks) way.if-col-end.is last rest)
+      | inr (inr way) ↦ ordered_wider least end limit limit marks (omega (after, way.if-start-end.is)) omega more
+      ] in
+    let marks : take row.used (cell_marks row) ≡ marks_over start (end - start) line.marks =
+      let count : row.used ≡ end - start = grind (auto, lengths, own) in
+      ap (λ n. take n (cell_marks row)) count ∙ over_row start (end - start) row.cols known.loop-marks.row-marks known.loop-marks.marks.now line.marks
+        (grind (auto, lengths, own)) known.loop-marks.invariant.9 (λ at low. at_none (start + at) end (length line.chars) known.loop-marks.marks.now next (inl (omega low))) in
     let all : take end line.chars ≡ line.chars = take_of_length-le line.chars (grind (auto)) in
     let all' : take end line.styles ≡ line.styles = take_of_length-le line.styles (grind (auto)) in
     (before.7.0 , row , rw (known.end-out) (one_more known.args.rows before.7.0 row known.args.out.old known.loop-end.out known.borrow-add.new before.7.1 known.add.ensures.row) ,
       before.7.2 , own.0 , grind (auto) , grind (auto) ,
       more_chars before.7.0 row ∙ grind (before.7.3, own.1, up_to line.chars start end less, all) ,
-      more_styles before.7.0 row ∙ grind (before.7.4, own.2, up_to line.styles start end less, all'))
+      more_styles before.7.0 row ∙ grind (before.7.4, own.2, up_to line.styles start end less, all') ,
+      more_marks before.7.0 row ∙ (λ i. before.7.5 i ++ marks i) ∙ over_next start end line.marks less ∙ ap (λ n. marks_over 0 n line.marks) (grind (auto)))
 
 pub row-impl-Line-from_cells-returns-clause-cells : needs.row-impl-Line-from_cells-returns-clause-cells-goal
 row-impl-Line-from_cells-returns-clause-cells known = grind (auto, lengths, equal_copies, take_of_length-le)

@@ -537,6 +537,24 @@ unfoldable pub own_styles : List Line → List Style
 own_styles [] = []
 own_styles (line ∷ rest) = take line.used line.styles ++ own_styles rest
 
+-- The marks on one column, in the order that they have.
+unfoldable pub marks_at : (col : ℕ) → List (ℕ × ℕ) → List ℕ
+marks_at col [] = []
+marks_at col ((at , mark) ∷ rest) = cond (eqb at col) (mark ∷ marks_at col rest) (marks_at col rest)
+
+-- For each of `count` columns from `start` on, the marks on it.
+unfoldable pub marks_over : (start count : ℕ) → List (ℕ × ℕ) → List (List ℕ)
+marks_over start zero list = []
+marks_over start (suc count) list = marks_at start list ∷ marks_over (suc start) count list
+
+-- For each cell of a row, the marks behind its character.
+abbrev pub cell_marks : Line → List (List ℕ)
+cell_marks line = marks_over 0 line.cols line.marks
+
+unfoldable pub own_marks : List Line → List (List ℕ)
+own_marks [] = []
+own_marks (line ∷ rest) = take line.used (cell_marks line) ++ own_marks rest
+
 -- Cells in the default style.
 abbrev pub plain : (count : ℕ) → List Style
 plain count = replicate count (record { colors = 0; rest = 0; })
@@ -572,12 +590,13 @@ unfoldable pub GetsRows : (rows : ℕ) → List Line → (before after : Rows) �
 GetsRows most [] before after = after ≡ before
 GetsRows most (line ∷ rest) before after = (between : Rows) × GetsRow most line before between × GetsRows most rest between after
 
--- What wrapping a line adds: rows that have between them its cells, each once and in order.
-abbrev pub Wraps : (chars : List ℕ) (styles : List Style) (rows : ℕ) (before after : Rows) → Type 0
-Wraps chars styles most before after = (lines : List Line) × (last : Line)
+-- What wrapping a line adds: rows that have between them its cells, each once and in order, with the marks behind them.
+abbrev pub Wraps : (chars : List ℕ) (styles : List Style) (marks : List (List ℕ)) (rows : ℕ) (before after : Rows) → Type 0
+Wraps chars styles marks most before after = (lines : List Line) × (last : Line)
     × GetsRows most (lines ++ (last ∷ [])) before after × GoOn before.cols lines
     × IsFilled before.cols last × (last.wrapped ≡ false) × (last.pushed_wide ≡ false)
     × (own_chars (lines ++ (last ∷ [])) ≡ chars) × (own_styles (lines ++ (last ∷ [])) ≡ styles)
+    × (own_marks (lines ++ (last ∷ [])) ≡ marks)
 
 -- text that goes into a row
 
@@ -697,12 +716,14 @@ new_rows of (line ∷ rest) = (take line.used (of line) , line.wrapped) ∷ new_
 abbrev pub NoRows : Rows → Type 0
 NoRows it = (kept it.history ≡ []) × (it.screen ≡ [])
 
--- All rows went, and those that came are of the same lines, with the same cells between them, each once and in order.
+-- All rows went, and those that came are of the same lines, with the same cells between them, each once and in order, and with the same
+-- marks behind each.
 unfoldable pub Rewraps : (rows : ℕ) (before after : Rows) → Type 0
 Rewraps rows before after = (taken : List (Line × ℕ)) × (made : List Line) × (start end : Rows)
     × Gives taken before end × NoRows end × NoRows start × (start.cols ≡ after.cols) × GetsRows rows made start after
     × (lines_of false [] (new_rows (λ it. it.chars) made) ≡ lines_of false [] (old_rows (λ it. it.chars) taken))
     × (lines_of false [] (new_rows (λ it. it.styles) made) ≡ lines_of false [] (old_rows (λ it. it.styles) taken))
+    × (lines_of false [] (new_rows cell_marks made) ≡ lines_of false [] (old_rows cell_marks taken))
 
 -- The rows that were made have the lines of those that went, but for the last one if it goes on, of which there is `begun`.
 unfoldable pub UpTo : {A : Type 0} → (Line → List A) → (goes_on : Bool) (begun : List A) → List (Line × ℕ) → List Line → Type 0
@@ -710,10 +731,12 @@ UpTo {A} of goes_on begun taken made = (done : List (List A))
     × ((rest : List (List A × Bool)) → lines_of false [] (old_rows of taken ++ rest) ≡ done ++ lines_of goes_on begun rest)
     × ((rest : List (List A × Bool)) → lines_of false [] (new_rows of made ++ rest) ≡ done ++ lines_of false [] rest)
 
-unfoldable pub Rewrapping : (rows : ℕ) (before left after : Rows) (goes_on : Bool) (chars : List ℕ) (styles : List Style) → Type 0
-Rewrapping rows before left after goes_on chars styles = (taken : List (Line × ℕ)) × (made : List Line) × (start : Rows)
+unfoldable pub Rewrapping : (rows : ℕ) (before left after : Rows) (goes_on : Bool) (chars : List ℕ) (styles : List Style)
+    (marks : List (List ℕ)) → Type 0
+Rewrapping rows before left after goes_on chars styles marks = (taken : List (Line × ℕ)) × (made : List Line) × (start : Rows)
     × Gives taken before left × NoRows start × (start.cols ≡ after.cols) × GetsRows rows made start after
     × UpTo (λ it. it.chars) goes_on chars taken made × UpTo (λ it. it.styles) goes_on styles taken made
+    × UpTo cell_marks goes_on marks taken made
 
 -- the marks of a row
 
@@ -741,13 +764,3 @@ right_by start end count ((at , mark) ∷ rest) = (cond (leb start at && ltb at 
 unfoldable pub left_by : (start end count : ℕ) → List (ℕ × ℕ) → List (ℕ × ℕ)
 left_by start end count [] = []
 left_by start end count ((at , mark) ∷ rest) = (cond (leb start at && ltb at end) (at - count) at , mark) ∷ left_by start end count rest
-
--- The marks on one column, in the order that they have.
-unfoldable pub marks_at : (col : ℕ) → List (ℕ × ℕ) → List ℕ
-marks_at col [] = []
-marks_at col ((at , mark) ∷ rest) = cond (eqb at col) (mark ∷ marks_at col rest) (marks_at col rest)
-
--- For each of `count` columns from `start` on, the marks on it.
-unfoldable pub marks_over : (start count : ℕ) → List (ℕ × ℕ) → List (List ℕ)
-marks_over start zero list = []
-marks_over start (suc count) list = marks_at start list ∷ marks_over (suc start) count list

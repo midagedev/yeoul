@@ -52,7 +52,10 @@ over_nothing start list = refl
 
 pub over_split : (start a b : ℕ) (list : List (ℕ × ℕ)) → marks_over start (a + b) list ≡ marks_over start a list ++ marks_over (start + a) b list
 unfolding marks_over
-over_split start zero b list = ap (λ n. marks_over n b list) omega
+over_split start zero b list =
+    let none : 0 + b ≡ b = omega in
+    let same : start ≡ start + 0 = omega in
+    λ i. marks_over (same i) (none i) list
 over_split start (suc a) b list =
     let sum : suc start + a ≡ start + suc a = omega in
     let count : suc a + b ≡ suc (a + b) = omega in
@@ -73,3 +76,26 @@ over_same a b (suc count) one other same =
     let rest : (at : ℕ) → at < count → marks_at (suc a + at) one ≡ marks_at (suc b + at) other =
       λ at less. ap (λ n. marks_at n one) omega ∙ same (suc at) (omega less) ∙ ap (λ n. marks_at n other) omega in
     λ i. first i ∷ over_same (suc a) (suc b) count one other rest i
+
+pub at_nothing : (col : ℕ) → marks_at col [] ≡ []
+unfolding marks_at
+at_nothing col = refl
+
+pub eqb_same : (a b c d : ℕ) → (a ≡ b → c ≡ d) → (c ≡ d → a ≡ b) → eqb a b ≡ eqb c d
+eqb_same a b c d one other = grind (one, other)
+
+-- A line's marks are those of a row and then the others, as far as each of its columns goes.
+pub over_row : (start count cols : ℕ) (row left line : List (ℕ × ℕ)) → count ≤ cols
+    → ((at : ℕ) → marks_at at row ++ marks_at (start + at) left ≡ marks_at (start + at) line)
+    → ((at : ℕ) → at < count → marks_at (start + at) left ≡ [])
+    → take count (marks_over 0 cols row) ≡ marks_over start count line
+over_row start count cols row left line less are none =
+    over_take 0 count cols row less ∙ over_same 0 start count row line (λ at low.
+      let first : 0 + at ≡ at = omega in
+      ap (λ n. marks_at n row) first ∙ sym (append-nil (marks_at at row)) ∙ (λ i. marks_at at row ++ sym (none at low) i) ∙ are at)
+
+pub over_next : (start end : ℕ) (line : List (ℕ × ℕ)) → start ≤ end → marks_over 0 start line ++ marks_over start (end - start) line ≡ marks_over 0 end line
+over_next start end line less =
+    let none : start ≡ 0 + start = omega in
+    let all : start + (end - start) ≡ end = omega less in
+    (λ i. marks_over 0 start line ++ marks_over (none i) (end - start) line) ∙ sym (over_split 0 start (end - start) line) ∙ ap (λ n. marks_over 0 n line) all

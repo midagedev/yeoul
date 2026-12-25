@@ -38,6 +38,10 @@ fn add(&mut self, row: &Line, len: usize)
     ensures cells {
         (self.new.chars ≡ self.old.chars ++ take len row.now.chars) × (self.new.styles ≡ self.old.styles ++ take len row.now.styles)
     }
+    ensures marks {
+        specs.marks_over 0 (length self.new.chars) self.new.marks
+            ≡ specs.marks_over 0 (length self.old.chars) self.old.marks ++ take len (specs.cell_marks row.now)
+    }
 
 fn clear(&mut self)
     ensures { (self.new.chars ≡ []) × (self.new.styles ≡ []) }
@@ -48,7 +52,7 @@ fn move_marks(starts: &[usize], len: usize, cols: usize, first: usize, offsets: 
 fn wrap(line: &Joined, out: &mut Rows, rows: usize) -> Vec<usize>
     requires { (1 ≤ rows) × (length out.old.screen ≤ rows) }
     ensures { (out.new.cols ≡ out.old.cols) × (length out.new.screen ≤ rows) }
-    ensures cells { specs.Wraps line.now.chars line.now.styles rows out.old out.new }
+    ensures cells { specs.Wraps line.now.chars line.now.styles (specs.marks_over 0 (length line.now.chars) line.now.marks) rows out.old out.new }
 
 -- That each row is further on is why wrapping ends. term.rs has at least two columns.
 fn row_end(chars: &[char], start: usize, cols: usize) -> (usize, bool)

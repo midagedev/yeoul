@@ -200,3 +200,7 @@ row@@if last >= start => {}@@if last > start => {}
 row@@if col < start || col >= end {@@if col < start || col > end {
 row@@self.marks[after - 1].0 >= col@@self.marks[after - 1].0 < col
 row@@self.marks[end - 1].0 > col@@self.marks[end - 1].0 < col
+reflow@@self.marks.push((start.saturating_add(col), mark));@@self.marks.push((start.saturating_add(col), '\u{301}'));
+reflow@@if col < len {@@if col <= len {
+reflow@@row.marks.push((col.saturating_sub(start), *mark));@@row.marks.push((col.saturating_sub(end), *mark));
+reflow@@&& *col < end@@&& *col <= end

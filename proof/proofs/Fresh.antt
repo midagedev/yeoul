@@ -11,6 +11,7 @@ from Rattle.yeoul.specs use NoRows, Printable, Readable, Tight
 from native.List use length, lengths, take, take-take
 from std.Path use transport, ◌≡◌
 from Rattle.yeoul.types use reflow-Rows as Rows
+from Rattle.yeoul.crate.proofs.Placed use over_nothing
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
 pub grid-impl-Grid-new-invariant_of-result : needs.grid-impl-Grid-new-invariant_of-result-goal
@@ -26,7 +27,7 @@ unfolding Tight
 reflow-reflow-loop-old-init known =
     let fresh : Rows = record { cols = known.args.cols; history = known.default.result; screen = known.with_capacity.result } in
     let none : NoRows fresh = (kept_empty known.default.result (grind (auto)) (grind (auto)) , known.with_capacity.ensures.value) in
-    grind (auto, lengths, reads_empty, starts known.args.rows known.args.old fresh none)
+    grind (auto, lengths, reads_empty, over_nothing 0 known.default-line.result.marks, starts known.args.rows known.args.old fresh none)
 
 pub grid-impl-Clone-for-Grid-clone-invariant_of-result : needs.grid-impl-Clone-for-Grid-clone-invariant_of-result-goal
 unfolding Tight

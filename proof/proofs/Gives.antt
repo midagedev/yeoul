@@ -3,7 +3,7 @@ mod Gives where
 
 from Prim.Native.Nat use ℕ
 from Rattle.yeoul.crate.proofs.Kept use join_all
-from Rattle.yeoul.specs use Gives, GetsRow, GetsRows, GoOn, HasText, NoRows, Opens, Rewrapping, Rewraps, TakesRow, UpTo, Wraps, lines_of, new_rows, old_rows, own_chars, own_styles
+from Rattle.yeoul.specs use Gives, GetsRow, GetsRows, GoOn, HasText, NoRows, Opens, Rewrapping, Rewraps, TakesRow, UpTo, Wraps, cell_marks, lines_of, new_rows, old_rows, own_chars, own_marks, own_styles
 from Rattle.yeoul.types use cell-Style as Style, reflow-Rows as Rows, row-Line as Line
 from native.List use take
 from std.Bool use Bool, cond, false, true
@@ -110,45 +110,55 @@ unfolding own_styles own
 own_is' [] = refl
 own_is' (it ∷ list) = ap (λ rest. take it.used it.styles ++ rest) (own_is' list)
 
-pub starts : (rows : ℕ) (before fresh : Rows) → NoRows fresh → Rewrapping rows before before fresh false [] []
+own_is'' : (list : List Line) → own cell_marks list ≡ own_marks list
+unfolding own_marks own
+own_is'' [] = refl
+own_is'' (it ∷ list) = ap (λ rest. take it.used (cell_marks it) ++ rest) (own_is'' list)
+
+pub starts : (rows : ℕ) (before fresh : Rows) → NoRows fresh → Rewrapping rows before before fresh false [] [] []
 unfolding Rewrapping Gives GetsRows
-starts rows before fresh none = ([] , [] , fresh , refl , none , refl , refl , up_to_none (λ it. it.chars) , up_to_none (λ it. it.styles))
+starts rows before fresh none = ([] , [] , fresh , refl , none , refl , refl , up_to_none (λ it. it.chars) , up_to_none (λ it. it.styles) , up_to_none cell_marks)
 
 -- One more row is read, and its line goes on.
-pub reads_row : (rows : ℕ) (before left less after : Rows) (goes_on : Bool) (chars chars' : List ℕ) (styles styles' : List Style) (taken line : Line) (len : ℕ)
+pub reads_row : (rows : ℕ) (before left less after : Rows) (goes_on : Bool) (chars chars' : List ℕ) (styles styles' : List Style) (marks marks' : List (List ℕ)) (taken line : Line) (len : ℕ)
     → TakesRow taken left less → Opens taken line → HasText len line → line.wrapped ≡ true
-    → chars' ≡ chars ++ take len line.chars → styles' ≡ styles ++ take len line.styles
-    → Rewrapping rows before left after goes_on chars styles → Rewrapping rows before less after true chars' styles'
+    → chars' ≡ chars ++ take len line.chars → styles' ≡ styles ++ take len line.styles → marks' ≡ marks ++ take len (cell_marks line)
+    → Rewrapping rows before left after goes_on chars styles marks → Rewrapping rows before less after true chars' styles' marks'
 unfolding Rewrapping
-reads_row rows before left less after goes_on chars chars' styles styles' taken line len takes opens fits on more more' (all , made , start , gives , none , cols , gets , same , same') =
+reads_row rows before left less after goes_on chars chars' styles styles' marks marks' taken line len takes opens fits on more more' more'' (all , made , start , gives , none , cols , gets , same , same' , same'') =
     (all ++ ((line , len) ∷ []) , made , start , gives_one all taken line len before left less gives takes opens fits , none , cols , gets
     , up_to_more (λ it. it.chars) chars chars' goes_on all made line len on more same
-    , up_to_more (λ it. it.styles) styles styles' goes_on all made line len on more' same')
+    , up_to_more (λ it. it.styles) styles styles' goes_on all made line len on more' same'
+    , up_to_more cell_marks marks marks' goes_on all made line len on more'' same'')
 
 -- Or the line ends with it, and is wrapped.
-pub reads_line : (rows : ℕ) (before left less after next : Rows) (goes_on : Bool) (chars chars' : List ℕ) (styles styles' : List Style) (taken line : Line) (len : ℕ)
+pub reads_line : (rows : ℕ) (before left less after next : Rows) (goes_on : Bool) (chars chars' : List ℕ) (styles styles' : List Style) (marks marks' : List (List ℕ)) (taken line : Line) (len : ℕ)
     → TakesRow taken left less → Opens taken line → HasText len line → line.wrapped ≡ false
-    → chars' ≡ chars ++ take len line.chars → styles' ≡ styles ++ take len line.styles
-    → next.cols ≡ after.cols → Wraps chars' styles' rows after next
-    → Rewrapping rows before left after goes_on chars styles → Rewrapping rows before less next false [] []
+    → chars' ≡ chars ++ take len line.chars → styles' ≡ styles ++ take len line.styles → marks' ≡ marks ++ take len (cell_marks line)
+    → next.cols ≡ after.cols → Wraps chars' styles' marks' rows after next
+    → Rewrapping rows before left after goes_on chars styles marks → Rewrapping rows before less next false [] [] []
 unfolding Rewrapping
-reads_line rows before left less after next goes_on chars chars' styles styles' taken line len takes opens fits off more more' wide
-  (lines , last , adds , on , _ , ends , _ , has , has') (all , made , start , gives , none , cols , gets , same , same') =
+reads_line rows before left less after next goes_on chars chars' styles styles' marks marks' taken line len takes opens fits off more more' more'' wide
+  (lines , last , adds , on , _ , ends , _ , has , has' , has'') (all , made , start , gives , none , cols , gets , same , same' , same'') =
     (all ++ ((line , len) ∷ []) , made ++ (lines ++ (last ∷ [])) , start , gives_one all taken line len before left less gives takes opens fits , none , cols ∙ sym wide
     , gets_join rows made (lines ++ (last ∷ [])) start after next gets adds
     , up_to_ended (λ it. it.chars) after.cols chars chars' goes_on all made lines last line len off more on ends (own_is (lines ++ (last ∷ [])) ∙ has) same
-    , up_to_ended (λ it. it.styles) after.cols styles styles' goes_on all made lines last line len off more' on ends (own_is' (lines ++ (last ∷ [])) ∙ has') same')
+    , up_to_ended (λ it. it.styles) after.cols styles styles' goes_on all made lines last line len off more' on ends (own_is' (lines ++ (last ∷ [])) ∙ has') same'
+    , up_to_ended cell_marks after.cols marks marks' goes_on all made lines last line len off more'' on ends (own_is'' (lines ++ (last ∷ [])) ∙ has'') same'')
 
-pub all_read : (rows : ℕ) (before left after : Rows) (chars : List ℕ) (styles : List Style) → NoRows left
-    → Rewrapping rows before left after false chars styles → Rewraps rows before after
+pub all_read : (rows : ℕ) (before left after : Rows) (chars : List ℕ) (styles : List Style) (marks : List (List ℕ)) → NoRows left
+    → Rewrapping rows before left after false chars styles marks → Rewraps rows before after
 unfolding Rewrapping Rewraps
-all_read rows before left after chars styles done (all , made , start , gives , none , cols , gets , same , same') =
-    (all , made , start , left , gives , done , none , cols , gets , up_to_all (λ it. it.chars) chars all made same , up_to_all (λ it. it.styles) styles all made same')
+all_read rows before left after chars styles marks done (all , made , start , gives , none , cols , gets , same , same' , same'') =
+    (all , made , start , left , gives , done , none , cols , gets , up_to_all (λ it. it.chars) chars all made same , up_to_all (λ it. it.styles) styles all made same'
+    , up_to_all cell_marks marks all made same'')
 
-pub last_read : (rows : ℕ) (before left after next : Rows) (chars : List ℕ) (styles : List Style) → NoRows left → next.cols ≡ after.cols → Wraps chars styles rows after next
-    → Rewrapping rows before left after true chars styles → Rewraps rows before next
+pub last_read : (rows : ℕ) (before left after next : Rows) (chars : List ℕ) (styles : List Style) (marks : List (List ℕ)) → NoRows left → next.cols ≡ after.cols → Wraps chars styles marks rows after next
+    → Rewrapping rows before left after true chars styles marks → Rewraps rows before next
 unfolding Rewrapping Rewraps
-last_read rows before left after next chars styles done wide (lines , last , adds , on , _ , ends , _ , has , has') (all , made , start , gives , none , cols , gets , same , same') =
+last_read rows before left after next chars styles marks done wide (lines , last , adds , on , _ , ends , _ , has , has' , has'')
+  (all , made , start , gives , none , cols , gets , same , same' , same'') =
     (all , made ++ (lines ++ (last ∷ [])) , start , left , gives , done , none , cols ∙ sym wide , gets_join rows made (lines ++ (last ∷ [])) start after next gets adds
     , up_to_last (λ it. it.chars) after.cols chars all made lines last on ends (own_is (lines ++ (last ∷ [])) ∙ has) same
-    , up_to_last (λ it. it.styles) after.cols styles all made lines last on ends (own_is' (lines ++ (last ∷ [])) ∙ has') same')
+    , up_to_last (λ it. it.styles) after.cols styles all made lines last on ends (own_is' (lines ++ (last ∷ [])) ∙ has') same'
+    , up_to_last cell_marks after.cols marks all made lines last on ends (own_is'' (lines ++ (last ∷ [])) ∙ has'') same'')

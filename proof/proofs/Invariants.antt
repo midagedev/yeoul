@@ -52,7 +52,10 @@ from Rattle.yeoul.specs use
     marks_after,
     marks_here,
     own_chars,
+    own_marks,
     own_styles,
+    marks_at,
+    marks_over,
     rows,
     since,
     spelled,
@@ -353,7 +356,9 @@ abbrev pub reflow-impl-Joined-add {𝓁} : reflow-impl-Joined-add-given {𝓁, _
 reflow-impl-Joined-add = record {
   loop-col = λ now. (now.self.old.clusters ≡ false → Stacked now.self.old.marks × Stacked now.col-iterator)
       × ((bound least : ℕ) × Ordered 0 bound now.self.old.marks × Ordered least now.row.now.used now.col-iterator
-        × (bound ≤ now.start + least + 1) × (bound ≤ now.start + now.len));
+        × (bound ≤ now.start + least + 1) × (bound ≤ now.start + now.len))
+      × ((col : ℕ) → col < now.start → marks_at col now.self.old.marks ≡ marks_at col now.args.self.old.marks)
+      × ((col : ℕ) → col < now.len → marks_at (now.start + col) now.self.old.marks ++ marks_at col now.col-iterator ≡ marks_at col now.row.now.marks);
 }
 
 abbrev pub reflow-wrap {𝓁} : reflow-wrap-given {𝓁, _}
@@ -362,7 +367,9 @@ reflow-wrap = record {
       × (length now.out.old.screen ≤ now.rows) × Clear now.start now.line.now.chars × (Tight now.out.old.history × ReadsBack now.out.old.cols now.out.old.history)
       × (now.line.now.clusters ≡ false → Stacked now.marks.now) × Ordered now.start (length now.line.now.chars) now.marks.now
       × ((lines : List Line) × GetsRows now.rows lines now.args.out.old now.out.old × GoOn now.args.out.old.cols lines
-        × (own_chars lines ≡ take now.start now.line.now.chars) × (own_styles lines ≡ take now.start now.line.now.styles));
+        × (own_chars lines ≡ take now.start now.line.now.chars) × (own_styles lines ≡ take now.start now.line.now.styles)
+        × (own_marks lines ≡ marks_over 0 now.start now.line.now.marks))
+      × ((col : ℕ) → now.start ≤ col → marks_at col now.marks.now ≡ marks_at col now.line.now.marks);
   loop-end-measure = λ now. length now.line.chars - now.start;
   loop-marks = λ now. (now.row.cols ≡ now.cols) × (now.row.used ≤ now.row.cols)
       × (now.row.spread ≡ true → (length now.row.chars ≡ now.row.cols) × (length now.row.styles ≡ now.row.cols)
@@ -371,14 +378,16 @@ reflow-wrap = record {
       × (now.start < now.end → now.row.clusters ≡ now.line.now.clusters)
       × (now.row ≡ record now.row-initial { marks = now.row.marks }) × (now.row.spread ≡ false → now.row.marks ≡ [])
       × ((bound least : ℕ) × Ordered 0 bound now.row.marks × Ordered least (length now.line.now.chars) now.marks.now × (now.start ≤ least)
-        × (bound ≤ least - now.start + 1) × (bound ≤ now.end - now.start));
+        × (bound ≤ least - now.start + 1) × (bound ≤ now.end - now.start))
+      × ((col : ℕ) → marks_at col now.row.marks ++ marks_at (now.start + col) now.marks.now ≡ marks_at (now.start + col) now.line.now.marks);
   loop-marks-measure = λ now. length now.marks;
 }
 
 abbrev pub reflow-reflow {𝓁} : reflow-reflow-given {𝓁, _}
 reflow-reflow = record {
   loop-old = λ now. (length now.moved ≡ length now.args.marks.old) × (now.new.cols ≡ now.cols) × (length now.new.screen ≤ now.rows) × (Tight now.new.history × ReadsBack now.new.cols now.new.history) × (Tight now.old.history × ReadsBack now.old.cols now.old.history)
-      × Rewrapping now.rows now.args.old now.old now.new now.goes_on now.line.chars now.line.styles × (now.goes_on ≡ false → (now.line.chars ≡ []) × (now.line.styles ≡ []));
+      × Rewrapping now.rows now.args.old now.old now.new now.goes_on now.line.chars now.line.styles
+        (marks_over 0 (length now.line.chars) now.line.marks) × (now.goes_on ≡ false → (now.line.chars ≡ []) × (now.line.styles ≡ []));
   loop-old-measure = λ now. unwrapped now.old;
   loop-mark = λ now. ⊤;
 }

@@ -4,18 +4,19 @@ mod Marks {𝓁} ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.yeoul.crate.proofs.Placed use at_append, at_moved, at_none, at_nothing, at_passed, eqb_same, over_same, over_split, over_take
 from Rattle.yeoul.crate.proofs.Orders use
     drops_one, ends_before, inside_of, keeps_one, left_done, left_next, orders, ordered_at, ordered_before, ordered_from, ordered_past, ordered_push,
     ordered_first, ordered_gap, ordered_wider, right_done, right_next, without_all, without_less, without_none
 from Rattle.yeoul.crate.proofs.Stacks use stacks
-from Rattle.yeoul.specs use NoneOn, Ordered, left_by, right_by, without
-from native.Bool use leb, ltb
+from Rattle.yeoul.specs use NoneOn, Ordered, cell_marks, left_by, marks_at, marks_over, right_by, without
+from native.Bool use eqb, leb, ltb
 from native.List use drop, drop_of_length-le, get_elem?, length, lengths, take, take_of_length-le
-from std.Bool use cond, ◌&&◌
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.Bool use cond, false, ◌&&◌
+from std.List use List, append-nil, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use some
-from std.Path use refl, sym, transport, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, transport, ◌∙◌, ◌≡◌
 use Rattle.yeoul.crate.needs {𝓁} as needs
 
 -- ---- drop_marks
@@ -198,23 +199,48 @@ reflow-impl-Joined-add-loop-col-preserved known =
     let at = known.in-Some.field-0.now.0 in
     let start = known.len-start.result in
     let used = known.args.row.now.used in
+    let mark = known.in-Some.field-0.now.1 in
+    let marks = known.loop-col.self-marks in
     let (bound , least , are , more , low , high) = known.loop-col.invariant.1 in
+    let before = known.loop-col.invariant.2 in
+    let behind = known.loop-col.invariant.3 in
     let is : known.loop-col.col-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new = grind (auto) in
     let (first , last , rest) = ordered_first least used known.in-Some.field-0.now known.borrow-next.new (transport (λ i. Ordered least used (is i)) more) in
     elim known.if-col-len.branch [
     | inl way ↦
       let to = way.saturating_add.result in
+      let new : way.borrow-push.new ≡ marks ++ ((to , mark) ∷ []) = way.push.ensures.value in
+      let pushed = way.self-marks-is in
       let sum : to ≡ start + at = grind (auto, way, lengths) in
       let push = ordered_push bound to (to + 1) known.in-Some.field-0.now.1 known.loop-col.self-marks (omega (low, first, sum)) omega are in
-      (grind (auto, lengths, stacks, way) , (to + 1 , at , grind (auto, way, push) , rest , omega sum , grind (way, sum)))
-    | inr way ↦ (grind (auto, lengths, stacks, way) , (bound , at , grind (auto, way, are) , rest , omega (low, first) , high))
+      (grind (auto, lengths, stacks, way) , (to + 1 , at , grind (auto, way, push) , rest , omega sum , grind (way, sum))
+        , (λ col less.
+            let other : eqb to col ≡ false = grind (sum, less) in
+            let none : marks_at col ((to , mark) ∷ []) ≡ [] = at_passed col to mark [] other ∙ at_nothing col in
+            grind (at_append col marks ((to , mark) ∷ []), none, before col less, append-nil (marks_at col marks), new, pushed, way))
+        , λ col less.
+            let same : eqb to (start + col) ≡ eqb at col = eqb_same to (start + col) at col (grind (sum)) (grind (sum)) in
+            let moved = at_moved (start + col) col at to mark marks known.borrow-next.new _ same
+              (transport (λ i. marks_at (start + col) marks ++ marks_at col (is i) ≡ marks_at col known.args.row.now.marks) (behind col less)) in
+            grind (moved, new, pushed, way))
+    | inr way ↦ (grind (auto, lengths, stacks, way) , (bound , at , grind (auto, way, are) , rest , omega (low, first) , high)
+        , (λ col less. grind (way, before col less))
+        , λ col less.
+            let other : eqb at col ≡ false = grind (way.if-col-len.is, less) in
+            let passed = at_passed col at mark known.borrow-next.new other in
+            let was = transport (λ i. marks_at (start + col) marks ++ marks_at col (is i) ≡ marks_at col known.args.row.now.marks) (behind col less) in
+            grind (way, was, passed))
     ]
 
 pub reflow-wrap-loop-marks-init : needs.reflow-wrap-loop-marks-init-goal
 reflow-wrap-loop-marks-init known =
     let start = known.loop-end.start in
     ( grind (auto, lengths) , grind (auto, lengths) , grind (auto, lengths) , grind (auto, stacks) , grind (auto, stacks) , grind (auto) , grind (auto) , grind (auto)
-    , (0 , start , grind (auto, orders) , grind (auto) , omega , omega , grind))
+    , (0 , start , grind (auto, orders) , grind (auto) , omega , omega , grind)
+    , λ col.
+        let none : known.if-end-start.row.marks ≡ [] = grind (auto) in
+        (λ i. marks_at col (none i) ++ marks_at (start + col) known.loop-end.marks.now)
+          ∙ ap (λ it. it ++ marks_at (start + col) known.loop-end.marks.now) (at_nothing col) ∙ known.loop-end.invariant.8 (start + col) omega)
 
 pub reflow-wrap-loop-marks-preserved : needs.reflow-wrap-loop-marks-preserved-goal
 reflow-wrap-loop-marks-preserved known =
@@ -228,7 +254,13 @@ reflow-wrap-loop-marks-preserved known =
     let sum : to ≡ it.0 - start = grind (auto) in
     let push = ordered_push bound to (to + 1) it.1 known.loop-marks.row-marks (omega (low, first, sum)) omega are in
     ( grind (auto, lengths) , grind (auto, lengths) , grind (auto, lengths) , grind (auto, stacks) , grind (auto, stacks) , grind (auto) , grind (auto) , grind (auto)
-    , (to + 1 , it.0 , grind (auto, push) , rest , omega (first, after) , omega sum , grind (known.if-col-end.is, sum, first, after)))
+    , (to + 1 , it.0 , grind (auto, push) , rest , omega (first, after) , omega sum , grind (known.if-col-end.is, sum, first, after))
+    , λ col.
+        let new : known.borrow-push-then-start-end.new ≡ known.loop-marks.row-marks ++ ((to , it.1) ∷ []) = known.push-then-start-end.ensures.value in
+        let same : eqb to col ≡ eqb it.0 (start + col) = eqb_same to col it.0 (start + col) (grind (sum, first, after)) (grind (sum, first, after)) in
+        let moved = at_moved col (start + col) it.0 to it.1 known.loop-marks.row-marks known.middle-rest.result.now _ same
+          (transport (λ i. marks_at col known.loop-marks.row-marks ++ marks_at (start + col) (is i) ≡ marks_at (start + col) known.args.line.now.marks) (known.loop-marks.invariant.9 col)) in
+        (λ i. marks_at col (new i) ++ marks_at (start + col) known.middle-rest.result.now) ∙ moved)
 
 pub row-impl-Line-set_width-invariant_of-self : needs.row-impl-Line-set_width-invariant_of-self-goal
 row-impl-Line-set_width-invariant_of-self known =
@@ -244,3 +276,36 @@ row-impl-Line-set_width-invariant_of-self known =
 
 pub packed-impl-Packed-unpack-invariant_of-line : needs.packed-impl-Packed-unpack-invariant_of-line-goal
 packed-impl-Packed-unpack-invariant_of-line known = grind (auto, lengths, stacks, orders)
+
+pub reflow-impl-Joined-add-returns-clause-marks : needs.reflow-impl-Joined-add-returns-clause-marks-goal
+reflow-impl-Joined-add-returns-clause-marks known =
+    let old = known.args.self.old in
+    let row = known.args.row.now in
+    let len = known.args.len in
+    let start = length old.chars in
+    let marks = known.loop-col.self-marks in
+    let begins : known.len-start.result ≡ start = known.len-start.ensures.value in
+    let left : known.loop-col.col-iterator ≡ [] = grind (auto) in
+    let count : length known.args.self.new.chars ≡ start + len = grind (auto, lengths) in
+    let front : marks_over 0 start marks ≡ marks_over 0 start old.marks = over_same 0 0 start marks old.marks
+      (λ at low. known.loop-col.invariant.2 (0 + at) (grind (begins, low))) in
+    let none : 0 + start ≡ start = omega in
+    let behind : marks_over (0 + start) len marks ≡ marks_over 0 len row.marks = over_same (0 + start) 0 len marks row.marks (λ at low.
+      let same : 0 + start + at ≡ known.len-start.result + at = grind (begins) in
+      let zero_more : at ≡ 0 + at = omega in
+      ap (λ n. marks_at n marks) same ∙ sym (append-nil (marks_at (known.len-start.result + at) marks))
+        ∙ (λ i. marks_at (known.len-start.result + at) marks ++ sym (ap (marks_at at) left ∙ at_nothing at) i)
+        ∙ known.loop-col.invariant.3 at low ∙ ap (λ n. marks_at n row.marks) zero_more) in
+    let new : known.args.self.new.marks ≡ marks = grind (auto) in
+    (λ i. marks_over 0 (count i) (new i)) ∙ over_split 0 start len marks ∙ (λ i. front i ++ behind i)
+      ∙ (λ i. marks_over 0 start old.marks ++ sym (over_take 0 len row.cols row.marks (grind (auto))) i)
+
+pub reflow-impl-Joined-add-loop-col-init : needs.reflow-impl-Joined-add-loop-col-init-goal
+reflow-impl-Joined-add-loop-col-init known =
+    let old = known.args.self.old in
+    let row = known.args.row.now in
+    let start = known.len-start.result in
+    let is : start ≡ length old.chars = known.len-start.ensures.value in
+    let are : Ordered 0 (length old.chars) old.marks = grind (auto) in
+    (grind (auto, stacks) , (start , 0 , grind (auto, is, are) , grind (auto) , omega , omega) , (λ col low. refl)
+      , λ col low. grind (at_none (start + col) 0 (length old.chars) old.marks are (inr (omega is)), auto))

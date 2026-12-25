@@ -6,7 +6,8 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.yeoul.crate.proofs.Back use kept_length
 from Rattle.yeoul.crate.proofs.Gives use all_read, last_read, reads_line, reads_row
 from Rattle.yeoul.crate.proofs.Kept use no_items
-from Rattle.yeoul.specs use HasText, NoRows, Opens, Rewrapping, Rewraps, TakesRow, kept
+from Rattle.yeoul.crate.proofs.Placed use over_nothing
+from Rattle.yeoul.specs use HasText, NoRows, Opens, Rewrapping, Rewraps, TakesRow, kept, marks_over
 from native.List use drop, length, lengths
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
@@ -38,20 +39,23 @@ reflow-reflow-loop-old-preserved known =
     let row = known.borrow-spread.new in
     let len = known.text_len-len.result in
     let line = known.borrow-add.new in
+    let had = marks_over 0 (length was.line.chars) was.line.marks in
+    let has = marks_over 0 (length line.chars) line.marks in
     let now = known.if-not-goes_on in
     let takes : TakesRow known.in-Some.field-0 was.old left = grind (auto) in
-    let read : Rewrapping rows before was.old was.new was.goes_on was.line.chars was.line.styles = grind (auto) in
+    let read : Rewrapping rows before was.old was.new was.goes_on was.line.chars was.line.styles had = grind (auto) in
     let (more , more') = known.add.ensures.cells in
-    let done : Rewrapping rows before left now.new row.wrapped now.line.chars now.line.styles =
+    let done : Rewrapping rows before left now.new row.wrapped now.line.chars now.line.styles (marks_over 0 (length now.line.chars) now.line.marks) =
       elim now.branch [
       | inl way ↦
-        let ended = reads_line rows before was.old left was.new way.borrow-wrap.new was.goes_on was.line.chars line.chars was.line.styles line.styles
-          known.in-Some.field-0 row len takes known.spread.ensures.row known.text_len-len.ensures.text way.if-not-goes_on.is more more'
+        let ended = reads_line rows before was.old left was.new way.borrow-wrap.new was.goes_on was.line.chars line.chars was.line.styles line.styles had has
+          known.in-Some.field-0 row len takes known.spread.ensures.row known.text_len-len.ensures.text way.if-not-goes_on.is more more' known.add.ensures.marks
           way.wrap-starts.ensures.value.0 way.wrap-starts.ensures.cells read in
-        grind (auto, way, ended)
+        let none = over_nothing 0 known.if-not-goes_on.line.marks in
+        grind (auto, way, ended, none)
       | inr way ↦
-        let goes = reads_row rows before was.old left was.new was.goes_on was.line.chars line.chars was.line.styles line.styles
-          known.in-Some.field-0 row len takes known.spread.ensures.row known.text_len-len.ensures.text way.if-not-goes_on.is more more' read in
+        let goes = reads_row rows before was.old left was.new was.goes_on was.line.chars line.chars was.line.styles line.styles had has
+          known.in-Some.field-0 row len takes known.spread.ensures.row known.text_len-len.ensures.text way.if-not-goes_on.is more more' known.add.ensures.marks read in
         grind (auto, way, goes)
       ] in
     grind (auto, lengths, done)
@@ -63,14 +67,15 @@ reflow-reflow-returns-clause-cells known =
     let left = known.loop-old.old in
     let new = known.loop-old.new in
     let line = known.loop-old.line in
+    let marks = marks_over 0 (length line.chars) line.marks in
     let none : NoRows left = grind (auto) in
-    let read : Rewrapping rows before left new known.loop-old.goes_on line.chars line.styles = grind (auto) in
+    let read : Rewrapping rows before left new known.loop-old.goes_on line.chars line.styles marks = grind (auto) in
     elim known.if-goes_on.branch [
     | inl way ↦
-      let last = last_read rows before left new way.borrow-wrap-then-goes_on.new line.chars line.styles none
+      let last = last_read rows before left new way.borrow-wrap-then-goes_on.new line.chars line.styles marks none
         way.wrap-starts-then-goes_on.ensures.value.0 way.wrap-starts-then-goes_on.ensures.cells (grind (way, read)) in
       grind (auto, way, last)
     | inr way ↦
-      let all = all_read rows before left new line.chars line.styles none (grind (way, read)) in
+      let all = all_read rows before left new line.chars line.styles marks none (grind (way, read)) in
       grind (auto, way, all)
     ]
