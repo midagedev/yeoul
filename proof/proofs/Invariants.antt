@@ -673,8 +673,9 @@ sixel-decode = record {
       × (now.col ≤ 10000) × (now.top ≤ 10000) × (length now.colors ≡ 1024)
       × (length now.data ≡ now.width * now.height * 4);
   loop-parts-measure = λ now. length now.text - now.parts.at;
-  loop-line = λ now. length now.data ≡ now.width * now.height * 4;
-  loop-dot = λ now. (now.dot-iterator.chunks.size ≡ 4) × (length now.dot-iterator.chunks.rest.old % 4 ≡ 0);
+  loop-left = λ now. length now.data ≡ now.width * now.height * 4;
+  loop-left-measure = λ now. now.left;
+  loop-dot = λ now. ⊤;
 }
 
 -- `self.old.places` is what the places are once the loop has given back all that it borrows.

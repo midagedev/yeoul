@@ -92,6 +92,7 @@ impl Parts<'_> {
         (values, (index + 1).min(5))
     }
 
+    #[inline]
     fn next(&mut self) -> Option<Part> {
         loop {
             let byte = *self.text.get(self.at)?;
@@ -191,14 +192,16 @@ pub(crate) fn decode(text: &[u8], most: usize) -> Option<Image> {
         match part {
             Part::Dots { bits, count } => {
                 let end = (col + count).min(MAX_SIDE);
-                for line in 0..6 {
-                    if bits & (1 << line) != 0 {
-                        // Such a row is in the picture, as it was measured with it.
-                        let row = (top + line) * width * 4;
-                        if let Some(dots) = data.get_mut(row + col * 4..row + end * 4) {
-                            for dot in dots.chunks_exact_mut(4) {
-                                dot.copy_from_slice(&pen);
-                            }
+                // Mostly it's one, and which one can't be foreseen.
+                let mut left = bits;
+                while left != 0 {
+                    // Such a row is in the picture, as it was measured with it.
+                    let row = (top + left.trailing_zeros() as usize) * width * 4;
+                    left &= left - 1;
+                    if let Some(dots) = data.get_mut(row + col * 4..row + end * 4) {
+                        let (dots, _) = dots.as_chunks_mut::<4>();
+                        for dot in dots {
+                            *dot = pen;
                         }
                     }
                 }
