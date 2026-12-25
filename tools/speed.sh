@@ -2,6 +2,9 @@
 # speed.sh DIR ROUNDS NAME=PROGRAM...: MiB/s for each file in DIR, for builds of examples/speed.rs that take turns.
 #
 # Prints the median, the lowest and the highest of the rounds. `bench inputs DIR` of differential/ writes such files.
+#
+# Build each of them with RUSTFLAGS="-C llvm-args=-align-all-functions=6". Without it a change to one function moves all that
+# come after it, and where a loop starts has made up to 6 % of a difference for text that never gets to the changed code.
 set -eu
 dir=$1 rounds=$2
 shift 2
