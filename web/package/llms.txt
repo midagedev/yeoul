@@ -36,7 +36,7 @@ React: `import { Terminal } from 'yeoul/react'`. Svelte: `import { terminal } fr
   xterm.js and yeoul, and how to handle it
 - [Tauri, step by step](https://yeoul.midagedev.com/tauri-terminal.html), and [Electron](https://yeoul.midagedev.com/electron-terminal.html)
 - [Compared with xterm.js](https://yeoul.midagedev.com/xterm-alternative.html), and how to move from it
-- [SwiftUI and AppKit](https://yeoul.midagedev.com/swiftui-terminal.html): a Swift package, `https://github.com/midagedev/yeoul` from `0.2.1`
+- [SwiftUI and AppKit](https://yeoul.midagedev.com/swiftui-terminal.html): a Swift package, `https://github.com/midagedev/yeoul` from `0.2.2`
 - [Flutter](https://pub.dev/packages/yeoul): `flutter pub add yeoul`
 - [Android](https://github.com/midagedev/yeoul/blob/main/android/README.md): `io.github.midagedev:yeoul-android`
 - [README](https://github.com/midagedev/yeoul/blob/main/web/package/README.md): options, wrappers, moving from xterm.js, measurements

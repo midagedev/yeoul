@@ -2,7 +2,7 @@ name: yeoul
 description: >-
   Terminal emulator widget for Flutter with a fast Rust engine: Korean and other input methods, wide characters, true colour,
   scrollback, mouse and selection. For local shells and SSH clients.
-version: 0.1.1
+version: 0.1.2
 homepage: https://yeoul.midagedev.com/
 repository: https://github.com/midagedev/yeoul
 topics: [terminal, terminal-emulator, pty, ssh, ffi]

@@ -13,7 +13,7 @@ system's. “Tests” play events or calls that were recorded or written down. T
 | Swift: macOS | `swift test` | each push that touches it | passes |
 | Swift: iOS | tests of the engine in the simulator | each push that touches it | pass; there is no view for iOS |
 | Flutter: Linux, macOS | `flutter test` | Linux on each push that touches it, macOS by hand | passes |
-| Flutter: iOS 26.2 and 18.6 | pressed, in the simulator: `flutter/tools/ios` | by hand | passes since the fix after 0.1.1 |
+| Flutter: iOS 26.2 and 18.6 | pressed, in the simulator: `flutter/tools/ios` | by hand | passes since 0.1.2 |
 | Flutter: Android | an app is built, not run | each push that touches it | builds |
 | Android: 14 | tests in the emulator | each push that touches it | pass |
 | Go: Linux, Windows, macOS | `go test` | each push that touches it | passes |
@@ -36,7 +36,7 @@ the simulator, and four things were wrong:
 4. **Flutter typed ㅂㅅ for 값.** To change a syllable, iOS takes it out of the field together with the character before it, and types both again. The view
    took the short field for an empty one and reset it. It also got each Enter twice, as an action and as text.
 
-`flutter build ios --simulator` had also stopped, as it wants a library for Intel. It is in the list for the next release of the engine.
+`flutter build ios --simulator` had also stopped, as it wants a library for Intel. The engine 0.2.2 has it.
 
 What iOS told is in `web/tests/ime.spec.ts` and `flutter/test/view_test.dart` as it was recorded, so each push plays it. For the third one the check also ran with
 the code from before, and failed. The first is only seen in a picture or by the style that the tool asks for: no event tells of it.

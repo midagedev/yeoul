@@ -1,9 +1,8 @@
 ## 0.1.2
 
-Not published yet.
-
 - iOS: Korean from its keyboard arrives whole, and Enter once. 0.1.1 typed ㅂㅅ for 값.
 - `flutter build ios --simulator` finds a library for Intel too.
+- The engine 0.2.2, which is 0.2.1 with that library.
 
 ## 0.1.1
 

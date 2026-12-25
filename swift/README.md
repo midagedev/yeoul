@@ -31,7 +31,7 @@ An app in the App Sandbox can't start a shell that sees the user's files, as wit
 In Xcode with File > Add Package Dependencies and `https://github.com/midagedev/yeoul`, or in `Package.swift`:
 
 ```swift
-dependencies: [.package(url: "https://github.com/midagedev/yeoul", from: "0.2.1")],
+dependencies: [.package(url: "https://github.com/midagedev/yeoul", from: "0.2.2")],
 targets: [.executableTarget(name: "App", dependencies: [.product(name: "Yeoul", package: "yeoul")])]
 ```
 
