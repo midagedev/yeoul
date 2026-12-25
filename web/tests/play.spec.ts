@@ -82,7 +82,7 @@ test('a finger on either terminal brings the keyboard, in the middle of the play
   await page.locator('#yeoul-pane .stage').tap()
   await page.locator('#yeoul-pane textarea').evaluate(async (field: HTMLTextAreaElement) => {
     const base = field.value
-    for (const text of ['ㅎ', '하', '한']) {
+    for (const text of ['ㅎ', '하', '한', '하나']) {
       if (text !== 'ㅎ') {
         field.value = base
         field.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward', bubbles: true }))
@@ -92,6 +92,6 @@ test('a finger on either terminal brings the keyboard, in the middle of the play
       await new Promise((done) => setTimeout(done, 80))
     }
   })
-  expect(await steps(page, 'yeoul').allTextContents()).toEqual(['ㅎ5→7', '하5→7', '한5→7'])
+  expect(await steps(page, 'yeoul').allTextContents()).toEqual(['ㅎ5→7', '하5→7', '한5→7', '나7→9'])
   await context.close()
 })

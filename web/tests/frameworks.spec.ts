@@ -24,6 +24,8 @@ for (const framework of ['react', 'svelte'] as const) {
     }, framework)
     const log = () => page.evaluate(() => (window as unknown as Page).log)
     await expect.poll(log).toEqual(['ready'])
+    // React sets the ref with the render after that.
+    await page.waitForFunction(() => ((window as unknown as Page).handle?.() ?? (window as unknown as Page).it) === (window as unknown as Page).it && (window as unknown as Page).handle?.() !== null)
     const first = await page.evaluate(() => {
       const { it, handle } = window as unknown as Page
       it.focus()

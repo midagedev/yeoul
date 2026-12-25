@@ -15,7 +15,8 @@ canvas. It has keyboard and mouse, input methods, selection, links, pictures and
 - a lot of output comes: the engine is Rust, and keeps [10,000 rows of typical text in 0.8 MiB](https://github.com/midagedev/yeoul#how-it-compares).
 
 **Take xterm.js if** you need its addons, `serialize` for one, its `buffer` and `parser`, or something that many apps have run for years.
-yeoul is new, its interface will still change, and few use it so far. Input methods on Windows and iOS haven't been tried.
+yeoul is new, its interface will still change, and few use it so far. Input methods on Windows haven't been
+tried, and that of iOS only in the simulator.
 
 ```sh
 npm install yeoul

@@ -28,7 +28,7 @@ React: `import { Terminal } from 'yeoul/react'`. Svelte: `import { terminal } fr
 ## Limits
 
 - The interface will still change before 1.0. No addons, no `buffer`, no `parser`, no serialising of the state.
-- Not tried: input methods on Windows and iOS, and Svelte 4.
+- Not tried: input methods on Windows, that of iOS on a device (in the simulator it was), and Svelte 4.
 
 ## More
 

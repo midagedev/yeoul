@@ -247,6 +247,40 @@ const SEQUENCES: Record<string, [Step[], string]> = {
     ],
     '한\r',
   ],
+  // Recorded in Safari of iOS 26.2 with its Korean keyboard. Where a syllable gives its last consonant away, two come at once.
+  'iOS, 하나가값이 and Enter, as recorded': [
+    [
+      ['key', 'ㅎ', 0], ['input', 'insertText', 'ㅎ', 'ㅎ'],
+      ['input', 'deleteContentBackward', null, ''], ['input', 'insertText', '하', '하'],
+      ['input', 'deleteContentBackward', null, ''], ['input', 'insertText', '한', '한'],
+      ['input', 'deleteContentBackward', null, ''], ['input', 'insertText', '하나', '하나'],
+      ['input', 'deleteContentBackward', null, '하'], ['input', 'insertText', '낙', '하낙'],
+      ['input', 'deleteContentBackward', null, '하'], ['input', 'insertText', '나가', '하나가'],
+      ['input', 'deleteContentBackward', null, '하나'], ['input', 'insertText', '갑', '하나갑'],
+      ['input', 'deleteContentBackward', null, '하나'], ['input', 'insertText', '값', '하나값'],
+      ['input', 'insertText', 'ㅇ', '하나값ㅇ'],
+      ['input', 'deleteContentBackward', null, '하나값'], ['input', 'insertText', '이', '하나값이'],
+      ['key', 'Enter', 13],
+    ],
+    // Without a DEL: each syllable is sent when it is done.
+    '하나값이\r',
+  ],
+  // Its Backspace takes a letter, and may give the one before it its consonant back.
+  'iOS, 가나 and Backspace three times, 다 and Enter, as recorded': [
+    [
+      ['key', 'ㄱ', 0], ['input', 'insertText', 'ㄱ', 'ㄱ'],
+      ['input', 'deleteContentBackward', null, ''], ['input', 'insertText', '가', '가'],
+      ['input', 'deleteContentBackward', null, ''], ['input', 'insertText', '간', '간'],
+      ['input', 'deleteContentBackward', null, ''], ['input', 'insertText', '가나', '가나'],
+      ['key', 'Backspace', 8], ['input', 'deleteContentBackward', null, '가'], ['input', 'deleteContentBackward', null, ''], ['input', 'insertText', '간', '간'],
+      ['key', 'Backspace', 8], ['input', 'deleteContentBackward', null, ''], ['input', 'insertText', '가', '가'],
+      ['key', 'Backspace', 8], ['input', 'deleteContentBackward', null, ''], ['input', 'insertText', 'ㄱ', 'ㄱ'],
+      ['key', 'ㄷ', 0], ['input', 'insertText', 'ㄷ', 'ㄱㄷ'],
+      ['input', 'deleteContentBackward', null, 'ㄱ'], ['input', 'insertText', '다', 'ㄱ다'],
+      ['key', 'Enter', 13],
+    ],
+    '가\x7fㄱ다\r',
+  ],
   // So does that of macOS in a web view, as recorded there. The field changes before the key is told, and a syllable is
   // typed once more when it is done.
   'a web view of macOS, 한글, Backspace, a space and Enter': [

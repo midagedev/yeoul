@@ -135,8 +135,8 @@ cd web && npm ci && node tools/build.mjs && node tools/serve.mjs
 
 The tests run in Chromium, Firefox and WebKit. Real input methods were tried in a macOS web view (Korean) and on Linux with
 ibus (hangul and mozc, in Chromium and WebKit). On Linux, WebKit types a syllable twice if you click while it is being
-composed, as it does in any text field. Input methods in Firefox, on Windows and on iOS, and Japanese on a Mac, haven't
-been tried. It lacks blinking text and the keypad's application mode.
+composed, as it does in any text field. The Korean keyboard of iOS 26.2 and 18.6 was tried in Safari, in the simulator and not
+on an iPhone (`web/tools/ios`). Input methods in Firefox and on Windows, and Japanese on a Mac, haven't been tried. It lacks blinking text and the keypad's application mode.
 
 ## Rattle and WebAssembly
 

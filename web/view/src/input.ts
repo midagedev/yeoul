@@ -34,6 +34,8 @@ const DEL = '\x7f'
 /** A letter by itself, with which a Korean syllable starts, and that or a whole syllable. */
 const LETTER = /^[\u3131-\u318e]$/
 const SYLLABLE = /^[\u3131-\u318e\uac00-\ud7a3]$/
+/** iOS types two at once where a vowel takes the last consonant with it: 하나 in place of 한. */
+const ONE_OR_TWO = /^[\u3131-\u318e\uac00-\ud7a3]{1,2}$/
 
 /** What has to be sent to turn `from` into `to` at the end of a line. */
 export function difference(from: string, to: string): string {
@@ -122,7 +124,7 @@ export class TextInput {
   #grows({ inputType, data }: InputEvent): boolean {
     if (!data || !this.field.value.endsWith(data)) return false
     // After one that grew, a whole syllable has taken its last letter, and grows as well.
-    if (inputType === 'insertText') return LETTER.test(data) || ((this.#took || this.#held) && SYLLABLE.test(data))
+    if (inputType === 'insertText') return LETTER.test(data) || (this.#took && ONE_OR_TWO.test(data)) || (this.#held && SYLLABLE.test(data))
     return inputType === 'insertReplacementText' && SYLLABLE.test(data)
   }
 
@@ -152,6 +154,8 @@ export class TextInput {
     // An input method that has the key says so with the code 229, and it may well be done with composing by now.
     if (event.keyCode === 229) return
     if (this.#composing && KEEPS.test(event.key)) return
+    // iOS takes the last letter of a syllable that is held away by itself, and tells of what is left.
+    if (this.#held && event.key === 'Backspace' && !event.metaKey && !event.ctrlKey && !event.altKey) return
     // A shortcut may be about the selection, which sending removes, or paste something.
     if (event.metaKey || event.ctrlKey) this.settle()
     const encoded = this.#on.key(event)

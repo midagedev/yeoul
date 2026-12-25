@@ -249,7 +249,8 @@ export class TerminalView {
     })) field.setAttribute(name, value)
     // It lies at the cursor, because that is where input methods show their candidates. It is as high as a row, as iOS
     // doesn't compose in a field of one pixel. It isn't seen, and the pointer goes through it.
-    field.style.cssText = 'position:absolute;margin:0;padding:0;border:0;outline:0;resize:none;overflow:hidden;opacity:0;pointer-events:none;white-space:pre;background:transparent;z-index:1'
+    // iOS draws its caret over a field that isn't seen too, unless the caret has no colour.
+    field.style.cssText = 'position:absolute;margin:0;padding:0;border:0;outline:0;resize:none;overflow:hidden;opacity:0;pointer-events:none;white-space:pre;background:transparent;caret-color:transparent;z-index:1'
     const thumb = (this.#thumb = document.createElement('div'))
     thumb.className = 'yeoul-thumb'
     thumb.style.cssText = 'position:absolute;top:0;right:2px;width:6px;border-radius:3px;opacity:0;transition:opacity .2s;z-index:2;cursor:default'
