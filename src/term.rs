@@ -147,6 +147,14 @@ impl Term {
         self.screen.main.set_max_history(scrollback);
     }
 
+    /// Sets whether the scrollback stays as it is when the size changes. As it is at the start, a larger screen takes rows
+    /// back from it, and there is more to see. A host whose programs run in a console of Windows (`ConPTY`) wants them to
+    /// stay: the console knows only the screen, and draws it anew from the first row after each change, over whatever has
+    /// come back. A row that the end of the scrollback and the start of the screen share after wrapping counts as scrollback.
+    pub fn set_scrollback_stays(&mut self, stays: bool) {
+        self.screen.main.set_scrollback_stays(stays);
+    }
+
     /// Sets the name and version that the terminal gives a program that asks for them (XTVERSION), such as
     /// `Example(1.2)`. Without a name there is no answer. Control characters are left out, and at most 256 bytes count.
     pub fn set_host_name(&mut self, name: &str) {

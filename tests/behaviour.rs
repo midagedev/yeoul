@@ -376,6 +376,119 @@ fn reflow() {
     assert_eq!(screen(&term), "abcd/");
 }
 
+/// The scrollback, the screen and the cursor after each of these sizes, with a scrollback that stays.
+fn stays(size: (usize, usize), input: &str, sizes: &[(usize, usize)]) -> Vec<String> {
+    let mut term = run(size.0, size.1, input);
+    term.set_scrollback_stays(true);
+    let mut all = Vec::new();
+    for &(cols, rows) in sizes {
+        term.resize(cols, rows);
+        let (row, col, _) = cursor(&term);
+        let history = history(&term).join("/");
+        all.push(format!("{history} | {} | {row},{col}", screen(&term)));
+    }
+    all
+}
+
+#[test]
+fn the_scrollback_stays() {
+    // Taller, and then shorter: rows still go where the cursor needs them to.
+    assert_eq!(
+        stays((6, 3), "1\r\n2\r\n3\r\n4\r\n5", &[(6, 5), (6, 2), (6, 3)]),
+        [
+            "1/2 | 3/4/5// | 2,1",
+            "1/2/3 | 4/5 | 1,1",
+            "1/2/3 | 4/5/ | 1,1"
+        ]
+    );
+    // Wider: rows that are one now don't make room for the scrollback. Narrower: empty rows are used up first.
+    assert_eq!(
+        stays((3, 3), "1\r\n2\r\nabcdef\r\n5", &[(6, 3), (3, 3), (3, 2)]),
+        [
+            "1/2 | abcdef/5/ | 1,1",
+            "1/2 | abc/def/5 | 2,1",
+            "1/2/abc | def/5 | 1,1"
+        ]
+    );
+    // Both at once.
+    assert_eq!(
+        stays((3, 3), "1\r\n2\r\nabcdef\r\n5", &[(6, 5), (2, 4)]),
+        ["1/2 | abcdef/5/// | 1,1", "1/2 | ab/cd/ef/5 | 3,1"]
+    );
+    // A line that began in the scrollback stays there whole.
+    assert_eq!(
+        stays((3, 2), "abcdef\r\n5", &[(6, 2)]),
+        ["abcdef | 5/ | 0,1"]
+    );
+    // But never the row of the cursor, which is always on the screen.
+    assert_eq!(stays((3, 1), "abcde", &[(6, 1)]), [" | abcde | 0,5"]);
+}
+
+#[test]
+fn the_scrollback_stays_with_wide_characters() {
+    // In 5 columns the third one doesn't fit into the last, which stays empty.
+    assert_eq!(
+        stays(
+            (6, 2),
+            "1\r\n가나다\r\n5",
+            &[(5, 3), (6, 3), (3, 4), (6, 2)]
+        ),
+        [
+            "1 | 가나/다/5 | 2,1",
+            "1 | 가나다/5/ | 1,1",
+            "1 | 가/나/다/5 | 3,1",
+            "1 | 가나다/5 | 1,1"
+        ]
+    );
+}
+
+#[test]
+fn the_scrollback_stays_below_the_alternate_screen() {
+    let mut term = run(6, 3, "1\r\n2\r\n3\r\n4\r\n5\x1b[?1049h\x1b[Hfull");
+    term.set_scrollback_stays(true);
+    term.resize(3, 5);
+    assert_eq!(screen(&term), "ful////");
+    term.resize(6, 5);
+    term.feed(b"\x1b[?1049l");
+    assert_eq!(
+        (history(&term).join("/"), screen(&term), cursor(&term)),
+        ("1/2".to_owned(), "3/4/5//".to_owned(), (2, 1, false))
+    );
+}
+
+#[test]
+fn no_text_is_lost_while_the_scrollback_stays() {
+    let lines: String = (0..60)
+        .map(|n| format!("{n} 가나다라마바사 abcdefghij\r\n"))
+        .collect();
+    let mut term = Term::new(40, 12, 100_000);
+    term.feed(lines.as_bytes());
+    term.set_scrollback_stays(true);
+    let text = |term: &Term, end: isize| {
+        let from = -(term.grid().history_len() as isize);
+        let rows = (from..end).filter_map(|line| term.row(line));
+        let mut all = String::new();
+        for row in rows {
+            all.push_str(row.text().trim_end());
+            if !row.is_wrapped() {
+                all.push('\n');
+            }
+        }
+        all.replace(' ', "").trim_end().to_owned()
+    };
+    let before = text(&term, 12);
+    let mut away = text(&term, 0);
+    for n in 0..200usize {
+        let rows = 1 + n * 13 % 40;
+        term.resize(2 + n * 37 % 90, rows);
+        assert_eq!(text(&term, rows as isize), before, "{n}");
+        // And what is in the scrollback never comes back.
+        let now = text(&term, 0);
+        assert!(now.starts_with(&away), "{n}: {now} after {away}");
+        away = now;
+    }
+}
+
 #[test]
 fn strings_and_malformed_input_leave_no_trace() {
     for input in [

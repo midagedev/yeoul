@@ -89,6 +89,7 @@ from Rattle.yeoul.crate.given use
     grid-impl-Grid-delete_rows-given,
     grid-impl-Grid-fill-given,
     grid-impl-Grid-make_room-given,
+    grid-impl-Grid-put_away-given,
     grid-impl-Grid-new-given,
     grid-impl-Grid-reflow-given,
     grid-impl-Grid-resize_plain-given,
@@ -523,7 +524,13 @@ grid-impl-Grid-resize_plain = record {
 
 abbrev pub grid-impl-Grid-reflow {𝓁} : grid-impl-Grid-reflow-given {𝓁, _}
 grid-impl-Grid-reflow = record {
-  loop-place = λ now. 2 ≤ length now.marks;
+  loop-place = λ now. 3 ≤ length now.marks;
+}
+
+abbrev pub grid-impl-Grid-put_away {𝓁} : grid-impl-Grid-put_away-given {𝓁, _}
+grid-impl-Grid-put_away = record {
+  loop-self = λ now. Kept now.args.self.old now.self.old × Wide now.self.old.cols now.self.old.screen × (length now.self.old.screen ≤ now.self.old.rows) × (Tight now.self.old.history × ReadsBack now.self.old.cols now.self.old.history);
+  loop-self-measure = λ now. length now.self.screen;
 }
 
 abbrev pub grid-impl-Grid-make_room {𝓁} : grid-impl-Grid-make_room-given {𝓁, _}

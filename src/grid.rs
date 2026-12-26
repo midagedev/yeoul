@@ -80,6 +80,8 @@ pub struct Grid {
     screen: VecDeque<Line>,
     first: usize,
     max_history: usize,
+    /// Whether a taller or wider screen leaves the scrollback alone.
+    scrollback_stays: bool,
     /// How many rows have left the scrollback for good.
     dropped: u64,
     pub(crate) cursor: Cursor,
@@ -101,6 +103,7 @@ impl Clone for Grid {
             screen: self.screen.clone(),
             first: self.first,
             max_history: self.max_history,
+            scrollback_stays: self.scrollback_stays,
             dropped: self.dropped,
             cursor: self.cursor,
             saved: self.saved,
@@ -124,6 +127,7 @@ impl Grid {
             screen,
             first: 0,
             max_history,
+            scrollback_stays: false,
             dropped: 0,
             cursor: Cursor::default(),
             saved: Cursor::default(),
@@ -543,6 +547,11 @@ impl Grid {
         self.clear_rows(0, self.rows, style);
     }
 
+    /// Whether rows of the scrollback stay there when the size changes. Otherwise they come back to fill a larger screen.
+    pub(crate) fn set_scrollback_stays(&mut self, stays: bool) {
+        self.scrollback_stays = stays;
+    }
+
     /// Changes the size and only cuts or adds cells at the right.
     pub(crate) fn resize_plain(&mut self, cols: usize, rows: usize) {
         self.set_rows(rows);
@@ -560,6 +569,12 @@ impl Grid {
 
     /// Changes the size and wraps long lines anew.
     pub(crate) fn resize_reflow(&mut self, cols: usize, rows: usize) {
+        // Lines that take fewer rows may leave enough for the cursor, and what goes to the scrollback stays there.
+        if self.scrollback_stays && rows < self.rows && cols != self.cols {
+            self.straighten();
+            self.reflow(cols);
+            self.clamp_cursors();
+        }
         self.set_rows(rows);
         if cols != self.cols {
             self.reflow(cols);
@@ -577,7 +592,11 @@ impl Grid {
             row: old.history.len().saturating_add(cursor.row),
             col: cursor.col + usize::from(cursor.pending_wrap),
         };
-        let mut marks = vec![mark(&self.cursor), mark(&self.saved)];
+        let top = reflow::Mark {
+            row: old.history.len(),
+            col: 0,
+        };
+        let mut marks = vec![mark(&self.cursor), mark(&self.saved), top];
         // A picture stays with the text at its corner.
         let dropped = self.dropped;
         let last = (old.history.len().saturating_add(old.screen.len())).saturating_sub(1);
@@ -591,18 +610,35 @@ impl Grid {
         self.cols = cols;
         self.history = new.history;
         self.screen = new.screen;
-        self.make_room(marks[0].row);
+        let mut top = 0;
+        if self.scrollback_stays {
+            // A row that has the end of the scrollback too stays there: what is on the screen may be written over.
+            let shared = usize::from(marks[2].col > 0);
+            top = marks[2].row.saturating_add(shared).min(marks[0].row);
+        }
+        self.put_away(top);
+        self.make_room(marks[0].row, top);
         let history = self.history.len();
         follow_mark(&mut self.cursor, marks[0], history, cols);
         follow_mark(&mut self.saved, marks[1], history, cols);
-        follow_marks(&mut self.pictures.places, &marks[2..], dropped, cols);
+        follow_marks(&mut self.pictures.places, &marks[3..], dropped, cols);
         self.trim_history();
     }
 
+    /// Moves rows from the top of the screen to the scrollback until it has `count`.
+    fn put_away(&mut self, count: usize) {
+        while self.history.len() < count
+            && let Some(line) = self.screen.pop_front()
+        {
+            self.history.push(&line);
+        }
+    }
+
     /// Fills the screen up after its lines were wrapped. Rows that are still empty below the cursor, which is in `row` from
-    /// the first one of the scrollback, make room before anything goes to the scrollback.
-    fn make_room(&mut self, row: usize) {
+    /// the first one of the scrollback, make room before anything goes to the scrollback. The first `top` rows stay there.
+    fn make_room(&mut self, row: usize, top: usize) {
         while self.history.len().saturating_add(self.screen.len()) > row.saturating_add(1)
+            && self.history.len() > top
             && self.screen.back().is_some_and(Line::is_unused)
             && let Some(line) = self.history.take_last(self.cols)
         {
@@ -615,10 +651,11 @@ impl Grid {
     }
 
     /// Changes the number of rows. The cursor stays on its text: rows come back from the scrollback at the top, and
-    /// only as many go there as it takes to keep the cursor on the screen.
+    /// only as many go there as it takes to keep the cursor on the screen. None comes back if the scrollback stays.
     fn set_rows(&mut self, rows: usize) {
         self.straighten();
-        while self.screen.len() < rows
+        while !self.scrollback_stays
+            && self.screen.len() < rows
             && let Some(line) = self.history.take_last(self.cols)
         {
             self.screen.push_front(line);

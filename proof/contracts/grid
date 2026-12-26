@@ -67,6 +67,9 @@ fn trim_history(&mut self)
 pub(crate) fn set_max_history(&mut self, max_history: usize)
     ensures { specs.Same self }
 
+pub(crate) fn set_scrollback_stays(&mut self, stays: bool)
+    ensures { specs.Same self }
+
 pub(crate) fn clear_history(&mut self)
     ensures { specs.Same self }
     ensures empties { specs.kept self.new.history ≡ [] }
@@ -138,7 +141,13 @@ fn reflow(&mut self, cols: usize)
     requires { specs.Whole self.old × (2 ≤ cols) × (cols < 2 ^ 31) }
     ensures { specs.Shaped self.new × (self.new.cols ≡ cols) × (self.new.rows ≡ self.old.rows) }
 
-fn make_room(&mut self, row: usize)
+fn put_away(&mut self, count: usize)
+    requires { specs.Wide self.old.cols self.old.screen × (length self.old.screen ≤ self.old.rows) }
+    ensures {
+        specs.Wide self.new.cols self.new.screen × (length self.new.screen ≤ self.new.rows) × specs.Still self
+    }
+
+fn make_room(&mut self, row: usize, top: usize)
     requires {
         specs.Wide self.old.cols self.old.screen × (2 ≤ self.old.cols) × (self.old.cols < 2 ^ 31) × (1 ≤ self.old.rows)
             × (length self.old.screen ≤ self.old.rows)
