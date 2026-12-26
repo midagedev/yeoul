@@ -1,0 +1,172 @@
+# Publishes all whose version in the files isn't published yet: docs/releasing.md. By hand on main, and without `publish` it only tells
+# what it would do. crates.io trusts this file in this repository, so there is no token. If it is renamed, the crate's settings have to be told.
+# After a failure, "Re-run failed jobs" goes on where it stopped: what is published already is left alone.
+name: release
+run-name: ${{ inputs.publish && 'release' || 'what a release would publish' }}
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish. It can't be taken back
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: release
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      crate: ${{ steps.plan.outputs.crate }}
+      engine: ${{ steps.plan.outputs.engine }}
+      npm: ${{ steps.plan.outputs.npm }}
+      flutter: ${{ steps.plan.outputs.flutter }}
+      android: ${{ steps.plan.outputs.android }}
+      go: ${{ steps.plan.outputs.go }}
+      go_run: ${{ steps.checks.outputs.go }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        run: python3 scripts/release.py plan | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+      # Some of them run only when their files change, so it is the last run of each on main that counts.
+      - id: checks
+        name: All tests passed
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo 'only from main'; exit 1; }
+          bad=0
+          for name in ci native rattle swift go flutter android wasm; do
+              read -r id status conclusion < <(gh run list --workflow "$name.yml" --branch main --limit 1 --json databaseId,status,conclusion --jq '.[0] | "\(.databaseId) \(.status) \(.conclusion)"')
+              echo "$name $status $conclusion"
+              [ "$conclusion" = success ] || bad=1
+              if [ "$name" = go ]; then echo "go=$id" >> "$GITHUB_OUTPUT"; fi
+          done
+          exit $bad
+  crate:
+    needs: plan
+    if: inputs.publish && needs.plan.outputs.crate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      TAG: v${{ needs.plan.outputs.crate }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo publish -p yeoul --locked --dry-run
+      - id: crates
+        uses: rust-lang/crates-io-auth-action@v1
+      - run: python3 scripts/release.py | grep -q '^crate .*is published' || cargo publish -p yeoul --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates.outputs.token }}
+      - run: |
+          gh release view "$TAG" > /dev/null 2>&1 ||
+              gh release create "$TAG" --target "$GITHUB_SHA" --latest=false --title "yeoul ${TAG#v}" --notes-file "docs/releases/$TAG.md"
+  libraries:
+    needs: plan
+    if: inputs.publish && needs.plan.outputs.engine
+    uses: ./.github/workflows/libraries.yml
+  engine:
+    needs: [plan, libraries]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.plan.outputs.engine }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/download-artifact@v4
+        with: { pattern: libraries-*, path: libraries, merge-multiple: true }
+      # The files are at the release before the tag is there, and a commit with their checksums has the tag: who gets one gets all.
+      - name: The release, and the commit that it is of
+        run: |
+          python3 scripts/release.py sums libraries
+          if [ -z "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then
+              gh release delete "$TAG" --yes 2> /dev/null || true
+              gh release create "$TAG" libraries/* --draft --title "yeoul $TAG for Swift and Flutter" --notes-file "docs/releases/$TAG.md"
+              git config user.name 'github-actions[bot]'
+              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+              git commit -qam "Swift and Flutter get the engine from the release $TAG" -m "The checksums are those of what release.yml made of $GITHUB_SHA."
+              git tag "$TAG"
+              git push --atomic origin HEAD:main "$TAG"
+          else
+              # From a run before this one: its checksums have to be those of these files.
+              git fetch -q origin "refs/tags/$TAG:refs/tags/$TAG" && git diff --exit-code "$TAG" -- Package.swift flutter/lib/src/libraries.dart
+          fi
+          gh release edit "$TAG" --draft=false --latest
+  # Each has a workflow of its own, which its registry trusts. A tag that GitHub's own token makes starts none, so they are started here.
+  packages:
+    needs: [plan, engine]
+    if: always() && inputs.publish && needs.plan.result == 'success' && (needs.engine.result == 'success' || !needs.plan.outputs.engine)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: npm, workflow: npm.yml, version: "${{ needs.plan.outputs.npm }}" }
+          - { name: android, workflow: maven.yml, version: "${{ needs.plan.outputs.android }}" }
+          - { name: flutter, workflow: pub.yml, version: "${{ needs.plan.outputs.flutter }}" }
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ matrix.name }}-v${{ matrix.version }}
+    steps:
+      - if: matrix.version
+        uses: actions/checkout@v4
+        with: { ref: main }
+      - if: matrix.version
+        run: |
+          if python3 scripts/release.py | grep -q '^${{ matrix.name }} .*is published'; then echo 'it is there'; exit 0; fi
+          if [ -z "$(git ls-remote --tags origin "refs/tags/$TAG")" ]; then git tag "$TAG" && git push -q origin "$TAG"; fi
+          before="$(gh run list --workflow ${{ matrix.workflow }} --branch "$TAG" --limit 1 --json databaseId --jq '.[0].databaseId')"
+          gh workflow run ${{ matrix.workflow }} --ref "$TAG"
+          for _ in $(seq 30); do
+              sleep 5
+              run="$(gh run list --workflow ${{ matrix.workflow }} --branch "$TAG" --limit 1 --json databaseId --jq '.[0].databaseId')"
+              if [ -n "$run" ] && [ "$run" != "$before" ]; then break; fi
+          done
+          [ -n "$run" ] && [ "$run" != "$before" ]
+          gh run watch "$run" --exit-status --interval 20 > /dev/null || { gh run view "$run"; exit 1; }
+  go:
+    needs: [plan, engine]
+    if: always() && inputs.publish && needs.plan.result == 'success' && (needs.engine.result == 'success' || !needs.plan.outputs.engine) && needs.plan.outputs.go
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.plan.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq libgl1-mesa-dev xorg-dev libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev \
+              libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
+      - run: |
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          gh run download ${{ needs.plan.outputs.go_run }} --pattern 'go-*_*' --dir "$RUNNER_TEMP/libraries"
+          # First into an empty repository, as a tag of Go can't be taken back.
+          git init -q --bare "$RUNNER_TEMP/try.git"
+          go/tools/release.sh "$VERSION" "$RUNNER_TEMP/libraries" "$RUNNER_TEMP/try.git"
+          go/tools/release.sh "$VERSION" "$RUNNER_TEMP/libraries"

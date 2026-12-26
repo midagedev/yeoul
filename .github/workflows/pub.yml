@@ -1,0 +1,18 @@
+# The Flutter package on pub.dev. A tag flutter-vX.Y.Z publishes it; a run by hand on a branch only packs it. pub.dev trusts this
+# repository with tags of that form, so there is no token.
+name: pub
+on:
+  push:
+    tags: ["flutter-v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    permissions:
+      contents: read
+      id-token: write
+    uses: dart-lang/setup-dart/.github/workflows/publish.yml@v1
+    with:
+      working-directory: flutter
+      test-run: ${{ github.ref_type != 'tag' }}

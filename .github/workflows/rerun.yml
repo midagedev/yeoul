@@ -2,7 +2,7 @@
 name: rerun
 on:
   workflow_run:
-    workflows: [swift, go, prove, libraries]
+    workflows: [swift, go, prove, libraries, release]
     types: [completed]
 permissions:
   actions: write

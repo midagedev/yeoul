@@ -1,8 +1,8 @@
-# The libraries of a release, for all platforms. By hand: their checksums go into flutter/lib/src/libraries.dart and Package.swift, and only
-# then there is a tag.
+# The libraries of a release, for all platforms. release.yml has them made; by hand it is a try.
 name: libraries
 on:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
