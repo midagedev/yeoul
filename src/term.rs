@@ -151,6 +151,8 @@ impl Term {
     /// back from it, and there is more to see. A host whose programs run in a console of Windows (`ConPTY`) wants them to
     /// stay: the console knows only the screen, and draws it anew from the first row after each change, over whatever has
     /// come back. A row that the end of the scrollback and the start of the screen share after wrapping counts as scrollback.
+    /// Lines wrap as they do in that console, where the cell of the cursor is text too: a cursor right after a line that
+    /// fills its row goes to the next one.
     pub fn set_scrollback_stays(&mut self, stays: bool) {
         self.screen.main.set_scrollback_stays(stays);
     }

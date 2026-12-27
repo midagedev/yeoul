@@ -378,7 +378,9 @@ pub const CASES: &[Case] = &[
                  aren't text, so a cursor after them can come closer to the text. With fewer rows, those below the \
                  cursor are cut off first. The random tests check this for the library alone, also with output after the \
                  resize. Where the two libraries place the rows differently, a random program that runs on both ends, \
-                 as nothing after it can be compared.",
+                 as nothing after it can be compared. With a scrollback that stays, for programs in a console \
+                 of Windows, the cell of the cursor is text too, as it is there. A cursor right after a line that fills \
+                 its row is then in the next row, which was seen in what the console draws after a resize.",
     },
     Case {
         number: 24,

@@ -569,6 +569,9 @@ impl Grid {
 
     /// Changes the size and wraps long lines anew.
     pub(crate) fn resize_reflow(&mut self, cols: usize, rows: usize) {
+        // The console of Windows counts the cell of the cursor as text: right after a line that fills its last row, the
+        // cursor is in a row of its own. Counted otherwise, the screen would be a row off from what the console draws.
+        let held = self.scrollback_stays && cols != self.cols && self.hold_cursor();
         // Lines that take fewer rows may leave enough for the cursor, and what goes to the scrollback stays there.
         if self.scrollback_stays && rows < self.rows && cols != self.cols {
             self.straighten();
@@ -580,6 +583,25 @@ impl Grid {
             self.reflow(cols);
         }
         self.clamp_cursors();
+        if held {
+            let col = self.cursor.col;
+            self.cursor_line().erase(col, col + 1, Style::default());
+        }
+    }
+
+    /// Puts something into the cell of the cursor if it is behind the text of its line, so that it wraps as text does.
+    /// Returns whether it did. A cursor that is about to wrap has no cell of its own.
+    fn hold_cursor(&mut self) -> bool {
+        let Cursor {
+            col, pending_wrap, ..
+        } = self.cursor;
+        let line = self.cursor_line();
+        line.spread();
+        let free = !pending_wrap && !line.wrapped && line.content_end() <= col;
+        if free {
+            line.put(col, '_', Style::default(), 1);
+        }
+        free
     }
 
     fn reflow(&mut self, cols: usize) {

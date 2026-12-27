@@ -137,6 +137,10 @@ pub(crate) fn resize_reflow(&mut self, cols: usize, rows: usize)
     requires { specs.Whole self.old × (2 ≤ cols) × (cols < 2 ^ 31) × (1 ≤ rows) }
     ensures { specs.Whole self.new × (self.new.cols ≡ cols) × (self.new.rows ≡ rows) }
 
+fn hold_cursor(&mut self) -> bool
+    requires { specs.Whole self.old }
+    ensures { specs.Whole self.new × specs.Still self }
+
 fn reflow(&mut self, cols: usize)
     requires { specs.Whole self.old × (2 ≤ cols) × (cols < 2 ^ 31) }
     ensures { specs.Shaped self.new × (self.new.cols ≡ cols) × (self.new.rows ≡ self.old.rows) }

@@ -442,6 +442,46 @@ fn the_scrollback_stays_with_wide_characters() {
     );
 }
 
+/// The console of Windows counts the cell of the cursor as text, and draws its screen by that.
+#[test]
+fn the_cursor_has_a_cell_while_the_scrollback_stays() {
+    // One less than the new width, as many, one more, and twice as many.
+    for (prompt, now) in [
+        ("abc", "1/2 | 3/abc/ | 1,3"),
+        ("abcd", "1/2 | 3/abcd/ | 2,0"),
+        ("abcde", "1/2 | 3/abcd/e | 2,1"),
+        ("abcdefgh", "1/2/3 | abcd/efgh/ | 2,0"),
+    ] {
+        let input = format!("1\r\n2\r\n3\r\n{prompt}");
+        let wide = format!("1/2 | 3/{prompt} | 1,{}", prompt.len());
+        assert_eq!(stays((10, 2), &input, &[(10, 2), (4, 3)]), [&wide, now]);
+        // And it is one line again, with the cursor where it was.
+        let mut term = run(10, 3, prompt);
+        term.set_scrollback_stays(true);
+        term.resize(4, 3);
+        term.resize(10, 3);
+        assert_eq!(screen(&term), format!("{prompt}//"));
+        assert_eq!(cursor(&term), (0, prompt.len(), false));
+    }
+    // A wide character in the last columns, and one that doesn't fit there.
+    assert_eq!(stays((10, 3), "ab한", &[(4, 3)]), [" | ab한// | 1,0"]);
+    assert_eq!(stays((10, 3), "abc한", &[(4, 3)]), [" | abc/한/ | 1,2"]);
+    // A cursor away from the text takes the cells before it along.
+    assert_eq!(stays((10, 3), "ab\x1b[7G", &[(4, 3)]), [" | ab// | 1,2"]);
+    // One that is about to wrap has no cell yet.
+    assert_eq!(
+        stays((8, 3), "abcdefgh", &[(4, 3)]),
+        [" | abcd/efgh/ | 1,3"]
+    );
+    // Elsewhere it stays right behind the text.
+    let mut term = run(10, 3, "abcd");
+    term.resize(4, 3);
+    assert_eq!(
+        (screen(&term).as_str(), cursor(&term)),
+        ("abcd//", (0, 3, true))
+    );
+}
+
 #[test]
 fn the_scrollback_stays_below_the_alternate_screen() {
     let mut term = run(6, 3, "1\r\n2\r\n3\r\n4\r\n5\x1b[?1049h\x1b[Hfull");
