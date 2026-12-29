@@ -46,6 +46,9 @@ pub use color::{Colors, Slot};
 pub use event::Event;
 pub use grid::{Charset, Cursor, Grid};
 pub use image::{Image, ImageFormat, Placement, Source};
+#[doc(hidden)]
+// For whoever builds on yeoul and has something packed: battle reads its translations with it.
+pub use inflate::inflate;
 pub use link::{Hyperlink, LinkId};
 pub use modes::{CursorShape, CursorStyle, Modes};
 pub use read::{Cells, Runs};

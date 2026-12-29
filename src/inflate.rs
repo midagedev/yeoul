@@ -232,7 +232,7 @@ fn fixed() -> Option<(Code, Code)> {
 
 /// The bytes that a zlib stream stands for, or None if it is none or stands for more than `most`. Its checksum isn't
 /// looked at: what is wrong is only a wrong picture.
-pub(crate) fn inflate(bytes: &[u8], most: usize) -> Option<Vec<u8>> {
+pub fn inflate(bytes: &[u8], most: usize) -> Option<Vec<u8>> {
     let [method, flags, ..] = *bytes else {
         return None;
     };
