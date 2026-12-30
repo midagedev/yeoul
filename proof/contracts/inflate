@@ -55,7 +55,7 @@ fn read_long(&self, bits: &mut Bits<'_>) -> Option<usize>
             < specs.left bits.old.bytes.now bits.old.at bits.old.count | None ↦ ⊤ ]
     }
 
-pub(crate) fn inflate(bytes: &[u8], most: usize) -> Option<Vec<u8>>
+pub fn inflate(bytes: &[u8], most: usize) -> Option<Vec<u8>>
     ensures { elim result [ Some out ↦ length out ≤ most | None ↦ ⊤ ] }
 
 fn dynamic(bits: &mut Bits<'_>) -> Option<(Code, Code)>
