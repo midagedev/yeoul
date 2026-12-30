@@ -87,7 +87,7 @@ alacritty_terminal 0.26.0, libghostty-vt 1.1.0과 비교했습니다. 속도는 
 [`yeoul`](https://www.npmjs.com/package/yeoul)로 있고(`npm install yeoul`), [Electron](examples/electron)과 [Tauri](examples/tauri) 예제도 있습니다. macOS 웹뷰에서 두벌식으로 친 한글이 제대로
 들어가는 것을 확인했습니다. Linux에서는 ibus-hangul로 Chromium과 WebKit에서 확인했습니다. 다만 Linux의 WebKit에서는
 조합 중에 화면을 클릭하면 그 글자가 두 번 들어갑니다. 일반 입력 칸에서도 똑같이 생기는 일입니다. iOS 26.2와 18.6의
-한글 자판은 시뮬레이터의 Safari에서 눌러 봤고(`web/tools/ios`), 실제 아이폰과 Windows의 입력기, Firefox에서는 아직 써 보지 않았습니다.
+한글 자판은 시뮬레이터의 Safari에서(`web/tools/ios`), Android의 Gboard 한글 자판은 에뮬레이터에서 눌러 봤고, 실제 휴대폰과 Windows의 입력기, Firefox에서는 아직 써 보지 않았습니다.
 플랫폼마다 무엇을 어떻게 확인했는지는 [점검 기록](https://yeoul.midagedev.com/hangul-ios.html)에 있습니다.
 
 ## 한글

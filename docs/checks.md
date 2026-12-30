@@ -1,6 +1,6 @@
 # What was checked, and how
 
-As of 2026-12-26. “Pressed” means that a script pressed the keys of the system's own input method or keyboard, so that the events were the
+As of 2026-12-30. “Pressed” means that a script pressed the keys of the system's own input method or keyboard, so that the events were the
 system's. “Tests” play events or calls that were recorded or written down. The two find different mistakes: see the story below.
 
 | Platform | How | When | Result |
@@ -18,12 +18,13 @@ system's. “Tests” play events or calls that were recorded or written down. T
 | Flutter: Windows | `flutter test`, and an app is built | each push that touches it | passes |
 | Flutter: Android | an app is built, not run | each push that touches it | builds |
 | Android: 14 | tests in the emulator | each push that touches it | pass |
+| Android: 14 | pressed, the Korean keyboard of Gboard in the emulator: `keyboard.yml` | by hand | 14 words, slowly and fast, the same as in Android's own field, and an offered word |
 | Go: Linux, Windows, macOS | `go test` | each push that touches it | passes |
 
 The one that differs: in WebKit on Linux a click in the middle of a syllable types it twice, as it does in any text field there.
 
-Not checked: an iPhone itself, input methods on Windows, real ones in Firefox, Japanese on a Mac, and the Korean keyboards of
-Android. In the Flutter view iOS turns two spaces into a full stop.
+Not checked: an iPhone itself, input methods on Windows, real ones in Firefox, Japanese on a Mac, an Android phone
+itself, and other keyboards of Android than Gboard, such as Samsung's. In the Flutter view iOS turns two spaces into a full stop.
 
 ## All tests passed, and then somebody pressed the keys
 
@@ -59,6 +60,7 @@ node tools/ios/run.mjs 26.2              # Safari. ONLY=Backspace EVENTS=1 for o
 bash ../flutter/tool/ios/run.sh 26.2    # Flutter
 bash ../swift/Tools/ios/run.sh 26.2      # Swift, after `bash native/tools/xcframework.sh`
 gh workflow run input-methods.yml        # Linux
+gh workflow run keyboard.yml             # Android
 ```
 
 Those for iOS want Xcode with that runtime and `xcodegen`. Each makes a simulator and deletes it, in one to three minutes.
